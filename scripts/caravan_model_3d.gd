@@ -367,6 +367,9 @@ func _build_wheel() -> Node3D:
 # 2. ОСЁЛ (ВЫСОКОПОЛИГОНАЛЬНЫЙ 3D ПЕРСОНАЖ КАРАВАНА ИЗ BLENDER GLB)
 # =========================================================================
 static var _donkey_glb_scene: PackedScene = null
+var donkey_anim_player: AnimationPlayer = null
+var _donkey_walk_anim: StringName = &""
+var _donkey_idle_anim: StringName = &""
 
 func _enable_shadows_recursive(node: Node) -> void:
 	if node is GeometryInstance3D:
@@ -406,6 +409,20 @@ func _build_donkey() -> void:
 				var leg_n := inst.find_child(l_name, true, false) as Node3D
 				if leg_n:
 					donkey_legs.append(leg_n)
+
+			donkey_anim_player = inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			if donkey_anim_player:
+				for a_name in donkey_anim_player.get_animation_list():
+					var low: String = String(a_name).to_lower()
+					var a_res: Animation = donkey_anim_player.get_animation(a_name)
+					if a_res:
+						a_res.loop_mode = Animation.LOOP_LINEAR
+					if low.contains("walk"):
+						_donkey_walk_anim = a_name
+					elif low.contains("idle"):
+						_donkey_idle_anim = a_name
+				if _donkey_idle_anim != &"":
+					donkey_anim_player.play(_donkey_idle_anim)
 
 	# Свет от нагрудного фонаря осла
 	donkey_lantern_light = OmniLight3D.new()
@@ -559,30 +576,31 @@ func update_animation(delta: float, is_moving: bool, move_speed: float, walk_pha
 		for w: Node3D in wheels:
 			w.rotate_x(-wheel_rot)
 
-		# Шаг осла: передние и задние ноги двигаются диагонально (FL-BR, FR-BL)
-		var leg_angle: float = sin(walk_phase * 4.0) * deg_to_rad(28.0)
-		if donkey_legs.size() >= 4:
-			donkey_legs[0].rotation.x = leg_angle       # Передняя левая
-			donkey_legs[1].rotation.x = -leg_angle      # Передняя правая
-			donkey_legs[2].rotation.x = -leg_angle      # Задняя левая
-			donkey_legs[3].rotation.x = leg_angle       # Задняя правая
-
-		# Покачивание туловища и головы осла
-		if donkey_root:
-			donkey_root.position.y = abs(sin(walk_phase * 8.0)) * 0.04
-		if donkey_head:
-			donkey_head.rotation.x = sin(walk_phase * 4.0) * deg_to_rad(6.0)
-
-		# Шевеление ушами осла (относительно базовой позы GLB)
-		if donkey_ears.size() >= 2:
-			var b0: Vector3 = _ear_base_rots[0] if _ear_base_rots.size() >= 2 else Vector3.ZERO
-			var b1: Vector3 = _ear_base_rots[1] if _ear_base_rots.size() >= 2 else Vector3.ZERO
-			donkey_ears[0].rotation.z = b0.z + sin(walk_phase * 3.0) * deg_to_rad(6.0)
-			donkey_ears[1].rotation.z = b1.z - cos(walk_phase * 3.0) * deg_to_rad(6.0)
-
-		# Виляние хвоста
-		if donkey_tail:
-			donkey_tail.rotation.z = sin(walk_phase * 5.0) * deg_to_rad(18.0)
+		# Скелетная 4-тактная анимация осла (приоритетно) или нодовый фоллбек
+		if donkey_anim_player and _donkey_walk_anim != &"":
+			if donkey_root:
+				donkey_root.position.y = 0.0
+			donkey_anim_player.speed_scale = clampf(move_speed / 1.55, 0.55, 2.8)
+			if donkey_anim_player.current_animation != _donkey_walk_anim or not donkey_anim_player.is_playing():
+				donkey_anim_player.play(_donkey_walk_anim, 0.25)
+		else:
+			var leg_angle: float = sin(walk_phase * 4.0) * deg_to_rad(28.0)
+			if donkey_legs.size() >= 4:
+				donkey_legs[0].rotation.x = leg_angle
+				donkey_legs[1].rotation.x = -leg_angle
+				donkey_legs[2].rotation.x = -leg_angle
+				donkey_legs[3].rotation.x = leg_angle
+			if donkey_root:
+				donkey_root.position.y = abs(sin(walk_phase * 8.0)) * 0.04
+			if donkey_head:
+				donkey_head.rotation.x = sin(walk_phase * 4.0) * deg_to_rad(6.0)
+			if donkey_ears.size() >= 2:
+				var b0: Vector3 = _ear_base_rots[0] if _ear_base_rots.size() >= 2 else Vector3.ZERO
+				var b1: Vector3 = _ear_base_rots[1] if _ear_base_rots.size() >= 2 else Vector3.ZERO
+				donkey_ears[0].rotation.z = b0.z + sin(walk_phase * 3.0) * deg_to_rad(6.0)
+				donkey_ears[1].rotation.z = b1.z - cos(walk_phase * 3.0) * deg_to_rad(6.0)
+			if donkey_tail:
+				donkey_tail.rotation.z = sin(walk_phase * 5.0) * deg_to_rad(18.0)
 
 		# Мягкое покачивание тента повозки на песчаных неровностях
 		if canopy_root:
@@ -594,11 +612,18 @@ func update_animation(delta: float, is_moving: bool, move_speed: float, walk_pha
 			lantern_pivot.rotation.z = sin(walk_phase * 2.2) * deg_to_rad(14.0) + sin(anim_timer * 2.8) * deg_to_rad(3.5)
 			lantern_pivot.rotation.x = cos(walk_phase * 2.0) * deg_to_rad(9.0)
 	else:
-		# Остановка — возврат ног в исходное положение
-		for l: Node3D in donkey_legs:
-			l.rotation.x = lerp_angle(l.rotation.x, 0.0, delta * 8.0)
-		if donkey_tail:
-			donkey_tail.rotation.z = sin(walk_phase * 1.5) * deg_to_rad(8.0)
+		# Остановка — возврат в Idle
+		if donkey_anim_player and _donkey_idle_anim != &"":
+			if donkey_root:
+				donkey_root.position.y = 0.0
+			donkey_anim_player.speed_scale = 1.0
+			if donkey_anim_player.current_animation != _donkey_idle_anim or not donkey_anim_player.is_playing():
+				donkey_anim_player.play(_donkey_idle_anim, 0.30)
+		else:
+			for l: Node3D in donkey_legs:
+				l.rotation.x = lerp_angle(l.rotation.x, 0.0, delta * 8.0)
+			if donkey_tail:
+				donkey_tail.rotation.z = sin(walk_phase * 1.5) * deg_to_rad(8.0)
 		if lantern_pivot:
 			lantern_pivot.rotation.z = sin(anim_timer * 2.2) * deg_to_rad(4.0)
 			lantern_pivot.rotation.x = cos(anim_timer * 1.8) * deg_to_rad(2.5)
