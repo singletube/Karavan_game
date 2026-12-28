@@ -161,22 +161,11 @@ def build_machete() -> str:
     wc.add_box(bm_rust, (0.036, 0.016, 0.056), (0.0, 0.038, -0.004), rot_deg_g=(-24, 0, 0), bevel=0.002)
     wc.add_cyl(bm_brass, 0.020, 0.018, 12, (0.0, -0.075, 0.048), (0.0, -0.086, 0.053))
 
-    # Heavy forged machete blade with clipped tip & serrated spine
-    blade_pts = [
-        (0.0, 0.042, -0.010),
-        (0.0, 0.115, -0.105),
-        (0.0, 0.195, -0.215),
-        (0.0, 0.275, -0.325),
-        (0.0, 0.340, -0.410),
-        (0.0, 0.365, -0.465),
-    ]
-    for i in range(len(blade_pts) - 1):
-        p0, p1 = blade_pts[i], blade_pts[i + 1]
-        mid = ((p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5, (p0[2] + p1[2]) * 0.5)
-        w_h = 0.044 if i < 3 else (0.052 if i == 3 else 0.034)
-        wc.add_box(bm_steel, (0.0045, w_h, 0.135), mid, rot_deg_g=(36, 0, 0), bevel=0.0012)
-        # Sharpened bright edge strip along lower front
-        wc.add_box(bm_dark, (0.0025, 0.010, 0.132), (0.0, mid[1] - w_h * 0.42, mid[2] - 0.010), rot_deg_g=(36, 0, 0), bevel=0.0008)
+    # Heavy forged machete blade with clipped tip & serrated spine (single continuous blade + tapered tip, no Z-fighting)
+    wc.add_box(bm_steel, (0.0045, 0.048, 0.500), (0.0, 0.190, -0.200), rot_deg_g=(36, 0, 0), bevel=0.0012)
+    wc.add_box(bm_steel, (0.0041, 0.034, 0.095), (0.0, 0.352, -0.435), rot_deg_g=(24, 0, 0), bevel=0.0010)
+    # Sharpened bright edge strip along lower front
+    wc.add_box(bm_dark, (0.0026, 0.011, 0.495), (0.0, 0.172, -0.212), rot_deg_g=(36, 0, 0), bevel=0.0008)
 
     # Serrated sawback teeth along spine
     for k in range(7):

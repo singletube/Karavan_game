@@ -393,7 +393,7 @@ func _build_game_hud() -> void:
 	courier_res_panel.add_theme_stylebox_override("panel", _make_frameless_style())
 
 	courier_res_label = Label.new()
-	courier_res_label.text = "ДИНАРЫ 40  ·  ЗАПЧАСТИ 4  ·  ГРАНАТЫ [G] 3  ·  [H] РЕМОНТ  ·  [X] ПРИВАЛ"
+	courier_res_label.text = "ДИНАРЫ 25  ·  ЗАПЧАСТИ 2  ·  ГРАНАТЫ [G] 1  ·  [H] РЕМОНТ  ·  [X] ПРИВАЛ"
 	courier_res_label.add_theme_font_size_override("font_size", 11)
 	courier_res_label.add_theme_color_override("font_color", Color(0.86, 0.82, 0.72, 0.84))
 	_apply_text_shadow(courier_res_label, 1, 0.88)

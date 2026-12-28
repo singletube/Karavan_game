@@ -16,9 +16,9 @@ const FragGrenadeClass = preload("res://scripts/frag_grenade.gd")
 
 var health: int = 100
 var is_dead: bool = false
-var dinars: int = 40
-var scrap_parts: int = 4
-var grenades: int = 3
+var dinars: int = 25
+var scrap_parts: int = 2
+var grenades: int = 1
 var datapads_collected: int = 0
 var collected_datapad_titles: Array[String] = []
 var enemies_killed_count: int = 0

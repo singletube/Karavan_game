@@ -14,6 +14,8 @@ const MODEL_RIFLE    = preload("res://models/weapons/AssaultRifle.glb")
 const MODEL_SNIPER   = preload("res://models/weapons/SniperRifle.glb")
 const MODEL_ROCKET   = preload("res://models/weapons/RocketLauncher.glb")
 const MODEL_SMG      = preload("res://models/weapons/SMG.glb")
+const MODEL_CROSSBOW = preload("res://models/weapons_v2/fp_crossbow.glb")
+const MODEL_MACHETE  = preload("res://models/weapons_v2/fp_machete.glb")
 
 var char_instance  : Node3D = null
 var skeleton       : Skeleton3D = null
@@ -270,11 +272,35 @@ func set_weapon(weapon_name: String) -> void:
 			mesh_inst.position = Vector3(0.18, 0.0, 0.0)
 			active_gun.add_child(mesh_inst)
 			muzzle_flash.position = Vector3(0.0, 0.04, -0.44)
+		"Crossbow":
+			var gun := MODEL_CROSSBOW.instantiate()
+			gun.scale = Vector3.ONE * 0.72
+			gun.rotation_degrees = Vector3(0.0, -90.0, 0.0)
+			gun.position = Vector3(0.0, -0.02, 0.05)
+			_hide_fp_arms_recursive(gun)
+			active_gun.add_child(gun)
+			muzzle_flash.position = Vector3(0.0, 0.04, -0.46)
+		"Machete":
+			var gun := MODEL_MACHETE.instantiate()
+			gun.scale = Vector3.ONE * 0.78
+			gun.rotation_degrees = Vector3(0.0, -90.0, 0.0)
+			gun.position = Vector3(0.0, 0.0, 0.02)
+			_hide_fp_arms_recursive(gun)
+			active_gun.add_child(gun)
+			muzzle_flash.position = Vector3(0.0, 0.04, -0.35)
 		_:
 			var gun := MODEL_REVOLVER.instantiate()
 			gun.scale = Vector3.ONE * 0.20
 			active_gun.add_child(gun)
 			muzzle_flash.position = Vector3(0.0, 0.04, -0.36)
+
+func _hide_fp_arms_recursive(node: Node) -> void:
+	if node.name.begins_with("FP_Arm_"):
+		if node is Node3D:
+			(node as Node3D).visible = false
+		return
+	for c in node.get_children():
+		_hide_fp_arms_recursive(c)
 
 
 func play_shoot_effect(w_name: String = "") -> void:

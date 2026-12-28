@@ -252,7 +252,14 @@ func _rebuild_slot_with_postapoc_glb(slot: WeaponSlot) -> void:
 		var pellets: int = maxi(1, slot.resources.nb_proj_shots_at_same_time)
 		var mag_shots: int = int(cfg.get("mag_size", 6))
 		slot.resources.total_ammo_in_mag_ref = mag_shots * pellets
-		slot.resources.total_ammo_in_mag = mag_shots * pellets
+		var start_shots: int = mag_shots
+		if w_name == "AssaultRifle":
+			start_shots = mini(mag_shots, 15)
+		elif w_name == "Shotgun":
+			start_shots = mini(mag_shots, 3)
+		elif w_name == "SniperRifle":
+			start_shots = mini(mag_shots, 2)
+		slot.resources.total_ammo_in_mag = start_shots * pellets
 		if w_name == "Shotgun":
 			slot.resources.nb_parts_needed = mag_shots
 			slot.resources.reload_time_per_part = 0.36
@@ -279,7 +286,7 @@ func _rebuild_slot_with_postapoc_glb(slot: WeaponSlot) -> void:
 		child.queue_free()
 
 	# Normalize slot transform if it is a Node3D in the scene
-	slot.set("transform", Transform3D.IDENTITY)
+	slot.transform = Transform3D.IDENTITY
 
 	# Dedicated Node3D rig inside WeaponSlot so slot.model is always a valid Node3D
 	var rig := Node3D.new()
