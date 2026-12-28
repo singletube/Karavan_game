@@ -16,6 +16,7 @@ if SCRIPT_DIR not in sys.path:
 
 from tools.dungeons import dungeon_common as dc
 import weapon_common as wc
+import rocketbox_fp_arms as rfa
 
 OUT_DIR = os.path.join(ROOT_DIR, "models", "weapons_v2")
 
@@ -136,6 +137,16 @@ def build_revolver() -> str:
     wc.make_empty("EjectPoint", (0.04, 0.04, -0.05))
     wc.make_empty("RightGripPoint", (0.0, -0.032, 0.028))
     wc.make_empty("LeftGripPoint", (-0.018, -0.050, 0.042))
+    rfa.add_rocketbox_fp_arms(
+        right_grip_g=(0.0, -0.032, 0.028),
+        right_grip_dir_g=(0.0, -0.92, 0.38),
+        right_palm_normal_g=(-0.40, 0.15, -0.90),
+        right_elbow_g=(0.14, -0.15, 0.34),
+        left_grip_g=(-0.018, -0.050, 0.042),
+        left_grip_dir_g=(0.25, -0.85, 0.45),
+        left_palm_normal_g=(0.55, 0.45, -0.70),
+        left_elbow_g=(-0.15, -0.16, 0.32),
+    )
 
     out_path = os.path.join(OUT_DIR, "fp_revolver.glb")
     dc.export_glb(out_path)
@@ -238,6 +249,16 @@ def build_wasteland_ak() -> str:
     wc.make_empty("EjectPoint", (0.04, 0.04, -0.05))
     wc.make_empty("RightGripPoint", (0.0, -0.035, 0.042))
     wc.make_empty("LeftGripPoint", (0.0, by - 0.006, -0.225))
+    rfa.add_rocketbox_fp_arms(
+        right_grip_g=(0.0, -0.035, 0.042),
+        right_grip_dir_g=(0.0, -0.92, 0.38),
+        right_palm_normal_g=(-0.45, 0.15, -0.88),
+        right_elbow_g=(0.15, -0.15, 0.36),
+        left_grip_g=(0.0, by - 0.006, -0.225),
+        left_grip_dir_g=(0.0, 0.0, -1.0),
+        left_palm_normal_g=(0.35, 0.85, -0.15),
+        left_elbow_g=(-0.16, -0.16, 0.30),
+    )
 
     out_path = os.path.join(OUT_DIR, "fp_wasteland_ak.glb")
     dc.export_glb(out_path)
@@ -334,6 +355,16 @@ def build_scrap_shotgun() -> str:
     wc.make_empty("EjectPoint", (0.04, 0.04, -0.05))
     wc.make_empty("RightGripPoint", (0.0, 0.008, 0.125))
     wc.make_empty("LeftGripPoint", (0.0, py, -0.285))
+    rfa.add_rocketbox_fp_arms(
+        right_grip_g=(0.0, 0.008, 0.125),
+        right_grip_dir_g=(0.0, -0.78, 0.62),
+        right_palm_normal_g=(-0.45, 0.20, -0.86),
+        right_elbow_g=(0.15, -0.15, 0.38),
+        left_grip_g=(0.0, py, -0.285),
+        left_grip_dir_g=(0.0, 0.0, -1.0),
+        left_palm_normal_g=(0.35, 0.85, -0.15),
+        left_elbow_g=(-0.16, -0.16, 0.30),
+    )
 
     out_path = os.path.join(OUT_DIR, "fp_scrap_shotgun.glb")
     dc.export_glb(out_path)
@@ -424,6 +455,16 @@ def build_scrap_sniper() -> str:
     wc.make_empty("EjectPoint", (0.04, 0.04, -0.05))
     wc.make_empty("RightGripPoint", (0.0, -0.034, 0.072))
     wc.make_empty("LeftGripPoint", (0.0, 0.020, -0.250))
+    rfa.add_rocketbox_fp_arms(
+        right_grip_g=(0.0, -0.034, 0.072),
+        right_grip_dir_g=(0.0, -0.92, 0.38),
+        right_palm_normal_g=(-0.45, 0.15, -0.88),
+        right_elbow_g=(0.15, -0.15, 0.38),
+        left_grip_g=(0.0, 0.020, -0.250),
+        left_grip_dir_g=(0.0, 0.0, -1.0),
+        left_palm_normal_g=(0.35, 0.85, -0.15),
+        left_elbow_g=(-0.16, -0.16, 0.30),
+    )
 
     out_path = os.path.join(OUT_DIR, "fp_scrap_sniper.glb")
     dc.export_glb(out_path)
@@ -507,6 +548,16 @@ def build_scrap_rpg() -> str:
     wc.make_empty("EjectPoint", (0.04, 0.04, -0.05))
     wc.make_empty("RightGripPoint", (0.0, -0.036, -0.005))
     wc.make_empty("LeftGripPoint", (0.0, -0.038, -0.205))
+    rfa.add_rocketbox_fp_arms(
+        right_grip_g=(0.0, -0.036, -0.005),
+        right_grip_dir_g=(0.0, -0.94, 0.32),
+        right_palm_normal_g=(-0.45, 0.15, -0.88),
+        right_elbow_g=(0.15, -0.15, 0.34),
+        left_grip_g=(0.0, -0.038, -0.205),
+        left_grip_dir_g=(0.0, -0.98, 0.18),
+        left_palm_normal_g=(0.45, 0.15, -0.88),
+        left_elbow_g=(-0.16, -0.17, 0.28),
+    )
 
     out_path = os.path.join(OUT_DIR, "fp_scrap_rpg.glb")
     dc.export_glb(out_path)
@@ -592,6 +643,16 @@ def build_chainsaw() -> str:
     wc.make_empty("EjectPoint", (0.04, 0.04, -0.05))
     wc.make_empty("RightGripPoint", (0.0, 0.055, 0.175))
     wc.make_empty("LeftGripPoint", (-0.035, 0.106, -0.012))
+    rfa.add_rocketbox_fp_arms(
+        right_grip_g=(0.0, 0.055, 0.175),
+        right_grip_dir_g=(0.0, 0.0, 1.0),
+        right_palm_normal_g=(-0.45, -0.85, 0.0),
+        right_elbow_g=(0.16, -0.14, 0.38),
+        left_grip_g=(-0.035, 0.106, -0.012),
+        left_grip_dir_g=(0.95, 0.25, -0.15),
+        left_palm_normal_g=(0.15, -0.85, -0.45),
+        left_elbow_g=(-0.18, -0.14, 0.30),
+    )
 
     out_path = os.path.join(OUT_DIR, "fp_chainsaw.glb")
     dc.export_glb(out_path)

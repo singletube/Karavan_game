@@ -2,10 +2,10 @@ extends Node3D
 class_name PlayerModel3D
 
 # =========================================================================
-# 3D МОДЕЛЬ ПЕРСОНАЖА (Реалистичный тактический курьер + 2-bone Arm IK)
+# 3D МОДЕЛЬ ПЕРСОНАЖА (Фотореалистичный Курьер Microsoft Rocketbox)
 # =========================================================================
 
-const MODEL_CHARACTER = preload("res://models/humans/human_survivor_template.glb")
+const MODEL_CHARACTER = preload("res://models/humans/human_courier.glb")
 
 const MODEL_REVOLVER = preload("res://models/weapons/Revolver.glb")
 const MODEL_SHOTGUN  = preload("res://models/weapons/Shotgun.glb")
@@ -23,11 +23,9 @@ var muzzle_flash   : OmniLight3D = null
 var shoot_sound    : AudioStreamPlayer3D = null
 var chest_light    : SpotLight3D = null
 
-# Анимационное состояние
 var current_anim        : String = "Idle"
 var current_weapon_name : String = "Pistol"
 var is_first_person     : bool = false
-var use_external_weapon : bool = false
 var is_kicking          : bool = false
 var kick_timer          : float = 0.0
 
@@ -35,32 +33,16 @@ var _crouch_blend       : float = 0.0
 var _shoot_recoil       : float = 0.0
 var _anim_cache         : Dictionary = {}
 
-# Индексы костей для 2-bone IK рук
-var _r_shoulder_idx : int = -1
-var _r_arm_idx      : int = -1
-var _r_forearm_idx  : int = -1
-var _r_hand_idx     : int = -1
-var _l_shoulder_idx : int = -1
-var _l_arm_idx      : int = -1
-var _l_forearm_idx  : int = -1
-var _l_hand_idx     : int = -1
-var _r_finger_idxs  : Array[int] = []
-var _l_finger_idxs  : Array[int] = []
-
 var snd_revolver : AudioStream
 var snd_shotgun  : AudioStream
 var snd_rifle    : AudioStream
 var snd_rocket   : AudioStream
 
-# В 1-м лице скрываем ТОЛЬКО голову и заплечные слоты (тело и обе руки видны!)
+# В 1-м лице скрываем голову И 3D-руки (чтобы никогда не было 4 рук — только тени!),
+# а торс и ноги (Body_Torso_Legs) оставляем полностью видимыми!
 const FP_SHADOW_ONLY_NODES: Array[String] = [
 	"Body_Head",
-	"Slot_Head_Goggles",
-	"Slot_Back_Rucksack",
-	"Slot_Back_Rifle",
-	"Slot_Back_Radio",
-	"Slot_Prop_Wrench",
-	"Slot_Prop_StaffLantern",
+	"Body_Arms",
 ]
 
 
@@ -92,49 +74,17 @@ func _init_sounds() -> void:
 		snd_rocket = load("res://assets/audio/shoot_rocket.mp3") as AudioStream
 
 
-func _find_mixamo_bone(base_name: String) -> int:
-	if not skeleton:
-		return -1
-	for prefix in ["mixamorig:", "mixamorig_", ""]:
-		var idx := skeleton.find_bone(prefix + base_name)
-		if idx >= 0:
-			return idx
-	var lower_b := base_name.to_lower()
-	for i in range(skeleton.get_bone_count()):
-		if skeleton.get_bone_name(i).to_lower().ends_with(lower_b):
-			return i
-	return -1
-
-
 func _build_model() -> void:
 	char_instance = HumanSurvivorCustomizer.instantiate_customized("Courier")
 	if char_instance == null:
 		char_instance = MODEL_CHARACTER.instantiate()
 	char_instance.name = "CourierCharacter"
 	char_instance.scale = Vector3.ONE
-	# Soldier.glb уже ориентирован вперёд по -Z в glTF/Godot
 	char_instance.rotation.y = 0.0
 	add_child(char_instance)
 
 	skeleton = char_instance.find_child("Skeleton3D", true, false) as Skeleton3D
 	anim_player = char_instance.find_child("AnimationPlayer", true, false) as AnimationPlayer
-
-	if skeleton:
-		_r_shoulder_idx = _find_mixamo_bone("RightShoulder")
-		_r_arm_idx = _find_mixamo_bone("RightArm")
-		_r_forearm_idx = _find_mixamo_bone("RightForeArm")
-		_r_hand_idx = _find_mixamo_bone("RightHand")
-		_l_shoulder_idx = _find_mixamo_bone("LeftShoulder")
-		_l_arm_idx = _find_mixamo_bone("LeftArm")
-		_l_forearm_idx = _find_mixamo_bone("LeftForeArm")
-		_l_hand_idx = _find_mixamo_bone("LeftHand")
-		for fname in ["Index1", "Index2", "Middle1", "Middle2", "Ring1", "Ring2", "Pinky1", "Pinky2", "Thumb1"]:
-			var ri := _find_mixamo_bone("RightHand" + fname)
-			if ri >= 0:
-				_r_finger_idxs.append(ri)
-			var li := _find_mixamo_bone("LeftHand" + fname)
-			if li >= 0:
-				_l_finger_idxs.append(li)
 
 	if anim_player:
 		for key in ["Idle", "Walk", "Run", "Kick"]:
@@ -149,11 +99,17 @@ func _build_model() -> void:
 
 	_ensure_shadow_casting(char_instance)
 
-	# Точка крепления оружия для удалённых игроков в мультиплеере
-	if skeleton and _r_hand_idx >= 0:
+	var r_hand_idx: int = -1
+	if skeleton:
+		for bname in ["Bip01 R Hand", "mixamorig:RightHand", "Hand.R"]:
+			r_hand_idx = skeleton.find_bone(bname)
+			if r_hand_idx >= 0:
+				break
+
+	if skeleton and r_hand_idx >= 0:
 		var bone_att := BoneAttachment3D.new()
 		bone_att.name = "WeaponMount"
-		bone_att.bone_name = skeleton.get_bone_name(_r_hand_idx)
+		bone_att.bone_name = skeleton.get_bone_name(r_hand_idx)
 		skeleton.add_child(bone_att)
 		weapon_holder = bone_att
 	else:
@@ -190,15 +146,6 @@ func _build_model() -> void:
 	add_child(chest_light)
 
 
-func set_use_external_weapon(enabled: bool) -> void:
-	use_external_weapon = enabled
-	if active_gun:
-		active_gun.visible = not enabled and not is_first_person
-
-
-# =========================================================================
-# СКЕЛЕТНАЯ АНИМАЦИЯ И 2-BONE IK ДЛЯ РУК
-# =========================================================================
 func update_animation(delta: float, moving: bool, velocity_length: float, is_crouching: bool = false) -> void:
 	if not char_instance:
 		return
@@ -208,7 +155,7 @@ func update_animation(delta: float, moving: bool, velocity_length: float, is_cro
 	var target_crouch: float = 1.0 if is_crouching else 0.0
 	_crouch_blend = lerpf(_crouch_blend, target_crouch, minf(delta * 12.0, 1.0))
 	char_instance.position.y = -_crouch_blend * 0.28
-	char_instance.position.z = 0.10 if is_first_person else 0.0
+	char_instance.position.z = 0.18 if is_first_person else 0.0
 
 	if is_kicking:
 		kick_timer -= delta
@@ -228,128 +175,6 @@ func update_animation(delta: float, moving: bool, velocity_length: float, is_cro
 
 	current_anim = target_anim
 	_play_anim(target_anim, 0.14, speed_scale)
-
-
-func clear_weapon_hand_ik() -> void:
-	if not skeleton:
-		return
-	skeleton.clear_bones_global_pose_override()
-	for fi in _r_finger_idxs:
-		skeleton.set_bone_pose_rotation(fi, Quaternion.IDENTITY)
-	for fi in _l_finger_idxs:
-		skeleton.set_bone_pose_rotation(fi, Quaternion.IDENTITY)
-
-
-func solve_weapon_hand_ik(right_target: Transform3D, left_target: Transform3D, _aim_basis: Basis) -> void:
-	if not skeleton:
-		return
-	# Сбрасываем предыдущий override, чтобы считать чистую анимированную позу плеча
-	skeleton.clear_bones_global_pose_override()
-
-	if _r_arm_idx >= 0 and _r_forearm_idx >= 0 and _r_hand_idx >= 0:
-		_solve_two_bone_arm(_r_shoulder_idx, _r_arm_idx, _r_forearm_idx, _r_hand_idx, right_target, 1.0)
-		for fi in _r_finger_idxs:
-			skeleton.set_bone_pose_rotation(fi, Quaternion(Vector3(1, 0, 0), deg_to_rad(52.0)))
-
-	if _l_arm_idx >= 0 and _l_forearm_idx >= 0 and _l_hand_idx >= 0:
-		_solve_two_bone_arm(_l_shoulder_idx, _l_arm_idx, _l_forearm_idx, _l_hand_idx, left_target, -1.0)
-		for fi in _l_finger_idxs:
-			skeleton.set_bone_pose_rotation(fi, Quaternion(Vector3(1, 0, 0), deg_to_rad(48.0)))
-
-
-func _solve_two_bone_arm(shoulder_idx: int, arm_idx: int, fore_idx: int, hand_idx: int, target_world: Transform3D, side_sign: float) -> void:
-	var s_pose: Transform3D = skeleton.get_bone_global_pose(arm_idx)
-	var e_pose: Transform3D = skeleton.get_bone_global_pose(fore_idx)
-	var h_pose: Transform3D = skeleton.get_bone_global_pose(hand_idx)
-
-	var s_pos: Vector3 = s_pose.origin
-	var e0_pos: Vector3 = e_pose.origin
-	var h0_pos: Vector3 = h_pose.origin
-
-	var l1: float = s_pos.distance_to(e0_pos)
-	var l2: float = e0_pos.distance_to(h0_pos)
-	if l1 < 0.001 or l2 < 0.001:
-		return
-
-	# Переводим мировую цель в локальное пространство Skeleton3D
-	var skel_inv: Transform3D = skeleton.global_transform.affine_inverse()
-	var target_local: Vector3 = skel_inv * target_world.origin
-
-	var max_d: float = (l1 + l2) - 0.012
-	var raw_dist: float = s_pos.distance_to(target_local)
-
-	# Если цель чуть дальше размаха руки, подаём ключицу (Shoulder) вперёд к цели
-	if raw_dist > max_d and shoulder_idx >= 0:
-		var cl_pose: Transform3D = skeleton.get_bone_global_pose(shoulder_idx)
-		var cl_pos: Vector3 = cl_pose.origin
-		var from_dir: Vector3 = (s_pos - cl_pos).normalized()
-		var to_dir: Vector3 = (target_local - cl_pos).normalized()
-		var ang: float = minf(from_dir.angle_to(to_dir), deg_to_rad(32.0))
-		if ang > 0.001:
-			var axis: Vector3 = from_dir.cross(to_dir)
-			if axis.length_squared() > 0.0001:
-				var q_cl := Quaternion(axis.normalized(), ang)
-				var new_cl_basis := (Basis(q_cl) * cl_pose.basis).orthonormalized().scaled(cl_pose.basis.get_scale())
-				skeleton.set_bone_global_pose_override(shoulder_idx, Transform3D(new_cl_basis, cl_pos), 1.0, true)
-				s_pose = skeleton.get_bone_global_pose(arm_idx)
-				e_pose = skeleton.get_bone_global_pose(fore_idx)
-				h_pose = skeleton.get_bone_global_pose(hand_idx)
-				s_pos = s_pose.origin
-				e0_pos = e_pose.origin
-				h0_pos = h_pose.origin
-
-	var to_target: Vector3 = target_local - s_pos
-	raw_dist = to_target.length()
-	if raw_dist < 0.001:
-		return
-
-	# Если цель всё ещё дальше, мягко дотягиваем плечевой сустав к цели (в единицах скелета)
-	if raw_dist > max_d:
-		var extra: float = minf(raw_dist - max_d, (l1 + l2) * 0.45)
-		s_pos += (to_target / raw_dist) * extra
-		to_target = target_local - s_pos
-		raw_dist = to_target.length()
-
-	var min_d: float = absf(l1 - l2) + 0.02
-	var d: float = clampf(raw_dist, min_d, max_d)
-	var dir_st: Vector3 = to_target / raw_dist
-	var t_pos: Vector3 = s_pos + dir_st * d
-
-	# Направление сгиба локтя (вниз, в сторону и чуть назад от корпуса)
-	var pole_dir_world: Vector3 = (global_transform.basis * Vector3(side_sign * 0.65, -0.85, 0.45)).normalized()
-	var pole_local: Vector3 = (skel_inv.basis * pole_dir_world).normalized()
-	var bend_vec: Vector3 = pole_local - dir_st * pole_local.dot(dir_st)
-	if bend_vec.length_squared() < 0.0001:
-		bend_vec = Vector3(side_sign, -1.0, 0.0).cross(dir_st)
-	var bend_dir: Vector3 = bend_vec.normalized()
-
-	var cos_a: float = clampf((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0)
-	var sin_a: float = sqrt(maxf(0.0, 1.0 - cos_a * cos_a))
-	var e_pos: Vector3 = s_pos + dir_st * (l1 * cos_a) + bend_dir * (l1 * sin_a)
-
-	# Поворот плеча: от (e0 - s) к (e - s)
-	var dir_arm_from: Vector3 = (e0_pos - s_pos).normalized()
-	var dir_arm_to: Vector3 = (e_pos - s_pos).normalized()
-	var q_arm: Quaternion = Quaternion(dir_arm_from, dir_arm_to)
-	var new_arm_basis: Basis = (Basis(q_arm) * s_pose.basis).orthonormalized()
-	var new_arm_scale: Vector3 = s_pose.basis.get_scale()
-	new_arm_basis = new_arm_basis.scaled(new_arm_scale)
-	skeleton.set_bone_global_pose_override(arm_idx, Transform3D(new_arm_basis, s_pos), 1.0, true)
-
-	# Поворот предплечья: от (h0 - e0) к (t - e)
-	var dir_fore_from: Vector3 = (h0_pos - e0_pos).normalized()
-	var dir_fore_to: Vector3 = (t_pos - e_pos).normalized()
-	var q_fore: Quaternion = Quaternion(dir_fore_from, dir_fore_to)
-	var new_fore_basis: Basis = (Basis(q_fore) * e_pose.basis).orthonormalized()
-	var new_fore_scale: Vector3 = e_pose.basis.get_scale()
-	new_fore_basis = new_fore_basis.scaled(new_fore_scale)
-	skeleton.set_bone_global_pose_override(fore_idx, Transform3D(new_fore_basis, e_pos), 1.0, true)
-
-	# Кисть в целевой точке хвата
-	var new_hand_basis: Basis = (Basis(q_fore) * h_pose.basis).orthonormalized()
-	var new_hand_scale: Vector3 = h_pose.basis.get_scale()
-	new_hand_basis = new_hand_basis.scaled(new_hand_scale)
-	skeleton.set_bone_global_pose_override(hand_idx, Transform3D(new_hand_basis, t_pos), 1.0, true)
 
 
 func _play_anim(anim_key: String, blend_sec: float, speed_scale: float) -> void:
@@ -381,7 +206,7 @@ func set_weapon(weapon_name: String) -> void:
 	active_gun = Node3D.new()
 	active_gun.name = "Gun_" + weapon_name
 	active_gun.rotation_degrees = Vector3(0.0, 90.0, 0.0)
-	active_gun.visible = not is_first_person and not use_external_weapon
+	active_gun.visible = not is_first_person
 	weapon_holder.add_child(active_gun)
 
 	match weapon_name:
@@ -462,7 +287,7 @@ func set_first_person_mode(enabled: bool) -> void:
 	is_first_person = enabled
 	if char_instance:
 		char_instance.visible = true
-		char_instance.position.z = 0.10 if enabled else 0.0
+		char_instance.position.z = 0.18 if enabled else 0.0
 		for node_name in FP_SHADOW_ONLY_NODES:
 			var n: Node = char_instance.find_child(node_name, true, false)
 			if n and n is GeometryInstance3D:
@@ -471,13 +296,13 @@ func set_first_person_mode(enabled: bool) -> void:
 					if enabled
 					else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 				)
-		var main_body := char_instance.find_child("Body_Main", true, false) as GeometryInstance3D
-		if main_body:
-			main_body.visible = true
-			main_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var body_tl := char_instance.find_child("Body_Torso_Legs", true, false) as GeometryInstance3D
+		if body_tl:
+			body_tl.visible = true
+			body_tl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 	if active_gun:
-		active_gun.visible = not enabled and not use_external_weapon
+		active_gun.visible = not enabled
 	if chest_light and enabled:
 		chest_light.visible = false
 

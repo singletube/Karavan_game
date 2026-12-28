@@ -6,8 +6,8 @@ const POSTAPOC_WEAPON_CONFIG: Dictionary = {
 	"Pistol": {
 		"glb": "res://models/weapons_v2/fp_revolver.glb",
 		"display_name": "РЖАВЫЙ РЕВОЛЬВЕР .44",
-		"hip_pos": Vector3(0.14, -0.14, -0.34),
-		"ads_pos": Vector3(0.0, -0.085, -0.28),
+		"hip_pos": Vector3(0.16, -0.13, -0.40),
+		"ads_pos": Vector3(0.0, -0.085, -0.32),
 		"kick_pos": Vector3(0.0, 0.018, 0.065),
 		"kick_rot": Vector3(0.15, 0.02, -0.03),
 		"fov_ads": 70.0,
@@ -19,8 +19,8 @@ const POSTAPOC_WEAPON_CONFIG: Dictionary = {
 	"AssaultRifle": {
 		"glb": "res://models/weapons_v2/fp_wasteland_ak.glb",
 		"display_name": "КАЛАШ ПУСТОШИ",
-		"hip_pos": Vector3(0.14, -0.15, -0.22),
-		"ads_pos": Vector3(0.0, -0.085, -0.18),
+		"hip_pos": Vector3(0.17, -0.14, -0.34),
+		"ads_pos": Vector3(0.0, -0.085, -0.26),
 		"kick_pos": Vector3(0.004, 0.010, 0.048),
 		"kick_rot": Vector3(0.065, 0.015, -0.02),
 		"fov_ads": 64.0,
@@ -32,8 +32,8 @@ const POSTAPOC_WEAPON_CONFIG: Dictionary = {
 	"Shotgun": {
 		"glb": "res://models/weapons_v2/fp_scrap_shotgun.glb",
 		"display_name": "ТРАНШЕЙНЫЙ ДРОБОВИК",
-		"hip_pos": Vector3(0.14, -0.15, -0.20),
-		"ads_pos": Vector3(0.0, -0.085, -0.16),
+		"hip_pos": Vector3(0.17, -0.14, -0.34),
+		"ads_pos": Vector3(0.0, -0.085, -0.26),
 		"kick_pos": Vector3(0.008, 0.024, 0.085),
 		"kick_rot": Vector3(0.18, 0.02, -0.04),
 		"fov_ads": 72.0,
@@ -45,8 +45,8 @@ const POSTAPOC_WEAPON_CONFIG: Dictionary = {
 	"SniperRifle": {
 		"glb": "res://models/weapons_v2/fp_scrap_sniper.glb",
 		"display_name": "ВИНТОВКА «ВЕНТИЛЬ»",
-		"hip_pos": Vector3(0.14, -0.15, -0.20),
-		"ads_pos": Vector3(0.0, -0.085, -0.16),
+		"hip_pos": Vector3(0.18, -0.14, -0.34),
+		"ads_pos": Vector3(0.0, -0.085, -0.24),
 		"kick_pos": Vector3(0.0, 0.026, 0.095),
 		"kick_rot": Vector3(0.20, 0.02, -0.03),
 		"fov_ads": 20.0,
@@ -58,8 +58,8 @@ const POSTAPOC_WEAPON_CONFIG: Dictionary = {
 	"RocketLauncher": {
 		"glb": "res://models/weapons_v2/fp_scrap_rpg.glb",
 		"display_name": "ТРУБА-ГРАНАТОМЁТ",
-		"hip_pos": Vector3(0.16, -0.16, -0.24),
-		"ads_pos": Vector3(0.04, -0.10, -0.20),
+		"hip_pos": Vector3(0.20, -0.15, -0.34),
+		"ads_pos": Vector3(0.04, -0.10, -0.26),
 		"kick_pos": Vector3(0.01, 0.025, 0.11),
 		"kick_rot": Vector3(0.16, 0.0, -0.03),
 		"fov_ads": 74.0,
@@ -71,8 +71,8 @@ const POSTAPOC_WEAPON_CONFIG: Dictionary = {
 	"Chainsaw": {
 		"glb": "res://models/weapons_v2/fp_chainsaw.glb",
 		"display_name": "ПОТРОШИТЕЛЬ",
-		"hip_pos": Vector3(0.18, -0.18, -0.30),
-		"ads_pos": Vector3(0.18, -0.18, -0.30),
+		"hip_pos": Vector3(0.18, -0.17, -0.36),
+		"ads_pos": Vector3(0.18, -0.17, -0.36),
 		"kick_pos": Vector3(0.005, 0.005, 0.015),
 		"kick_rot": Vector3(0.02, 0.01, 0.02),
 		"fov_ads": 90.0,
@@ -142,7 +142,7 @@ func get_moving_part_base_pos(slot: WeaponSlot) -> Vector3:
 func _set_viewmodel_layers_recursive(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
-		mi.layers = 1
+		mi.layers = 2
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for c: Node in node.get_children():
 		_set_viewmodel_layers_recursive(c)
@@ -249,10 +249,10 @@ func _rebuild_slot_with_postapoc_glb(slot: WeaponSlot) -> void:
 		if l_grip_node:
 			_left_grips[slot] = l_grip_node
 
-		# Muzzle flash OmniLight3D (Layer 1)
+		# Muzzle flash OmniLight3D (Layer 2)
 		var m_light := OmniLight3D.new()
 		m_light.name = "ViewmodelMuzzleLight"
-		m_light.layers = 1
+		m_light.layers = 2
 		m_light.light_color = Color(1.0, 0.68, 0.28)
 		m_light.light_energy = 5.5
 		m_light.omni_range = 3.2
@@ -331,7 +331,7 @@ func spawn_ejected_shell() -> void:
 	mat.roughness = 0.45 if s_type == "red_shell" else 0.24
 	cyl.material = mat
 	shell.mesh = cyl
-	shell.layers = 1
+	shell.layers = 2
 	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	weapon_container.add_child(shell)
@@ -457,7 +457,7 @@ func _process(delta : float) -> void:
 			target_fov = float(cfg.get("fov_ads", 70.0))
 			scoped_sniper = (current_weapon.resources.weapon_name == "SniperRifle")
 		main_cam.fov = lerpf(main_cam.fov, target_fov, minf(1.0, delta * 14.0))
-		viewport_cam.fov = lerpf(viewport_cam.fov, minf(target_fov + 10.0, _base_fov), minf(1.0, delta * 14.0))
+		viewport_cam.fov = lerpf(viewport_cam.fov, clampf(target_fov, 55.0, 75.0), minf(1.0, delta * 14.0))
 		if current_weapon and current_weapon.model:
 			current_weapon.model.visible = not (scoped_sniper and main_cam.fov < 45.0)
 
@@ -484,11 +484,7 @@ func change_weapon(next_weapon : int) -> void:
 		await exit_weapon(next_weapon)
 
 func rotate_relative_to_viewport_camera() -> void:
-	var owner_p := get_parent()
-	if owner_p and owner_p.get("is_third_person") == true and owner_p.get("cam_holder"):
-		var ch := owner_p.get("cam_holder") as Node3D
-		global_transform = ch.global_transform
-	elif main_cam:
+	if main_cam:
 		global_transform = main_cam.global_transform
 	elif viewport_cam:
 		global_transform = viewport_cam.global_transform

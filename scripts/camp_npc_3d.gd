@@ -51,8 +51,10 @@ func _build_model() -> void:
 
 	anim_player = model_root.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if anim_player:
-		var target_anim: String = "Wave" if npc_type == NPCType.TRAVELER else "Idle"
+		var target_anim: String = "Idle_Friendly" if npc_type == NPCType.TRAVELER else "Idle"
 		var anim_name: StringName = _find_anim_name(anim_player, target_anim)
+		if anim_name == &"":
+			anim_name = _find_anim_name(anim_player, "Idle")
 		if anim_name != &"":
 			var anim_res: Animation = anim_player.get_animation(anim_name)
 			if anim_res:

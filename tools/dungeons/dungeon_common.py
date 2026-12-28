@@ -833,6 +833,8 @@ def export_glb(export_path: str) -> None:
         export_apply=True,
         export_materials='EXPORT',
         export_attributes=True,
+        export_image_format='JPEG',
+        export_jpeg_quality=85,
     )
     mesh_count = 0
     tri_count = 0
