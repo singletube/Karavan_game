@@ -361,39 +361,94 @@ static func create_tire_stack(count: int = 3) -> Node3D:
 # =========================================================================
 # 2. ДЕТАЛИЗИРОВАННАЯ 200-ЛИТРОВАЯ СТАЛЬНАЯ БОЧКА (OIL DRUM)
 # =========================================================================
+static var _barrel_toxic_scene: PackedScene = null
+static var _barrel_rusty_scene: PackedScene = null
+static var _barrel_explosive_scene: PackedScene = null
+static var _rock_scenes_cache: Array[PackedScene] = []
+
+static func _load_barrel_scene(variant: String) -> PackedScene:
+	if variant == "toxic":
+		if _barrel_toxic_scene == null and ResourceLoader.exists("res://models/props/barrel_toxic.glb"):
+			_barrel_toxic_scene = load("res://models/props/barrel_toxic.glb") as PackedScene
+		return _barrel_toxic_scene
+	elif variant == "red" or variant == "hazard":
+		if _barrel_explosive_scene == null and ResourceLoader.exists("res://models/props/barrel_explosive.glb"):
+			_barrel_explosive_scene = load("res://models/props/barrel_explosive.glb") as PackedScene
+		return _barrel_explosive_scene
+	else:
+		if _barrel_rusty_scene == null and ResourceLoader.exists("res://models/props/barrel_rusty.glb"):
+			_barrel_rusty_scene = load("res://models/props/barrel_rusty.glb") as PackedScene
+		return _barrel_rusty_scene
+
+static func _setup_prop_visibility(node: Node, range_end: float = 110.0) -> void:
+	if node is GeometryInstance3D:
+		var gi := node as GeometryInstance3D
+		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		gi.visibility_range_end = range_end
+	for c: Node in node.get_children():
+		_setup_prop_visibility(c, range_end)
+
 static func create_oil_drum(variant: String = "rusty") -> Node3D:
 	_ensure_materials()
 	var root := Node3D.new()
 	root.name = "PropOilDrum_%s" % variant
 
-	var mat: StandardMaterial3D = mat_drum_rusty
-	if variant == "hazard":
-		mat = mat_drum_hazard
-	elif variant == "red":
-		mat = mat_drum_red
+	var sc := _load_barrel_scene(variant)
+	if sc:
+		var inst := sc.instantiate() as Node3D
+		if inst:
+			_setup_prop_visibility(inst, 110.0)
+			root.add_child(inst)
+	else:
+		var mat: StandardMaterial3D = mat_drum_rusty
+		if variant == "hazard":
+			mat = mat_drum_hazard
+		elif variant == "red":
+			mat = mat_drum_red
+		_cyl(root, 0.95, 0.32, 0.32, mat, Vector3(0, 0.475, 0), Vector3.ZERO, 14)
 
-	var h: float = 0.95
-	var r: float = 0.32
-
-	# Основной цилиндр корпуса
-	_cyl(root, h, r, r, mat, Vector3(0, h * 0.5, 0), Vector3.ZERO, 14)
-
-	# Два прокатанных ребра жесткости (stiffener rings)
-	_cyl(root, 0.05, r + 0.018, r + 0.018, mat, Vector3(0, h * 0.35, 0), Vector3.ZERO, 14)
-	_cyl(root, 0.05, r + 0.018, r + 0.018, mat, Vector3(0, h * 0.65, 0), Vector3.ZERO, 14)
-
-	# Верхний и нижний выступающие буртики (chimes)
-	_cyl(root, 0.04, r + 0.015, r + 0.015, mat_rebar_steel, Vector3(0, h * 0.98, 0), Vector3.ZERO, 14)
-	_cyl(root, 0.04, r + 0.015, r + 0.015, mat_rebar_steel, Vector3(0, h * 0.02, 0), Vector3.ZERO, 14)
-
-	# Утопленная крышка с закручивающимися пробками (Bung plugs 2" и 3/4")
-	_cyl(root, 0.03, 0.04, 0.04, mat_rebar_steel, Vector3(0.14, h, 0.0), Vector3.ZERO, 6)
-	_cyl(root, 0.03, 0.025, 0.025, mat_rebar_steel, Vector3(-0.14, h, 0.08), Vector3.ZERO, 6)
-
-	# Если токсичная бочка — светящаяся лужица утечки и подтек
 	if variant == "toxic":
-		_cyl(root, 0.02, 0.45, 0.45, mat_toxic_sludge, Vector3(0.18, 0.01, 0.18), Vector3.ZERO, 10)
-		_box(root, Vector3(0.06, 0.45, 0.02), mat_toxic_sludge, Vector3(r + 0.005, 0.35, 0.0))
+		var vapor := GPUParticles3D.new()
+		vapor.name = "ToxicVapor"
+		vapor.amount = 14
+		vapor.lifetime = 1.6
+		vapor.visibility_aabb = AABB(Vector3(-1.5, -0.5, -1.5), Vector3(3.0, 3.5, 3.0))
+		vapor.position = Vector3(0.20, 0.45, 0.08)
+		var pmat := ParticleProcessMaterial.new()
+		pmat.direction = Vector3(0.0, 1.0, 0.0)
+		pmat.spread = 24.0
+		pmat.initial_velocity_min = 0.45
+		pmat.initial_velocity_max = 1.1
+		pmat.gravity = Vector3(0.0, 0.15, 0.0)
+		pmat.scale_min = 0.18
+		pmat.scale_max = 0.42
+		vapor.process_material = pmat
+		var smesh := SphereMesh.new()
+		smesh.radius = 0.16
+		smesh.height = 0.32
+		smesh.radial_segments = 6
+		smesh.rings = 3
+		var smat := StandardMaterial3D.new()
+		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		smat.albedo_color = Color(0.22, 0.95, 0.35, 0.32)
+		smat.emission_enabled = true
+		smat.emission = Color(0.22, 1.0, 0.32)
+		smat.emission_energy_multiplier = 1.8
+		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		smesh.material = smat
+		vapor.draw_pass_1 = smesh
+		root.add_child(vapor)
+
+		var glow := OmniLight3D.new()
+		glow.light_color = Color(0.22, 1.0, 0.35)
+		glow.light_energy = 1.4
+		glow.omni_range = 4.2
+		glow.shadow_enabled = false
+		glow.distance_fade_enabled = true
+		glow.distance_fade_begin = 22.0
+		glow.distance_fade_length = 10.0
+		glow.position = Vector3(0.22, 0.40, 0.08)
+		root.add_child(glow)
 
 	return root
 
@@ -753,33 +808,89 @@ static func create_toxic_pool(radius: float = 3.6) -> Node3D:
 	var root := Node3D.new()
 	root.name = "PropToxicSludgePool"
 
-	# Зеркало кипящей ядовитой жижи
-	_cyl(root, 0.12, radius, radius * 1.08, mat_toxic_sludge, Vector3(0.0, 0.06, 0.0), Vector3.ZERO, 16)
+	# Жижа с утопленной юбкой (-0.30м вниз), чтобы края не висели над песком на склонах
+	_cyl(root, 0.36, radius, radius * 1.08, mat_toxic_sludge, Vector3(0.0, -0.10, 0.0), Vector3.ZERO, 20)
 
-	# Светящееся радиоактивное освещение
+	# Светящееся радиоактивное освещение без теней и с distance fade
 	var glow := OmniLight3D.new()
 	glow.light_color = Color(0.25, 1.0, 0.4)
-	glow.light_energy = 2.5
-	glow.omni_range = radius * 2.6
-	glow.position = Vector3(0.0, 0.8, 0.0)
+	glow.light_energy = 2.0
+	glow.omni_range = radius * 2.2
+	glow.shadow_enabled = false
+	glow.distance_fade_enabled = true
+	glow.distance_fade_begin = 26.0
+	glow.distance_fade_length = 10.0
+	glow.position = Vector3(0.0, 0.7, 0.0)
 	root.add_child(glow)
 
-	# Всплывшие радиоактивные пузыри
-	_sph(root, 0.35, mat_toxic_sludge, Vector3(-0.4 * radius, 0.15, 0.2 * radius))
-	_sph(root, 0.22, mat_toxic_sludge, Vector3(0.3 * radius, 0.12, -0.3 * radius))
-	_sph(root, 0.28, mat_toxic_sludge, Vector3(0.1 * radius, 0.14, 0.5 * radius))
+	# Поднимающийся токсичный пар
+	var mist := GPUParticles3D.new()
+	mist.amount = 18
+	mist.lifetime = 2.0
+	mist.visibility_aabb = AABB(Vector3(-radius, -0.5, -radius), Vector3(radius * 2.0, 4.0, radius * 2.0))
+	var pmat := ParticleProcessMaterial.new()
+	pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pmat.emission_sphere_radius = radius * 0.65
+	pmat.direction = Vector3(0.0, 1.0, 0.0)
+	pmat.spread = 18.0
+	pmat.initial_velocity_min = 0.35
+	pmat.initial_velocity_max = 0.9
+	pmat.gravity = Vector3(0.0, 0.1, 0.0)
+	pmat.scale_min = 0.25
+	pmat.scale_max = 0.55
+	mist.process_material = pmat
+	var smesh := SphereMesh.new()
+	smesh.radius = 0.22
+	smesh.height = 0.44
+	smesh.radial_segments = 6
+	smesh.rings = 3
+	var smat := StandardMaterial3D.new()
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.albedo_color = Color(0.22, 0.95, 0.35, 0.28)
+	smat.emission_enabled = true
+	smat.emission = Color(0.25, 1.0, 0.35)
+	smat.emission_energy_multiplier = 1.6
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smesh.material = smat
+	mist.draw_pass_1 = smesh
+	root.add_child(mist)
 
-	# Обугленные кислотой камни и обломки по кромке лужи
-	var rock_count := 8
+	# Всплывшие радиоактивные пузыри
+	_sph(root, 0.28, mat_toxic_sludge, Vector3(-0.4 * radius, 0.08, 0.2 * radius))
+	_sph(root, 0.18, mat_toxic_sludge, Vector3(0.3 * radius, 0.06, -0.3 * radius))
+	_sph(root, 0.22, mat_toxic_sludge, Vector3(0.1 * radius, 0.07, 0.5 * radius))
+
+	# Настоящие органические камни по кромке лужи (вместо кубиков!)
+	if _rock_scenes_cache.is_empty():
+		for rp in ["res://models/props/desert_rock_1.glb", "res://models/props/desert_rock_2.glb", "res://models/props/desert_rock_3.glb"]:
+			if ResourceLoader.exists(rp):
+				var rsc := load(rp) as PackedScene
+				if rsc:
+					_rock_scenes_cache.append(rsc)
+	var rock_count := 7
 	for i in range(rock_count):
 		var ang := float(i) / float(rock_count) * TAU + 0.15
-		var r_dist := radius * (0.95 + 0.25 * sin(float(i) * 2.3))
-		var r_pos := Vector3(cos(ang) * r_dist, 0.25, sin(ang) * r_dist)
-		var r_sz := Vector3(0.9, 0.5, 0.8)
-		_box(root, r_sz, mat_drum_rusty, r_pos, Vector3(0.1, ang, 0.15))
+		var r_dist := radius * (0.96 + 0.18 * sin(float(i) * 2.3))
+		var r_pos := Vector3(cos(ang) * r_dist, -0.08, sin(ang) * r_dist)
+		if not _rock_scenes_cache.is_empty():
+			var r_inst := _rock_scenes_cache[i % _rock_scenes_cache.size()].instantiate() as Node3D
+			if r_inst:
+				r_inst.position = r_pos
+				r_inst.rotation.y = ang + float(i) * 0.7
+				var rsc_f := 0.35 + 0.14 * float(i % 3)
+				r_inst.scale = Vector3(rsc_f, rsc_f * 0.75, rsc_f)
+				_setup_prop_visibility(r_inst, 110.0)
+				root.add_child(r_inst)
 
-	# Утопленная полузатопленная бочка с радиацией
-	_cyl(root, 0.88, 0.30, 0.30, mat_drum_hazard, Vector3(-0.35 * radius, 0.25, -0.2 * radius), Vector3(deg_to_rad(35.0), deg_to_rad(20.0), 0.0), 12)
+	# Полузатопленная высокополигональная токсичная бочка
+	var drum_sc := _load_barrel_scene("toxic")
+	if drum_sc:
+		var d_inst := drum_sc.instantiate() as Node3D
+		if d_inst:
+			d_inst.position = Vector3(-0.32 * radius, 0.02, -0.18 * radius)
+			d_inst.rotation = Vector3(deg_to_rad(38.0), deg_to_rad(25.0), deg_to_rad(14.0))
+			_setup_prop_visibility(d_inst, 110.0)
+			root.add_child(d_inst)
 
 	return root
 

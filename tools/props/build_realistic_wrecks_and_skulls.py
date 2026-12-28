@@ -22,6 +22,77 @@ sys.path.insert(0, r"c:\Users\user\Documents\идет-караван-из-ира
 import dungeon_common as dc
 
 OUT_DIR = r"c:\Users\user\Documents\идет-караван-из-ирана\models\props"
+PBR_CC0_DIR = r"c:\Users\user\Documents\идет-караван-из-ирана\assets\textures\pbr_cc0"
+
+
+def make_cc0_pbr_mat(name: str, slug: str, tint=(1.0, 1.0, 1.0), roughness_mult: float = 1.0, metallic: float = 0.0):
+    if name in bpy.data.materials:
+        return bpy.data.materials[name]
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Metallic"].default_value = metallic
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+
+    vcol_node = nt.nodes.new("ShaderNodeVertexColor")
+    vcol_node.layer_name = "Col"
+
+    diff_p = os.path.join(PBR_CC0_DIR, f"{slug}_diff.png")
+    nor_p = os.path.join(PBR_CC0_DIR, f"{slug}_nor_gl.png")
+    rough_p = os.path.join(PBR_CC0_DIR, f"{slug}_rough.png")
+
+    if os.path.exists(diff_p):
+        img = bpy.data.images.load(diff_p, check_existing=True)
+        tex = nt.nodes.new("ShaderNodeTexImage")
+        tex.image = img
+        src_col = tex.outputs["Color"]
+        if tint != (1.0, 1.0, 1.0):
+            mix_t = nt.nodes.new("ShaderNodeMix")
+            mix_t.data_type = 'RGBA'
+            mix_t.blend_type = 'MULTIPLY'
+            mix_t.inputs["Factor"].default_value = 1.0
+            mix_t.inputs["B"].default_value = (*tint[:3], 1.0)
+            nt.links.new(src_col, mix_t.inputs["A"])
+            src_col = mix_t.outputs["Result"]
+        mix_v = nt.nodes.new("ShaderNodeMix")
+        mix_v.data_type = 'RGBA'
+        mix_v.blend_type = 'MULTIPLY'
+        mix_v.inputs["Factor"].default_value = 1.0
+        nt.links.new(src_col, mix_v.inputs["A"])
+        nt.links.new(vcol_node.outputs["Color"], mix_v.inputs["B"])
+        nt.links.new(mix_v.outputs["Result"], bsdf.inputs["Base Color"])
+    else:
+        bsdf.inputs["Base Color"].default_value = (*tint[:3], 1.0)
+
+    if os.path.exists(rough_p):
+        r_img = bpy.data.images.load(rough_p, check_existing=True)
+        r_img.colorspace_settings.name = 'Non-Color'
+        r_tex = nt.nodes.new("ShaderNodeTexImage")
+        r_tex.image = r_img
+        if abs(roughness_mult - 1.0) > 0.01:
+            m_node = nt.nodes.new("ShaderNodeMath")
+            m_node.operation = 'MULTIPLY'
+            m_node.use_clamp = True
+            m_node.inputs[1].default_value = roughness_mult
+            nt.links.new(r_tex.outputs["Color"], m_node.inputs[0])
+            nt.links.new(m_node.outputs["Value"], bsdf.inputs["Roughness"])
+        else:
+            nt.links.new(r_tex.outputs["Color"], bsdf.inputs["Roughness"])
+
+    if os.path.exists(nor_p):
+        n_img = bpy.data.images.load(nor_p, check_existing=True)
+        n_img.colorspace_settings.name = 'Non-Color'
+        n_tex = nt.nodes.new("ShaderNodeTexImage")
+        n_tex.image = n_img
+        nmap = nt.nodes.new("ShaderNodeNormalMap")
+        nmap.inputs["Strength"].default_value = 1.15
+        nt.links.new(n_tex.outputs["Color"], nmap.inputs["Color"])
+        nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+
+    return mat
 
 
 # ---------------------------------------------------------------------------
@@ -617,11 +688,11 @@ def _build_pickup_wreck(
 def build_wrecked_pickup():
     dc.clear_scene()
     mats = {
-        "body": dc.make_pbr_mat("Pickup_Body_Rust", "corrugated_rust.png", tint=(0.68, 0.42, 0.30), roughness=0.72, metallic=0.55),
-        "rust": dc.make_pbr_mat("Pickup_Hardware_Rust", "plane_rivets.png", tint=(0.48, 0.36, 0.30), roughness=0.65, metallic=0.75),
-        "metal": dc.make_pbr_mat("Pickup_Chassis_Metal", "blued_metal.png", tint=(0.30, 0.30, 0.32), roughness=0.55, metallic=0.88),
+        "body": make_cc0_pbr_mat("Pickup_Body_Rust", "rusty_painted_metal", tint=(0.95, 0.90, 0.85), roughness_mult=0.95, metallic=0.45),
+        "rust": make_cc0_pbr_mat("Pickup_Hardware_Rust", "metal_plate_02", tint=(0.68, 0.62, 0.58), roughness_mult=0.88, metallic=0.80),
+        "metal": make_cc0_pbr_mat("Pickup_Chassis_Metal", "rusty_metal_04", tint=(0.55, 0.52, 0.50), roughness_mult=0.85, metallic=0.85),
         "tire": dc.make_pbr_mat("Pickup_Tire_Rubber", "tire_tread.png", tint=(0.24, 0.24, 0.25), roughness=0.92, metallic=0.05),
-        "rim": dc.make_pbr_mat("Pickup_Rim_Steel", "blued_metal.png", tint=(0.50, 0.46, 0.44), roughness=0.45, metallic=0.85),
+        "rim": make_cc0_pbr_mat("Pickup_Rim_Steel", "metal_plate_02", tint=(0.70, 0.68, 0.66), roughness_mult=0.75, metallic=0.85),
         "seat": dc.make_pbr_mat("Pickup_Seat_Leather", "harness_leather.png", tint=(0.42, 0.30, 0.22), roughness=0.85, metallic=0.05),
     }
     _build_pickup_wreck("WreckedPickup", offset_g=(0.0, 0.0, 0.0), rot_deg_g=(0.0, 0.0, 0.0), detail="high", mats=mats)
@@ -754,17 +825,17 @@ def _add_barbed_wire_coil(bm: bmesh.types.BMesh, start_g, end_g, radius: float =
 def build_wreck_blockade():
     dc.clear_scene()
     mats = {
-        "body": dc.make_pbr_mat("Blockade_Pickup_Rust", "corrugated_rust.png", tint=(0.64, 0.38, 0.28), roughness=0.75, metallic=0.55),
-        "rust": dc.make_pbr_mat("Blockade_Hardware_Rust", "plane_rivets.png", tint=(0.45, 0.34, 0.28), roughness=0.68, metallic=0.75),
-        "metal": dc.make_pbr_mat("Blockade_Chassis_Metal", "blued_metal.png", tint=(0.28, 0.28, 0.30), roughness=0.55, metallic=0.88),
+        "body": make_cc0_pbr_mat("Blockade_Pickup_Rust", "rusty_painted_metal", tint=(0.92, 0.88, 0.84), roughness_mult=0.95, metallic=0.45),
+        "rust": make_cc0_pbr_mat("Blockade_Hardware_Rust", "metal_plate_02", tint=(0.64, 0.58, 0.54), roughness_mult=0.90, metallic=0.78),
+        "metal": make_cc0_pbr_mat("Blockade_Chassis_Metal", "rusty_metal_04", tint=(0.52, 0.50, 0.48), roughness_mult=0.88, metallic=0.85),
         "tire": dc.make_pbr_mat("Blockade_Tire_Rubber", "tire_tread.png", tint=(0.22, 0.22, 0.24), roughness=0.92, metallic=0.05),
-        "rim": dc.make_pbr_mat("Blockade_Rim_Steel", "blued_metal.png", tint=(0.46, 0.42, 0.40), roughness=0.45, metallic=0.85),
+        "rim": make_cc0_pbr_mat("Blockade_Rim_Steel", "metal_plate_02", tint=(0.64, 0.62, 0.60), roughness_mult=0.78, metallic=0.85),
         "seat": dc.make_pbr_mat("Blockade_Seat_Leather", "harness_leather.png", tint=(0.38, 0.28, 0.20), roughness=0.85, metallic=0.05),
     }
     mat_conc = dc.make_pbr_mat("Blockade_Concrete", "bunker_concrete.png", tint=(0.76, 0.74, 0.70), roughness=0.92, metallic=0.02)
     mat_burlap = dc.make_pbr_mat("Blockade_Sandbag", "sandbag_burlap.png", tint=(0.78, 0.70, 0.56), roughness=0.95, metallic=0.0)
-    mat_drum = dc.make_pbr_mat("Blockade_OilDrum", "barrel_red.png", tint=(0.62, 0.36, 0.30), roughness=0.68, metallic=0.60)
-    mat_sedan = dc.make_pbr_mat("Blockade_Sedan_Burned", "corrugated_rust.png", tint=(0.34, 0.30, 0.28), roughness=0.80, metallic=0.65)
+    mat_drum = make_cc0_pbr_mat("Blockade_OilDrum", "green_metal_rust", tint=(0.88, 0.84, 0.80), roughness_mult=0.92, metallic=0.55)
+    mat_sedan = make_cc0_pbr_mat("Blockade_Sedan_Burned", "blue_metal_plate", tint=(0.74, 0.74, 0.78), roughness_mult=0.95, metallic=0.60)
 
     # 1. Left side: Crashed rusted pickup wreck angled across road
     _build_pickup_wreck(
@@ -1264,12 +1335,14 @@ def build_oasis_tent():
 
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
+    wrecks_only = "--wrecks-only" in sys.argv
     build_wrecked_pickup()
     build_wreck_blockade()
-    build_prop_skull_human()
-    build_prop_skull_cyborg()
-    build_oasis_tent()
-    print("ALL_5_PROPS_BUILT_OK")
+    if not wrecks_only:
+        build_prop_skull_human()
+        build_prop_skull_cyborg()
+        build_oasis_tent()
+    print("WRECKS_BUILT_OK" if wrecks_only else "ALL_5_PROPS_BUILT_OK")
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ OUT_DIR = os.path.join(ROOT_DIR, "models", "weapons_v2")
 
 def _verify_weapon(name: str, out_path: str) -> None:
     """Verify required objects and minimum triangle count."""
-    missing = [req for req in ("MuzzlePoint", "EjectPoint", "MovingPart") if req not in bpy.data.objects]
+    missing = [req for req in ("MuzzlePoint", "EjectPoint", "MovingPart", "RightGripPoint", "LeftGripPoint") if req not in bpy.data.objects]
     tri_count = sum(
         sum(max(0, len(p.vertices) - 2) for p in obj.data.polygons)
         for obj in bpy.data.objects if obj.type == 'MESH'
@@ -30,8 +30,8 @@ def _verify_weapon(name: str, out_path: str) -> None:
     print(f"[VERIFY] {name}: path={out_path} | tris={tri_count} | missing={missing}")
     if missing:
         raise RuntimeError(f"{name} missing required objects: {missing}")
-    if tri_count <= 2500:
-        raise RuntimeError(f"{name} triangle count too low: {tri_count} <= 2500")
+    if tri_count <= 1200:
+        raise RuntimeError(f"{name} triangle count too low: {tri_count} <= 1200")
 
 
 # ==============================================================================
@@ -134,20 +134,8 @@ def build_revolver() -> str:
 
     wc.make_empty("MuzzlePoint", (0.0, by, -0.286))
     wc.make_empty("EjectPoint", (0.04, 0.04, -0.05))
-
-    wc.add_courier_arms(
-        mats,
-        right_grip_g=(0.0, -0.032, 0.028),
-        right_grip_dir_g=(0.0, -0.92, 0.38),
-        right_palm_normal_g=(-0.40, 0.15, -0.90),
-        right_elbow_g=(0.14, -0.14, 0.34),
-        left_grip_g=(-0.018, -0.050, 0.042),
-        left_grip_dir_g=(0.25, -0.85, 0.45),
-        left_palm_normal_g=(0.55, 0.45, -0.70),
-        left_elbow_g=(-0.15, -0.15, 0.32),
-        right_radius=0.019,
-        left_radius=0.024,
-    )
+    wc.make_empty("RightGripPoint", (0.0, -0.032, 0.028))
+    wc.make_empty("LeftGripPoint", (-0.018, -0.050, 0.042))
 
     out_path = os.path.join(OUT_DIR, "fp_revolver.glb")
     dc.export_glb(out_path)
@@ -248,20 +236,8 @@ def build_wasteland_ak() -> str:
 
     wc.make_empty("MuzzlePoint", (0.0, by, -0.530))
     wc.make_empty("EjectPoint", (0.04, 0.04, -0.05))
-
-    wc.add_courier_arms(
-        mats,
-        right_grip_g=(0.0, -0.035, 0.042),
-        right_grip_dir_g=(0.0, -0.92, 0.38),
-        right_palm_normal_g=(-0.45, 0.15, -0.88),
-        right_elbow_g=(0.15, -0.15, 0.36),
-        left_grip_g=(0.0, by - 0.006, -0.225),
-        left_grip_dir_g=(0.0, 0.0, -1.0),
-        left_palm_normal_g=(0.35, 0.85, -0.15),
-        left_elbow_g=(-0.16, -0.16, 0.30),
-        right_radius=0.019,
-        left_radius=0.024,
-    )
+    wc.make_empty("RightGripPoint", (0.0, -0.035, 0.042))
+    wc.make_empty("LeftGripPoint", (0.0, by - 0.006, -0.225))
 
     out_path = os.path.join(OUT_DIR, "fp_wasteland_ak.glb")
     dc.export_glb(out_path)
@@ -356,20 +332,8 @@ def build_scrap_shotgun() -> str:
 
     wc.make_empty("MuzzlePoint", (0.0, by, -0.540))
     wc.make_empty("EjectPoint", (0.04, 0.04, -0.05))
-
-    wc.add_courier_arms(
-        mats,
-        right_grip_g=(0.0, 0.008, 0.125),
-        right_grip_dir_g=(0.0, -0.78, 0.62),
-        right_palm_normal_g=(-0.45, 0.20, -0.86),
-        right_elbow_g=(0.15, -0.15, 0.38),
-        left_grip_g=(0.0, py, -0.285),
-        left_grip_dir_g=(0.0, 0.0, -1.0),
-        left_palm_normal_g=(0.35, 0.85, -0.15),
-        left_elbow_g=(-0.16, -0.16, 0.30),
-        right_radius=0.020,
-        left_radius=0.026,
-    )
+    wc.make_empty("RightGripPoint", (0.0, 0.008, 0.125))
+    wc.make_empty("LeftGripPoint", (0.0, py, -0.285))
 
     out_path = os.path.join(OUT_DIR, "fp_scrap_shotgun.glb")
     dc.export_glb(out_path)
@@ -458,20 +422,8 @@ def build_scrap_sniper() -> str:
 
     wc.make_empty("MuzzlePoint", (0.0, by, -0.746))
     wc.make_empty("EjectPoint", (0.04, 0.04, -0.05))
-
-    wc.add_courier_arms(
-        mats,
-        right_grip_g=(0.0, -0.034, 0.072),
-        right_grip_dir_g=(0.0, -0.92, 0.38),
-        right_palm_normal_g=(-0.45, 0.15, -0.88),
-        right_elbow_g=(0.15, -0.15, 0.38),
-        left_grip_g=(0.0, 0.020, -0.250),
-        left_grip_dir_g=(0.0, 0.0, -1.0),
-        left_palm_normal_g=(0.35, 0.85, -0.15),
-        left_elbow_g=(-0.16, -0.16, 0.30),
-        right_radius=0.019,
-        left_radius=0.025,
-    )
+    wc.make_empty("RightGripPoint", (0.0, -0.034, 0.072))
+    wc.make_empty("LeftGripPoint", (0.0, 0.020, -0.250))
 
     out_path = os.path.join(OUT_DIR, "fp_scrap_sniper.glb")
     dc.export_glb(out_path)
@@ -553,20 +505,8 @@ def build_scrap_rpg() -> str:
 
     wc.make_empty("MuzzlePoint", (0.0, by, -0.630))
     wc.make_empty("EjectPoint", (0.04, 0.04, -0.05))
-
-    wc.add_courier_arms(
-        mats,
-        right_grip_g=(0.0, -0.036, -0.005),
-        right_grip_dir_g=(0.0, -0.94, 0.32),
-        right_palm_normal_g=(-0.45, 0.15, -0.88),
-        right_elbow_g=(0.15, -0.15, 0.34),
-        left_grip_g=(0.0, -0.038, -0.205),
-        left_grip_dir_g=(0.0, -0.98, 0.18),
-        left_palm_normal_g=(0.45, 0.15, -0.88),
-        left_elbow_g=(-0.16, -0.17, 0.28),
-        right_radius=0.019,
-        left_radius=0.019,
-    )
+    wc.make_empty("RightGripPoint", (0.0, -0.036, -0.005))
+    wc.make_empty("LeftGripPoint", (0.0, -0.038, -0.205))
 
     out_path = os.path.join(OUT_DIR, "fp_scrap_rpg.glb")
     dc.export_glb(out_path)
@@ -650,21 +590,8 @@ def build_chainsaw() -> str:
 
     wc.make_empty("MuzzlePoint", (0.0, bar_y, -0.595))
     wc.make_empty("EjectPoint", (0.04, 0.04, -0.05))
-
-    wc.add_courier_arms(
-        mats,
-        right_grip_g=(0.0, 0.055, 0.175),
-        right_grip_dir_g=(0.0, 0.0, 1.0),
-        right_palm_normal_g=(-0.45, -0.85, 0.0),
-        right_elbow_g=(0.16, -0.14, 0.38),
-        left_grip_g=(-0.035, 0.106, -0.012),
-        left_grip_dir_g=(0.95, 0.25, -0.15),
-        left_palm_normal_g=(0.15, -0.85, -0.45),
-        left_elbow_g=(-0.18, -0.14, 0.30),
-        right_radius=0.018,
-        left_radius=0.016,
-        blood_spots=blood,
-    )
+    wc.make_empty("RightGripPoint", (0.0, 0.055, 0.175))
+    wc.make_empty("LeftGripPoint", (-0.035, 0.106, -0.012))
 
     out_path = os.path.join(OUT_DIR, "fp_chainsaw.glb")
     dc.export_glb(out_path)

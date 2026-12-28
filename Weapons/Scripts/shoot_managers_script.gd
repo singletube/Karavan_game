@@ -310,24 +310,27 @@ func _find_damage_target(collider: Object) -> Node:
 	return null
 			
 func projectile_shot(point_of_collision_projectile : Vector3) -> void:
-	# Aim from the muzzle through the point found by the camera-center ray.
-	# This makes the projectile converge on the crosshair instead of flying off at
-	# an unrelated world-axis spread offset.
-	var muzzle_origin: Vector3 = current_weapon.attack_point.global_position
-	var projectile_direction: Vector3 = (point_of_collision_projectile - muzzle_origin).normalized()
-	
-	#Instantiate projectile
+	var camera: Camera3D = %Camera
+	var cam_origin: Vector3 = camera.project_ray_origin(camera.get_viewport().get_visible_rect().size * 0.5)
+	var projectile_direction: Vector3 = (point_of_collision_projectile - cam_origin).normalized()
+	var spawn_origin: Vector3 = cam_origin + projectile_direction * 1.25
+
 	var proj_ins : Projectile = current_weapon.resources.proj_ref.instantiate()
-	
-	#set projectile properties
-	proj_ins.global_transform = current_weapon.attack_point.global_transform
+	var shooter_node := weapon_manager.get_parent()
+	proj_ins.shooter = shooter_node
+	if shooter_node is PhysicsBody3D:
+		proj_ins.add_collision_exception_with(shooter_node as PhysicsBody3D)
+
 	proj_ins.direction = projectile_direction
 	var cond_mult: float = current_weapon.resources.get_damage_multiplier() if current_weapon.resources.has_method("get_damage_multiplier") else 1.0
 	proj_ins.damage = current_weapon.resources.damage_per_proj * cond_mult
 	proj_ins.time_before_vanish = current_weapon.resources.proj_time_before_vanish
 	proj_ins.gravity_scale = current_weapon.resources.proj_gravity_val
 	proj_ins.is_explosive = current_weapon.resources.is_proj_explosive
-	
+
 	get_tree().get_root().add_child(proj_ins)
-	
-	proj_ins.set_linear_velocity(projectile_direction * current_weapon.resources.proj_move_speed)
+	proj_ins.global_position = spawn_origin
+	proj_ins.look_at(spawn_origin + projectile_direction, Vector3.UP)
+
+	var speed: float = maxf(46.0, current_weapon.resources.proj_move_speed)
+	proj_ins.set_linear_velocity(projectile_direction * speed)

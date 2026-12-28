@@ -175,8 +175,8 @@ func get_terrain_height(wx: float, wz: float) -> float:
 		var dz: float = wz - p_z
 		var d: float = sqrt(dx * dx + dz * dz)
 		var poi_type: String = data.get("type", "")
-		var level_radius: float = 30.0 if poi_type == "outpost_camp" else 22.0
-		var inner_radius: float = 18.0 if poi_type == "outpost_camp" else 10.0
+		var level_radius: float = 30.0 if poi_type == "outpost_camp" else 28.0
+		var inner_radius: float = 18.0 if poi_type == "outpost_camp" else 15.0
 		if d < level_radius:
 			var base_h: float = get_raw_terrain_height(p_x, p_z)
 			var blend: float = clampf((d - inner_radius) / (level_radius - inner_radius), 0.0, 1.0)
@@ -192,6 +192,32 @@ func get_terrain_normal(wx: float, wz: float) -> Vector3:
 	var h_d: float = get_terrain_height(wx, wz - eps)
 	var h_u: float = get_terrain_height(wx, wz + eps)
 	return Vector3(h_l - h_r, 2.0 * eps, h_d - h_u).normalized()
+
+func get_footprint_min_height(wx: float, wz: float, radius: float) -> float:
+	var min_h: float = get_terrain_height(wx, wz)
+	if radius <= 0.05:
+		return min_h
+	for i in range(8):
+		var a: float = float(i) * (TAU / 8.0)
+		var h: float = get_terrain_height(wx + cos(a) * radius, wz + sin(a) * radius)
+		if h < min_h:
+			min_h = h
+	return min_h
+
+func make_ground_basis(wx: float, wz: float, yaw: float, slope_blend: float = 1.0, max_tilt_deg: float = 26.0) -> Basis:
+	var n: Vector3 = get_terrain_normal(wx, wz)
+	var up: Vector3 = Vector3.UP.lerp(n, clampf(slope_blend, 0.0, 1.0)).normalized()
+	var max_rad: float = deg_to_rad(max_tilt_deg)
+	var ang: float = up.angle_to(Vector3.UP)
+	if ang > max_rad and ang > 0.0001:
+		var axis: Vector3 = Vector3.UP.cross(up).normalized()
+		up = Vector3.UP.rotated(axis, max_rad).normalized()
+	var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var right := fwd.cross(up).normalized()
+	if right.length_squared() < 0.0001:
+		right = Vector3.RIGHT
+	var ortho_fwd := up.cross(right).normalized()
+	return Basis(right, up, -ortho_fwd).orthonormalized()
 
 func _ready() -> void:
 	randomize()
@@ -553,15 +579,14 @@ func _populate_starting_location(chunk: Node3D, coord: Vector2i, rng: RandomNumb
 		if p_type == "oasis" or p_type == "ancient_ruins" or p_type == "clay_ruins" or p_type == "crawl_shelter":
 			rot_y += deg_to_rad(rng.randf_range(-15.0, 15.0))
 
+		spawned_pois[coord] = { "type": p_type, "side_x": side_x, "z": goodie_z, "rot": rot_y }
 		var node := _create_poi_node(p_type)
 		node.rotation.y = rot_y
 		var sy: float = get_terrain_height(chunk.position.x + side_x, chunk.position.z + goodie_z)
-		node.position = Vector3(side_x, sy - 0.06, goodie_z)
+		node.position = Vector3(side_x, sy - 0.10, goodie_z)
 		chunk.add_child(node)
 		_setup_poi_loot_crate(node, coord, p_type)
 		exclusion_zones.append(Vector3(side_x, goodie_z, 18.0))
-
-		spawned_pois[coord] = { "type": p_type, "side_x": side_x, "z": goodie_z, "rot": rot_y }
 		if p_type == "gas_station":
 			spawned_gas_stations[coord] = spawned_pois[coord]
 		elif p_type == "oasis":
@@ -657,15 +682,14 @@ func _populate_chunk_scenery(chunk: Node3D, coord: Vector2i, rng: RandomNumberGe
 					if p_type == "oasis" or p_type == "ancient_ruins" or p_type == "clay_ruins" or p_type == "crawl_shelter":
 						rot_y += deg_to_rad(randf_range(-15.0, 15.0))
 
+					spawned_pois[coord] = { "type": p_type, "side_x": side_x, "z": goodie_z, "rot": rot_y }
 					var node := _create_poi_node(p_type)
 					node.rotation.y = rot_y
 					var sy: float = get_terrain_height(chunk.position.x + side_x, chunk.position.z + goodie_z)
-					node.position = Vector3(side_x, sy - 0.06, goodie_z)
+					node.position = Vector3(side_x, sy - 0.10, goodie_z)
 					chunk.add_child(node)
 					_setup_poi_loot_crate(node, coord, p_type)
 					exclusion_zones.append(Vector3(side_x, goodie_z, 18.0))
-
-					spawned_pois[coord] = { "type": p_type, "side_x": side_x, "z": goodie_z, "rot": rot_y }
 					if p_type == "gas_station":
 						spawned_gas_stations[coord] = spawned_pois[coord]
 					elif p_type == "oasis":
@@ -689,8 +713,11 @@ func _populate_chunk_scenery(chunk: Node3D, coord: Vector2i, rng: RandomNumberGe
 						obst_node.name = "RoadObstacle"
 						obst_node.set_meta("obstacle_id", obst_id)
 						var obst_z: float = rng.randf_range(-32.0, 32.0)
-						var obst_y: float = get_terrain_height(chunk.position.x, chunk.position.z + obst_z)
-						obst_node.position = Vector3(0.0, obst_y - 0.06, obst_z)
+						var ox: float = chunk.position.x
+						var oz: float = chunk.position.z + obst_z
+						var obst_y: float = get_footprint_min_height(ox, oz, 2.2)
+						obst_node.position = Vector3(0.0, obst_y - 0.14, obst_z)
+						obst_node.basis = make_ground_basis(ox, oz, 0.0, 0.85, 20.0)
 						chunk.add_child(obst_node)
 						exclusion_zones.append(Vector3(0.0, obst_z, 14.0))
 
@@ -719,15 +746,14 @@ func _populate_chunk_scenery(chunk: Node3D, coord: Vector2i, rng: RandomNumberGe
 			var wild_x: float = rng.randf_range(-26.0, 26.0)
 			var rot_y: float = rng.randf_range(0.0, TAU)
 
+			spawned_pois[coord] = { "type": p_type, "x": wild_x, "z": wild_z, "rot": rot_y }
 			var wild_node := _create_poi_node(p_type)
 			wild_node.rotation.y = rot_y
 			var wild_y: float = get_terrain_height(chunk.position.x + wild_x, chunk.position.z + wild_z)
-			wild_node.position = Vector3(wild_x, wild_y - 0.06, wild_z)
+			wild_node.position = Vector3(wild_x, wild_y - 0.10, wild_z)
 			chunk.add_child(wild_node)
 			_setup_poi_loot_crate(wild_node, coord, p_type)
 			exclusion_zones.append(Vector3(wild_x, wild_z, 18.0))
-
-			spawned_pois[coord] = { "type": p_type, "x": wild_x, "z": wild_z, "rot": rot_y }
 			if p_type == "gas_station":
 				spawned_gas_stations[coord] = spawned_pois[coord]
 			elif p_type == "oasis":
@@ -874,9 +900,13 @@ func _populate_chunk_scenery(chunk: Node3D, coord: Vector2i, rng: RandomNumberGe
 		if rng.randf() < 0.50:
 			var pool_side: float = (12.0 + rng.randf_range(2.0, 16.0)) * (1.0 if rng.randf() < 0.5 else -1.0)
 			var pool_z: float = rng.randf_range(-half * 0.65, half * 0.65)
-			var pool_y: float = get_terrain_height(chunk.position.x + pool_side, chunk.position.z + pool_z)
-			var pool := PropModels3D.create_toxic_pool(rng.randf_range(2.8, 4.2))
-			pool.position = Vector3(pool_side, pool_y - 0.05, pool_z)
+			var p_rad: float = rng.randf_range(2.8, 4.2)
+			var p_wx: float = chunk.position.x + pool_side
+			var p_wz: float = chunk.position.z + pool_z
+			var pool_y: float = get_footprint_min_height(p_wx, p_wz, p_rad * 0.85)
+			var pool := PropModels3D.create_toxic_pool(p_rad)
+			pool.position = Vector3(pool_side, pool_y - 0.12, pool_z)
+			pool.basis = make_ground_basis(p_wx, p_wz, rng.randf_range(0.0, TAU), 0.85, 22.0)
 			chunk.add_child(pool)
 			exclusion_zones.append(Vector3(pool_side, pool_z, 5.0))
 
@@ -885,8 +915,10 @@ func _populate_chunk_scenery(chunk: Node3D, coord: Vector2i, rng: RandomNumberGe
 			var scrap_pos := _get_prop_pos(chunk.position.x, chunk.position.z, half, rng, true, 2.0)
 			if not is_in_exclusion.call(scrap_pos):
 				var scrap := PropModels3D.create_tech_salvage_pile()
-				scrap.position = scrap_pos
-				scrap.rotation.y = rng.randf_range(0.0, TAU)
+				var s_wx: float = chunk.position.x + scrap_pos.x
+				var s_wz: float = chunk.position.z + scrap_pos.z
+				scrap.position = Vector3(scrap_pos.x, get_footprint_min_height(s_wx, s_wz, 1.1) - 0.10, scrap_pos.z)
+				scrap.basis = make_ground_basis(s_wx, s_wz, rng.randf_range(0.0, TAU), 0.85, 24.0)
 				chunk.add_child(scrap)
 				exclusion_zones.append(Vector3(scrap_pos.x, scrap_pos.z, 2.5))
 
@@ -920,9 +952,11 @@ func _get_prop_pos(chunk_wx: float, chunk_wz: float, half: float, rng: RandomNum
 # ФАБРИКИ 3D ДЕКОРАЦИЙ
 # =========================================================================
 func _create_tree(parent: Node3D, pos: Vector3, s: float, rot_y: float) -> void:
+	var wx: float = parent.position.x + pos.x
+	var wz: float = parent.position.z + pos.z
 	var tree_body := StaticBody3D.new()
-	tree_body.position = pos - Vector3(0.0, 0.25 * s, 0.0)
-	tree_body.rotation.y = rot_y
+	tree_body.position = Vector3(pos.x, get_footprint_min_height(wx, wz, 0.5 * s) - 0.42 * s, pos.z)
+	tree_body.basis = make_ground_basis(wx, wz, rot_y, 0.18, 12.0)
 
 	var model := DesertScenery3D.create_dead_tree_3d()
 	model.scale = Vector3(s, s, s)
@@ -939,9 +973,11 @@ func _create_tree(parent: Node3D, pos: Vector3, s: float, rot_y: float) -> void:
 	parent.add_child(tree_body)
 
 func _create_cactus(parent: Node3D, pos: Vector3, s: float, rot_y: float) -> void:
+	var wx: float = parent.position.x + pos.x
+	var wz: float = parent.position.z + pos.z
 	var cact_body := StaticBody3D.new()
-	cact_body.position = pos - Vector3(0.0, 0.18 * s, 0.0)
-	cact_body.rotation.y = rot_y
+	cact_body.position = Vector3(pos.x, get_footprint_min_height(wx, wz, 0.4 * s) - 0.36 * s, pos.z)
+	cact_body.basis = make_ground_basis(wx, wz, rot_y, 0.18, 12.0)
 
 	var model := DesertScenery3D.create_cactus_3d()
 	model.scale = Vector3(s, s, s)
@@ -958,9 +994,11 @@ func _create_cactus(parent: Node3D, pos: Vector3, s: float, rot_y: float) -> voi
 	parent.add_child(cact_body)
 
 func _create_car(parent: Node3D, pos: Vector3, s: float, rot_y: float) -> void:
+	var wx: float = parent.position.x + pos.x
+	var wz: float = parent.position.z + pos.z
 	var car_body := StaticBody3D.new()
-	car_body.position = pos - Vector3(0.0, 0.10 * s, 0.0)
-	car_body.rotation.y = rot_y
+	car_body.position = Vector3(pos.x, get_footprint_min_height(wx, wz, 1.7 * s) - 0.16 * s, pos.z)
+	car_body.basis = make_ground_basis(wx, wz, rot_y, 1.0, 26.0)
 
 	var model := DesertScenery3D.create_wrecked_car_3d()
 	model.scale = Vector3(s, s, s)
@@ -995,14 +1033,12 @@ func _attach_rock_collisions(node: Node) -> void:
 		_attach_rock_collisions(child)
 
 func _create_rock(parent: Node3D, pos: Vector3, s: float, rot_y: float, rng: RandomNumberGenerator) -> void:
+	var wx: float = parent.position.x + pos.x
+	var wz: float = parent.position.z + pos.z
 	var rock_root := Node3D.new()
 	var u_scale: float = rng.randf_range(0.75, 1.35) * s
-	rock_root.position = pos - Vector3(0.0, 0.14 * u_scale, 0.0)
-	rock_root.rotation = Vector3(
-		rng.randf_range(-0.08, 0.08),
-		rot_y,
-		rng.randf_range(-0.08, 0.08)
-	)
+	rock_root.position = Vector3(pos.x, get_footprint_min_height(wx, wz, 1.0 * u_scale) - 0.24 * u_scale, pos.z)
+	rock_root.basis = make_ground_basis(wx, wz, rot_y, 0.85, 28.0)
 	rock_root.scale = Vector3(u_scale, u_scale, u_scale)
 
 	var sc := _get_rock_scene(rng.randi())
@@ -1015,9 +1051,11 @@ func _create_rock(parent: Node3D, pos: Vector3, s: float, rot_y: float, rng: Ran
 	parent.add_child(rock_root)
 
 func _create_bones(parent: Node3D, pos: Vector3, s: float, rot_y: float) -> void:
+	var wx: float = parent.position.x + pos.x
+	var wz: float = parent.position.z + pos.z
 	var model := DesertScenery3D.create_skull_bones_3d()
-	model.position = pos - Vector3(0.0, 0.04 * s, 0.0)
-	model.rotation.y = rot_y
+	model.position = Vector3(pos.x, get_footprint_min_height(wx, wz, 0.55 * s) - 0.12 * s, pos.z)
+	model.basis = make_ground_basis(wx, wz, rot_y, 1.0, 28.0)
 	model.scale = Vector3(s, s, s)
 	parent.add_child(model)
 
@@ -1057,16 +1095,20 @@ func _setup_poi_loot_crate(poi_node: Node, coord: Vector2i, p_type: String = "")
 				ws.spawn_dungeon_guardians(poi_node, p_type, world_pos)
 
 func _create_bush(parent: Node3D, pos: Vector3, s: float, rot_y: float) -> void:
+	var wx: float = parent.position.x + pos.x
+	var wz: float = parent.position.z + pos.z
 	var model := DesertScenery3D.create_desert_bush_3d()
-	model.position = pos - Vector3(0.0, 0.10 * s, 0.0)
-	model.rotation.y = rot_y
+	model.position = Vector3(pos.x, get_footprint_min_height(wx, wz, 0.65 * s) - 0.16 * s, pos.z)
+	model.basis = make_ground_basis(wx, wz, rot_y, 1.0, 28.0)
 	model.scale = Vector3(s, s, s)
 	parent.add_child(model)
 
 func _create_cairn(parent: Node3D, pos: Vector3, s: float, rot_y: float) -> void:
+	var wx: float = parent.position.x + pos.x
+	var wz: float = parent.position.z + pos.z
 	var cairn_body := StaticBody3D.new()
-	cairn_body.position = pos - Vector3(0.0, 0.14 * s, 0.0)
-	cairn_body.rotation.y = rot_y
+	cairn_body.position = Vector3(pos.x, get_footprint_min_height(wx, wz, 0.6 * s) - 0.20 * s, pos.z)
+	cairn_body.basis = make_ground_basis(wx, wz, rot_y, 1.0, 28.0)
 
 	var model := DesertScenery3D.create_stone_cairn_3d()
 	model.scale = Vector3(s, s, s)
@@ -1083,9 +1125,11 @@ func _create_cairn(parent: Node3D, pos: Vector3, s: float, rot_y: float) -> void
 	parent.add_child(cairn_body)
 
 func _create_telegraph_pole(parent: Node3D, pos: Vector3, s: float, rot_y: float) -> void:
+	var wx: float = parent.position.x + pos.x
+	var wz: float = parent.position.z + pos.z
 	var pole_body := StaticBody3D.new()
-	pole_body.position = pos - Vector3(0.0, 0.40 * s, 0.0)
-	pole_body.rotation.y = rot_y
+	pole_body.position = Vector3(pos.x, get_footprint_min_height(wx, wz, 0.35 * s) - 0.42 * s, pos.z)
+	pole_body.basis = make_ground_basis(wx, wz, rot_y, 0.18, 12.0)
 
 	var model := DesertScenery3D.create_telegraph_pole_3d()
 	model.scale = Vector3(s, s, s)
@@ -1102,9 +1146,11 @@ func _create_telegraph_pole(parent: Node3D, pos: Vector3, s: float, rot_y: float
 	parent.add_child(pole_body)
 
 func _create_road_sign(parent: Node3D, pos: Vector3, s: float, rot_y: float) -> void:
+	var wx: float = parent.position.x + pos.x
+	var wz: float = parent.position.z + pos.z
 	var sign_body := StaticBody3D.new()
-	sign_body.position = pos - Vector3(0.0, 0.25 * s, 0.0)
-	sign_body.rotation.y = rot_y
+	sign_body.position = Vector3(pos.x, get_footprint_min_height(wx, wz, 0.25 * s) - 0.38 * s, pos.z)
+	sign_body.basis = make_ground_basis(wx, wz, rot_y, 0.18, 12.0)
 
 	var model := DesertScenery3D.create_road_sign_3d()
 	model.scale = Vector3(s, s, s)
@@ -1121,9 +1167,11 @@ func _create_road_sign(parent: Node3D, pos: Vector3, s: float, rot_y: float) -> 
 	parent.add_child(sign_body)
 
 func _create_oil_drums(parent: Node3D, pos: Vector3, s: float, rot_y: float) -> void:
+	var wx: float = parent.position.x + pos.x
+	var wz: float = parent.position.z + pos.z
 	var drums_body := StaticBody3D.new()
-	drums_body.position = pos - Vector3(0.0, 0.12 * s, 0.0)
-	drums_body.rotation.y = rot_y
+	drums_body.position = Vector3(pos.x, get_footprint_min_height(wx, wz, 0.9 * s) - 0.14 * s, pos.z)
+	drums_body.basis = make_ground_basis(wx, wz, rot_y, 0.90, 24.0)
 
 	var model := DesertScenery3D.create_oil_drums_cluster_3d()
 	model.scale = Vector3(s, s, s)
@@ -1149,10 +1197,10 @@ func _spawn_roadside_traveler(chunk: Node3D, _coord: Vector2i, rng: RandomNumber
 			side_x = -side_x
 			break
 
-	var ty: float = get_terrain_height(chunk.position.x + side_x, chunk.position.z + tz)
+	var ty: float = get_footprint_min_height(chunk.position.x + side_x, chunk.position.z + tz, 1.0)
 	var camp_root := Node3D.new()
 	camp_root.name = "RoadsideTraveler"
-	camp_root.position = Vector3(side_x, ty - 0.04, tz)
+	camp_root.position = Vector3(side_x, ty - 0.08, tz)
 	camp_root.rotation.y = deg_to_rad(-90.0 if side_x > 0.0 else 90.0)
 	chunk.add_child(camp_root)
 

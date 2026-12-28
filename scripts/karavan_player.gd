@@ -80,6 +80,10 @@ func _ready() -> void:
 
 	if is_local():
 		cam.current = true
+		cam.near = 0.03
+		var sub_vp := get_node_or_null("SubViewportContainer")
+		if sub_vp and sub_vp is Control:
+			(sub_vp as Control).hide()
 		var listener := AudioListener3D.new()
 		listener.name = "PlayerAudioListener"
 		cam.add_child(listener)
@@ -118,8 +122,9 @@ func _build_third_person_model() -> void:
 		(default_model as VisualInstance3D).visible = false
 
 	if is_local():
-		# Локальный игрок видит свое тело и ноги от первого лица (голова и руки скрыты, чтобы не мешать прицелу)
+		# Локальный игрок видит свое реальное тело, руки и оружие в едином 3D мире
 		third_person_model.set_first_person_mode(true)
+		third_person_model.set_use_external_weapon(true)
 		third_person_model.visible = true
 	else:
 		# Удаленный напарник отображается полной 3D моделью с текстурами, головой, шляпой и оружием
@@ -204,6 +209,16 @@ func _process(delta: float) -> void:
 	if is_local() and not is_dead:
 		_publish_weapon_status(false)
 		_process_interaction(delta)
+		if third_person_model:
+			var wm := get_node_or_null("WeaponManager") as WeaponManager
+			if wm and (not cam or cam.fov >= 45.0):
+				var targets := wm.get_current_grip_targets()
+				if targets.get("valid", false) and cam_holder:
+					third_person_model.solve_weapon_hand_ik(targets["right"], targets["left"], cam_holder.global_transform.basis)
+				else:
+					third_person_model.clear_weapon_hand_ik()
+			else:
+				third_person_model.clear_weapon_hand_ik()
 
 func _process_interaction(delta: float) -> void:
 	var hud_node: HUD = get_node_or_null("HUD") as HUD
@@ -402,12 +417,13 @@ func toggle_third_person() -> void:
 		cam.position = Vector3(0.0, 0.45, 2.5) if is_third_person else Vector3.ZERO
 	if third_person_model:
 		third_person_model.set_first_person_mode(not is_third_person)
-		var manager := get_node_or_null("WeaponManager") as WeaponManager
-		if manager and manager.current_weapon and manager.current_weapon.resources:
-			third_person_model.set_weapon(manager.current_weapon.resources.weapon_name)
+		third_person_model.set_use_external_weapon(true)
+	var manager := get_node_or_null("WeaponManager") as WeaponManager
+	if manager and manager.has_method("set_viewmodel_shadows"):
+		manager.set_viewmodel_shadows(is_third_person)
 	var sub_vp := get_node_or_null("SubViewportContainer") as Control
 	if sub_vp:
-		sub_vp.visible = not is_third_person
+		sub_vp.visible = false
 	notify_hud("Вид от 3-го лица (F5)" if is_third_person else "Вид от 1-го лица (F5)", Color(0.35, 0.9, 1.0))
 
 func _unhandled_input(event: InputEvent) -> void:
