@@ -1266,7 +1266,7 @@ func _spawn_roadside_traveler(chunk: Node3D, _coord: Vector2i, rng: RandomNumber
 	var camp_root := Node3D.new()
 	camp_root.name = "RoadsideTraveler"
 	camp_root.position = Vector3(side_x, ty - 0.08, tz)
-	camp_root.rotation.y = deg_to_rad(-90.0 if side_x > 0.0 else 90.0)
+	camp_root.rotation.y = deg_to_rad(90.0 if side_x > 0.0 else -90.0)
 	chunk.add_child(camp_root)
 
 	var names := ["Странник Карим", "Разведчица Лейла", "Старый курьер Тарик", "Кочевник Дауд", "Следопыт Амина"]

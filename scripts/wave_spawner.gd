@@ -3,6 +3,7 @@ extends Node3D
 # --- Константы ---
 const ENEMY_SCENE: PackedScene = preload("res://scenes/enemy.tscn")
 const SKULL_DRONE_SCENE: PackedScene = preload("res://scenes/skull_drone.tscn")
+const RadioChronicleClass = preload("res://scripts/radio_chronicle.gd")
 
 # --- Настройки штурмов и спавна ---
 @export var min_spawn_dist    : float = 18.0
@@ -37,9 +38,12 @@ var enemies_alive         : int   = 0
 var enemies_to_spawn      : Array[String] = []
 var spawn_timer           : float = 0.0
 
-# --- Дрон-череп (Skull Drone) ---
+# --- Дрон-череп (Skull Drone) и мини-босс Джаггернаут ---
 var is_skull_drone_scanning: bool  = false
 var skull_drone_spawn_timer: float = 5.0 # Дрон-череп прилетает через 5 секунд в начале затишья
+var _next_boss_dist        : float = 620.0
+var _active_boss           : Node3D = null
+var _radio_chronicle       : Node = null
 
 # --- Контейнер для врагов ---
 var enemies_container     : Node3D = null
@@ -60,6 +64,9 @@ func _ready() -> void:
 	_setup_container()
 	audio_player = AudioStreamPlayer.new()
 	add_child(audio_player)
+	_radio_chronicle = RadioChronicleClass.new()
+	_radio_chronicle.name = "RadioChronicle"
+	add_child(_radio_chronicle)
 
 	await get_tree().process_frame
 	_find_and_connect_hud()
@@ -110,6 +117,11 @@ func _process(delta: float) -> void:
 	# Уровень сложности (Tier) растет каждые 240 метров вглубь пустыни (сбалансированная прогрессия)
 	var new_tier: int = maxi(1, 1 + int(dist_traveled / 240.0))
 	difficulty_tier = new_tier
+
+	# Спавн мини-босса «Последний Джаггернаут» на ключевых рубежах тракта (620м, 1340м, 2060м...)
+	if dist_traveled >= _next_boss_dist and (_active_boss == null or not is_instance_valid(_active_boss) or _active_boss.get("is_dead") == true):
+		_next_boss_dist += 720.0
+		_spawn_juggernaut_boss(caravan)
 
 	# --- БЕЗУСЛОВНАЯ ОЧИСТКА ОТСТАВШИХ ЗОМБИ (каждые 1.5с) ---
 	# Работает ВСЕГДА (и во время волн, и на марше), чтобы враги не застревали позади и не зависали волны!
@@ -277,6 +289,33 @@ func _spawn_march_encounter(caravan: Node3D, boosted: bool) -> void:
 		_spawn_single_enemy(z_type, Vector3(ex, ey, ez), "", randf() < 0.60)
 
 # Очистка зомби, отставших далеко позади каравана (караван ушел вперед по -Z)
+func _spawn_juggernaut_boss(caravan: Node3D) -> void:
+	if not caravan or not is_instance_valid(caravan):
+		return
+	var c_pos := caravan.global_position
+	var bz := c_pos.z - 42.0
+	var bx := randf_range(-4.0, 4.0)
+	var by := DesertGenerator.get_height(bx, bz) + 0.8
+	var boss_name := "Boss_Juggernaut_%d" % _next_enemy_id()
+	_spawn_single_enemy("Juggernaut", Vector3(bx, by, bz), boss_name, false)
+	_active_boss = enemies_container.get_node_or_null(boss_name) as Node3D if enemies_container else null
+	for side_x in [-5.5, 5.5]:
+		var ez := bz - 2.0
+		var ey := DesertGenerator.get_height(bx + side_x, ez) + 0.8
+		_spawn_single_enemy("Runner", Vector3(bx + side_x, ey, ez), "", false)
+	if _radio_chronicle and _radio_chronicle.has_method("trigger_event_transmission"):
+		_radio_chronicle.trigger_event_transmission("ТРЕВОГА // БОСС СЕКТОРА", "Перед караваном зафиксирован ПОСЛЕДНИЙ ДЖАГГЕРНАУТ! Целься в голову и берегись ударной волны!", Color(1.0, 0.28, 0.14))
+	if audio_player and snd_wave_start:
+		audio_player.stream = snd_wave_start
+		audio_player.play()
+	if _active_boss and is_instance_valid(_active_boss):
+		var b_hp: int = int(_active_boss.get("max_hp"))
+		for p in get_tree().get_nodes_in_group("player"):
+			if is_instance_valid(p):
+				var hud_b := p.get_node_or_null("HUD")
+				if hud_b and hud_b.has_method("update_boss_bar"):
+					hud_b.update_boss_bar("ПОСЛЕДНИЙ ДЖАГГЕРНАУТ", b_hp, b_hp)
+
 func _cleanup_stragglers(caravan: Node3D) -> void:
 	if not caravan or not is_instance_valid(caravan) or not enemies_container:
 		return

@@ -121,6 +121,17 @@ var _damage_indicators: Array[Dictionary] = []
 var _headshot_streak: int = 0
 var _headshot_streak_timer: float = 0.0
 
+# --- Этап 5: Радиохроника, полоса здоровья босса и экран итогов рейса ---
+var radio_panel: PanelContainer = null
+var radio_callsign_label: Label = null
+var radio_body_label: Label = null
+var _radio_tween: Tween = null
+var boss_bar_panel: PanelContainer = null
+var boss_name_label: Label = null
+var boss_hp_bar: ProgressBar = null
+var boss_hp_text: Label = null
+var route_summary_overlay: ColorRect = null
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("hud")
@@ -521,6 +532,7 @@ func _build_game_hud() -> void:
 
 	# --- 3. СИСТЕМА БОЕВОЙ ОБРАТНОЙ СВЯЗИ (ХЭДШОТЫ И ХИТМАРКЕР) ---
 	_build_combat_feedback_ui()
+	_build_stage5_ui()
 
 	# --- 4. БЕЗРАМОЧНЫЙ ИНДИКАТОР ВРЕМЕНИ И СВЕТА (ВЕРХНИЙ ПРАВЫЙ УГОЛ) ---
 	var top_right_panel := PanelContainer.new()
@@ -1882,6 +1894,240 @@ func open_network_lobby() -> void:
 		if p:
 			p.show()
 			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+# =========================================================================
+# ЭТАП 5: РАДИОХРОНИКА, ПОЛОСА БОССА И ИТОГИ РЕЙСА
+# =========================================================================
+func _build_stage5_ui() -> void:
+	# 1. Радиопередача / Датапад хроники (слева вверху)
+	radio_panel = PanelContainer.new()
+	radio_panel.name = "RadioChroniclePanel"
+	radio_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	radio_panel.offset_left = 22.0
+	radio_panel.offset_top = 88.0
+	radio_panel.offset_right = 430.0
+	radio_panel.offset_bottom = 178.0
+	radio_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	radio_panel.modulate.a = 0.0
+	radio_panel.hide()
+	var r_style := StyleBoxFlat.new()
+	r_style.bg_color = Color(0.04, 0.05, 0.06, 0.82)
+	r_style.border_color = Color(0.35, 0.90, 1.0, 0.85)
+	r_style.border_width_left = 3
+	r_style.border_width_top = 1
+	r_style.border_width_right = 1
+	r_style.border_width_bottom = 1
+	r_style.content_margin_left = 12.0
+	r_style.content_margin_right = 12.0
+	r_style.content_margin_top = 8.0
+	r_style.content_margin_bottom = 8.0
+	radio_panel.add_theme_stylebox_override("panel", r_style)
+
+	var r_vbox := VBoxContainer.new()
+	r_vbox.add_theme_constant_override("separation", 4)
+	r_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	radio_panel.add_child(r_vbox)
+
+	radio_callsign_label = Label.new()
+	radio_callsign_label.add_theme_font_size_override("font_size", 11)
+	radio_callsign_label.add_theme_color_override("font_color", Color(0.35, 0.92, 1.0))
+	_apply_text_shadow(radio_callsign_label, 1, 0.9)
+	r_vbox.add_child(radio_callsign_label)
+
+	radio_body_label = Label.new()
+	radio_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	radio_body_label.custom_minimum_size = Vector2(380.0, 0.0)
+	radio_body_label.add_theme_font_size_override("font_size", 12)
+	radio_body_label.add_theme_color_override("font_color", Color(0.92, 0.94, 0.96))
+	_apply_text_shadow(radio_body_label, 1, 0.9)
+	r_vbox.add_child(radio_body_label)
+	add_child(radio_panel)
+
+	# 2. Полоса здоровья мини-босса «Последний Джаггернаут»
+	boss_bar_panel = PanelContainer.new()
+	boss_bar_panel.name = "BossHealthPanel"
+	boss_bar_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	boss_bar_panel.offset_left = -190.0
+	boss_bar_panel.offset_top = 92.0
+	boss_bar_panel.offset_right = 190.0
+	boss_bar_panel.offset_bottom = 132.0
+	boss_bar_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_bar_panel.hide()
+	var b_style := StyleBoxFlat.new()
+	b_style.bg_color = Color(0.08, 0.03, 0.03, 0.78)
+	b_style.border_color = Color(1.0, 0.28, 0.14, 0.85)
+	b_style.set_border_width_all(1)
+	b_style.content_margin_left = 10.0
+	b_style.content_margin_right = 10.0
+	b_style.content_margin_top = 5.0
+	b_style.content_margin_bottom = 5.0
+	boss_bar_panel.add_theme_stylebox_override("panel", b_style)
+
+	var b_vbox := VBoxContainer.new()
+	b_vbox.add_theme_constant_override("separation", 3)
+	b_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_bar_panel.add_child(b_vbox)
+
+	var b_top := HBoxContainer.new()
+	b_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_name_label = Label.new()
+	boss_name_label.text = "ПОСЛЕДНИЙ ДЖАГГЕРНАУТ"
+	boss_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	boss_name_label.add_theme_font_size_override("font_size", 11)
+	boss_name_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.22))
+	_apply_text_shadow(boss_name_label, 1, 0.9)
+	b_top.add_child(boss_name_label)
+
+	boss_hp_text = Label.new()
+	boss_hp_text.text = "560 / 560"
+	boss_hp_text.add_theme_font_size_override("font_size", 11)
+	boss_hp_text.add_theme_color_override("font_color", Color(0.95, 0.85, 0.80))
+	_apply_text_shadow(boss_hp_text, 1, 0.9)
+	b_top.add_child(boss_hp_text)
+	b_vbox.add_child(b_top)
+
+	boss_hp_bar = ProgressBar.new()
+	boss_hp_bar.show_percentage = false
+	boss_hp_bar.custom_minimum_size = Vector2(360.0, 7.0)
+	var b_bg := StyleBoxFlat.new()
+	b_bg.bg_color = Color(0.15, 0.05, 0.05, 0.75)
+	var b_fill := StyleBoxFlat.new()
+	b_fill.bg_color = Color(0.98, 0.22, 0.12, 0.95)
+	boss_hp_bar.add_theme_stylebox_override("background", b_bg)
+	boss_hp_bar.add_theme_stylebox_override("fill", b_fill)
+	b_vbox.add_child(boss_hp_bar)
+	add_child(boss_bar_panel)
+
+func show_radio_transmission(callsign: String, text: String, accent: Color = Color(0.35, 0.90, 1.0)) -> void:
+	if not radio_panel:
+		return
+	var st := radio_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if st:
+		st.border_color = accent
+	radio_callsign_label.text = "📡 " + callsign
+	radio_callsign_label.add_theme_color_override("font_color", accent)
+	radio_body_label.text = text
+	radio_panel.show()
+	if _radio_tween and _radio_tween.is_valid():
+		_radio_tween.kill()
+	radio_panel.modulate.a = 0.0
+	_radio_tween = create_tween()
+	_radio_tween.tween_property(radio_panel, "modulate:a", 1.0, 0.22)
+	_radio_tween.tween_interval(6.5)
+	_radio_tween.tween_property(radio_panel, "modulate:a", 0.0, 0.45)
+	_radio_tween.tween_callback(radio_panel.hide)
+
+func show_datapad_entry(title: String, text: String, collected: int, total: int) -> void:
+	show_radio_transmission("АРХИВ ВОЙНЫ [%d/%d] // %s (+25 🪙)" % [collected, total, title], text, Color(0.98, 0.80, 0.28))
+
+func update_boss_bar(boss_name: String, hp: int, max_hp: int) -> void:
+	if not boss_bar_panel:
+		return
+	boss_name_label.text = "☠ " + boss_name
+	boss_hp_bar.max_value = float(maxi(1, max_hp))
+	boss_hp_bar.value = float(maxi(0, hp))
+	boss_hp_text.text = "%d / %d" % [maxi(0, hp), maxi(1, max_hp)]
+	boss_bar_panel.show()
+
+func hide_boss_bar() -> void:
+	if boss_bar_panel:
+		boss_bar_panel.hide()
+
+func show_route_summary(is_victory: bool, stats: Dictionary) -> void:
+	if route_summary_overlay and is_instance_valid(route_summary_overlay):
+		route_summary_overlay.queue_free()
+
+	var is_singleplayer: bool = (not multiplayer.has_multiplayer_peer()) or (multiplayer.get_peers().is_empty())
+	if is_singleplayer:
+		get_tree().paused = true
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+	route_summary_overlay = ColorRect.new()
+	route_summary_overlay.name = "RouteSummaryOverlay"
+	route_summary_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+	route_summary_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	route_summary_overlay.color = Color(0.03, 0.035, 0.04, 0.88)
+
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	route_summary_overlay.add_child(cc)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(460.0, 400.0)
+	var p_style := StyleBoxFlat.new()
+	p_style.bg_color = Color(0.07, 0.06, 0.05, 0.96)
+	p_style.border_color = Color(0.40, 0.95, 0.55, 0.85) if is_victory else Color(0.95, 0.25, 0.20, 0.85)
+	p_style.set_border_width_all(2)
+	p_style.set_corner_radius_all(10)
+	p_style.content_margin_left = 28.0
+	p_style.content_margin_right = 28.0
+	p_style.content_margin_top = 24.0
+	p_style.content_margin_bottom = 24.0
+	panel.add_theme_stylebox_override("panel", p_style)
+	cc.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	panel.add_child(vb)
+
+	var hdr := Label.new()
+	hdr.text = "ИТОГИ РЕЙСА: МАРШРУТ ПРОЙДЕН!" if is_victory else "ИТОГИ РЕЙСА: КАРАВАН ПОТЕРЯН"
+	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hdr.add_theme_font_size_override("font_size", 20)
+	hdr.add_theme_color_override("font_color", Color(0.42, 1.0, 0.55) if is_victory else Color(1.0, 0.35, 0.28))
+	vb.add_child(hdr)
+
+	var sub := Label.new()
+	sub.text = "Форпост «Врата Тегерана» принял ваш груз!" if is_victory else "Пустыня и машины взяли своё на этот раз."
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_size_override("font_size", 13)
+	sub.add_theme_color_override("font_color", Color(0.85, 0.82, 0.76))
+	vb.add_child(sub)
+
+	var sec := int(stats.get("elapsed_sec", 0))
+	var rows := [
+		"Пройдено по тракту: %d м" % int(stats.get("distance_m", 0)),
+		"Доставлено контрактов: %d" % int(stats.get("contracts", 0)),
+		"Уничтожено киборгов: %d (хэдшотов: %d)" % [int(stats.get("kills", 0)), int(stats.get("headshots", 0))],
+		"Сбито Джаггернаутов: %d" % int(stats.get("juggernauts", 0)),
+		"Найдено датападов хроники: %d / 10" % int(stats.get("datapads", 0)),
+		"Заработано динар: %d 🪙" % int(stats.get("dinars_earned", 0)),
+		"Время рейса: %02d:%02d" % [sec / 60, sec % 60],
+	]
+	for r_txt in rows:
+		var rl := Label.new()
+		rl.text = "▸ " + r_txt
+		rl.add_theme_font_size_override("font_size", 14)
+		rl.add_theme_color_override("font_color", Color(0.94, 0.90, 0.80))
+		vb.add_child(rl)
+
+	var btns := HBoxContainer.new()
+	btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	btns.add_theme_constant_override("separation", 14)
+	vb.add_child(btns)
+
+	if is_victory:
+		var btn_cont := Button.new()
+		btn_cont.text = "ПРОДОЛЖИТЬ РЕЙС"
+		btn_cont.custom_minimum_size = Vector2(180.0, 40.0)
+		btn_cont.pressed.connect(func():
+			if route_summary_overlay and is_instance_valid(route_summary_overlay):
+				route_summary_overlay.queue_free()
+				route_summary_overlay = null
+			get_tree().paused = false
+			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+		)
+		btns.add_child(btn_cont)
+
+	var btn_restart := Button.new()
+	btn_restart.text = "НАЧАТЬ НОВЫЙ РЕЙС"
+	btn_restart.custom_minimum_size = Vector2(190.0, 40.0)
+	btn_restart.pressed.connect(func():
+		get_tree().paused = false
+		get_tree().reload_current_scene()
+	)
+	btns.add_child(btn_restart)
+	add_child(route_summary_overlay)
 	
 	
 	

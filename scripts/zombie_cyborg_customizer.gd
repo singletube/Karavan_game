@@ -236,6 +236,27 @@ const PRESETS: Dictionary = {
 		}
 	},
 
+	# 8. JUGGERNAUT (Мини-босс старой войны: тяжёлая броня, осадный молот и огненное ядро)
+	"Juggernaut": {
+		"organic_limbs": {"arm_l": false, "arm_r": false, "leg_l": false, "leg_r": false},
+		"slots": [
+			"Slot_Head_Visor_Full", "Slot_Head_SirenHorns", "Slot_Jaw_Respirator",
+			"Slot_Torso_ChestCore_R", "Slot_Torso_HeavyArmor", "Slot_Back_ExoSpine", "Slot_Back_ChemTanks",
+			"Slot_Pauldron_L", "Slot_Pauldron_R",
+			"Slot_ArmL_CyberClaw", "Slot_ArmL_Weapon_Blade",
+			"Slot_ArmR_CyberClaw", "Slot_ArmR_Weapon_Crusher",
+			"Slot_LegL_CyberStrut", "Slot_LegR_CyberStrut",
+			"Slot_Cloth_TacticalVest", "Slot_Cloth_BeltHarness"
+		],
+		"colors": {
+			"glow_color": Color(1.8, 0.25, 0.04),
+			"skin_tint": Color(0.32, 0.28, 0.26),
+			"armor_tint": Color(0.18, 0.19, 0.22),
+			"shirt_tint": Color(0.20, 0.18, 0.17),
+			"pants_tint": Color(0.18, 0.18, 0.20),
+		}
+	},
+
 	# 7. CRAWLER: Быстрый низкий механический разведчик (двойные бионические ноги, темный воронёный титан)
 	"Crawler": {
 		"organic_limbs": {"arm_l": false, "arm_r": true, "leg_l": false, "leg_r": false},

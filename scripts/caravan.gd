@@ -28,6 +28,7 @@ var is_blocked: bool = false
 var is_in_camp: bool = false
 var is_boosted: bool = false
 var walk_phase: float = 0.0
+var _route_victory_shown: bool = false
 
 var track_dist: float = 0.0
 var wheel_dust_timer: float = 0.0
@@ -128,6 +129,35 @@ func accept_contract(contract: Dictionary) -> void:
 	contract_changed.emit(active_contract)
 	_broadcast_meta()
 
+func _collect_route_stats() -> Dictionary:
+	var kills := 0
+	var headshots := 0
+	var juggs := 0
+	var datapads := 0
+	var dinars_earned := 0
+	var elapsed_sec := 0
+	for p in get_tree().get_nodes_in_group("player"):
+		if is_instance_valid(p):
+			kills = maxi(kills, int(p.get("enemies_killed_count") if p.get("enemies_killed_count") != null else 0))
+			headshots = maxi(headshots, int(p.get("headshots_count") if p.get("headshots_count") != null else 0))
+			juggs = maxi(juggs, int(p.get("juggernauts_killed_count") if p.get("juggernauts_killed_count") != null else 0))
+			datapads = maxi(datapads, int(p.get("datapads_collected") if p.get("datapads_collected") != null else 0))
+			dinars_earned = maxi(dinars_earned, int(p.get("total_dinars_earned") if p.get("total_dinars_earned") != null else 0))
+			var st := int(p.get("run_start_time_msec") if p.get("run_start_time_msec") != null else 0)
+			if st > 0:
+				elapsed_sec = maxi(elapsed_sec, int((Time.get_ticks_msec() - st) / 1000))
+			break
+	return {
+		"distance_m": int(round(absf(global_position.z))),
+		"contracts": delivered_contracts_count,
+		"kills": kills,
+		"headshots": headshots,
+		"juggernauts": juggs,
+		"datapads": datapads,
+		"dinars_earned": dinars_earned,
+		"elapsed_sec": elapsed_sec,
+	}
+
 func check_contract_delivery(force_in_camp: bool = false) -> void:
 	if active_contract.is_empty() or active_contract.get("completed", false):
 		return
@@ -159,6 +189,15 @@ func check_contract_delivery(force_in_camp: bool = false) -> void:
 		contract_completed.emit(active_contract)
 		contract_changed.emit(active_contract)
 		_broadcast_meta()
+		if not _route_victory_shown and (delivered_contracts_count >= 3 or absf(global_position.z) >= 2160.0):
+			_route_victory_shown = true
+			var stats := _collect_route_stats()
+			for p in get_tree().get_nodes_in_group("player"):
+				if is_instance_valid(p):
+					var hud_v := p.get_node_or_null("HUD")
+					if hud_v and hud_v.has_method("show_route_summary"):
+						hud_v.show_route_summary(true, stats)
+						break
 
 func heal_caravan(amount: int) -> void:
 	health = mini(max_health, health + amount)
@@ -466,6 +505,7 @@ func _on_caravan_destroyed() -> void:
 	is_destroyed = true
 	caravan_destroyed.emit()
 
+	var stats := _collect_route_stats()
 	# 1. Убиваем игроков
 	var players: Array = get_tree().get_nodes_in_group("player")
 	for p: Node in players:
@@ -477,8 +517,17 @@ func _on_caravan_destroyed() -> void:
 	if spawner and spawner.has_method("reset_to_wave_zero"):
 		spawner.reset_to_wave_zero()
 
-	# 3. Через 3 секунды восстанавливаем караван и респавним игрока в кузове
-	await get_tree().create_timer(3.0).timeout
+	# 3. Показываем итоговый экран рейса (поражение)
+	await get_tree().create_timer(1.5).timeout
+	for p in get_tree().get_nodes_in_group("player"):
+		if is_instance_valid(p):
+			var hud_d := p.get_node_or_null("HUD")
+			if hud_d and hud_d.has_method("show_route_summary"):
+				hud_d.show_route_summary(false, stats)
+				return
+
+	# Резервное восстановление каравана
+	await get_tree().create_timer(1.5).timeout
 	health = max_health
 	is_destroyed = false
 	if model and model.has_method("set_damage_state"):

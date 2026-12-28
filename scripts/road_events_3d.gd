@@ -1840,13 +1840,13 @@ func on_interact_completed(player: Node) -> void:
 	root.add_child(trader_lamp)
 	_add_cyl(root, 0.28, 0.12, 0.12, mat_gold_treasure, trader_pos + Vector3(0.0, 2.8, 1.2))
 
-	# NPC 1: ТОРГОВЕЦ ФАРИД
+	# NPC 1: ТОРГОВЕЦ ФАРИД (смотрит на центр лагеря/дорогу)
 	var npc_trader := _create_interactive_npc(
 		0,
 		"Торговец Фарид",
 		"ПОГОВОРИТЬ С ТОРГОВЦЕМ ФАРИДОМ [E]",
 		trader_pos + Vector3(0.0, 0.0, 2.4),
-		deg_to_rad(180.0)
+		deg_to_rad(-65.0)
 	)
 	root.add_child(npc_trader)
 
@@ -1939,13 +1939,13 @@ func on_interact_completed(player: Node) -> void:
 	mech_lamp.position = mechanic_pos + Vector3(0.0, 2.8, 1.2)
 	root.add_child(mech_lamp)
 
-	# NPC 2: ОРУЖЕЙНИК ГАССАН
+	# NPC 2: ОРУЖЕЙНИК ГАССАН (смотрит на центр лагеря/дорогу)
 	var npc_mechanic := _create_interactive_npc(
 		1,
 		"Оружейник Гассан",
 		"УЛУЧШИТЬ КАРАВАН И ОРУЖИЕ У МАСТЕРА [E]",
 		mechanic_pos + Vector3(0.0, 0.0, 2.6),
-		deg_to_rad(180.0)
+		deg_to_rad(65.0)
 	)
 	root.add_child(npc_mechanic)
 
@@ -1984,6 +1984,27 @@ func on_interact_completed(player: Node) -> void:
 	beacon_light.position = mast_pos + Vector3(0.0, 7.6, 0.0)
 	root.add_child(beacon_light)
 
+	# Небесный маяк аванпоста (виден издалека на горизонте пустыни)
+	var sky_beam := MeshInstance3D.new()
+	sky_beam.name = "OutpostHorizonBeacon"
+	var beam_c := CylinderMesh.new()
+	beam_c.top_radius = 1.6
+	beam_c.bottom_radius = 0.22
+	beam_c.height = 22.0
+	beam_c.radial_segments = 12
+	sky_beam.mesh = beam_c
+	sky_beam.position = mast_pos + Vector3(0.0, 18.6, 0.0)
+	sky_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sky_beam.visibility_range_end = 420.0
+	var b_mat := StandardMaterial3D.new()
+	b_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	b_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	b_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	b_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	b_mat.albedo_color = Color(1.0, 0.58, 0.18, 0.14)
+	sky_beam.material_override = b_mat
+	root.add_child(sky_beam)
+
 	# Большой оперативный стол с картой боевых действий (на цоколе +0.24)
 	_add_collidable_box(body, root, Vector3(2.4, 0.85, 1.6), mat_beam_wood, commander_pos + Vector3(0.0, 0.24 + 0.425, 0.6))
 	_add_box(root, Vector3(1.8, 0.02, 1.2), mat_paper, commander_pos + Vector3(0.0, 0.24 + 0.86, 0.6)) # карта
@@ -2012,13 +2033,13 @@ func on_interact_completed(player: Node) -> void:
 	cmd_lamp.position = commander_pos + Vector3(0.0, 2.2, 0.6)
 	root.add_child(cmd_lamp)
 
-	# NPC 3: КОМАНДИР КАПИТАН БАШИР (стоит ровно на бетонном цоколе +0.24)
+	# NPC 3: КОМАНДИР КАПИТАН БАШИР (стоит ровно на бетонном цоколе +0.24, лицом к дороге)
 	var npc_commander := _create_interactive_npc(
 		2,
 		"Капитан Башир",
 		"ВЗЯТЬ ЗАДАНИЕ У КАПИТАНА БАШИРА [E]",
 		commander_pos + Vector3(0.0, 0.24, 1.8),
-		deg_to_rad(180.0)
+		deg_to_rad(45.0)
 	)
 	root.add_child(npc_commander)
 

@@ -33,10 +33,12 @@ var _skeleton: Skeleton3D = null
 var _head_bone_idx: int = -1
 var _head_yaw_cur: float = 0.0
 var _head_pitch_cur: float = 0.0
+var _base_rot_y: float = 0.0
 var _collision_body: StaticBody3D = null
 
 
 func _ready() -> void:
+	_base_rot_y = rotation.y
 	_build_model()
 	_build_collision()
 	call_deferred("_snap_to_ground")
@@ -115,12 +117,22 @@ func _update_head_look(delta: float) -> void:
 	var target_yaw: float = 0.0
 	var target_pitch: float = 0.0
 	if nearest_p:
+		# Плавно поворачиваем тело NPC лицом к игроку (модель смотрит в -Z)
+		var p_parent := get_parent() as Node3D
+		if p_parent and is_instance_valid(p_parent):
+			var to_p: Vector3 = p_parent.to_local(nearest_p.global_position) - position
+			if Vector2(to_p.x, to_p.z).length_squared() > 0.25:
+				var desired_body_yaw: float = atan2(-to_p.x, -to_p.z)
+				rotation.y = lerp_angle(rotation.y, desired_body_yaw, minf(delta * 3.5, 1.0))
+
 		var local_p: Vector3 = to_local(nearest_p.global_position + Vector3(0.0, 1.55, 0.0))
 		# Модель смотрит в -Z в локальном пространстве
 		var fwd_dist: float = -local_p.z
 		if fwd_dist > 0.35:
 			target_yaw = clampf(atan2(-local_p.x, fwd_dist), -0.65, 0.65)
 			target_pitch = clampf(atan2(local_p.y - 1.62, Vector2(local_p.x, fwd_dist).length()), -0.25, 0.25)
+	else:
+		rotation.y = lerp_angle(rotation.y, _base_rot_y, minf(delta * 2.0, 1.0))
 
 	_head_yaw_cur = lerpf(_head_yaw_cur, target_yaw, minf(delta * 5.0, 1.0))
 	_head_pitch_cur = lerpf(_head_pitch_cur, target_pitch, minf(delta * 5.0, 1.0))

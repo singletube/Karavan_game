@@ -773,10 +773,17 @@ func collect(player: Node) -> void:
 		6: # LORE_DATAPAD
 			var l_title: String = str(get_meta("lore_title", "АРХИВ"))
 			var l_text: String = str(get_meta("lore_text", "Запись повреждена."))
-			if player and player.has_method("add_dinars"):
-				player.add_dinars(25)
-			if player and player.has_method("notify_hud"):
-				player.notify_hud("📡 [%s] %s (+25 🪙)" % [l_title, l_text], Color(0.35, 0.95, 0.92))
+			var dp_count: int = 1
+			if player:
+				if player.has_method("add_dinars"):
+					player.add_dinars(25)
+				if player.has_method("register_datapad"):
+					dp_count = int(player.register_datapad(l_title))
+				var hud_p := player.get_node_or_null("HUD")
+				if hud_p and hud_p.has_method("show_datapad_entry"):
+					hud_p.show_datapad_entry(l_title, l_text, dp_count, 10)
+				elif player.has_method("notify_hud"):
+					player.notify_hud("📡 [%s] %s (+25 🪙)" % [l_title, l_text], Color(0.35, 0.95, 0.92))
 
 	# Спавн золотистых искр подбора (GPUParticles3D)
 	var p := GPUParticles3D.new()

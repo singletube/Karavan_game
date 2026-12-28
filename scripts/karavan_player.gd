@@ -19,6 +19,13 @@ var is_dead: bool = false
 var dinars: int = 40
 var scrap_parts: int = 4
 var grenades: int = 3
+var datapads_collected: int = 0
+var collected_datapad_titles: Array[String] = []
+var enemies_killed_count: int = 0
+var headshots_count: int = 0
+var juggernauts_killed_count: int = 0
+var total_dinars_earned: int = 0
+var run_start_time_msec: int = 0
 var _grenade_cooldown: float = 0.0
 const GRENADE_COOLDOWN_TIME: float = 0.85
 var target_pos: Vector3 = Vector3.ZERO
@@ -56,6 +63,7 @@ func _enter_tree() -> void:
 		set_multiplayer_authority(name.to_int())
 
 func _ready() -> void:
+	run_start_time_msec = Time.get_ticks_msec()
 	super()
 	_add_crouch_key()
 	_build_legacy_muzzle_flash()
@@ -271,7 +279,15 @@ func notify_hud(msg: String, col: Color = Color.WHITE) -> void:
 
 func add_dinars(amount: int) -> void:
 	dinars = maxi(0, dinars + amount)
+	if amount > 0:
+		total_dinars_earned += amount
 	resources_changed.emit(dinars, scrap_parts)
+
+func register_datapad(title: String) -> int:
+	if not collected_datapad_titles.has(title):
+		collected_datapad_titles.append(title)
+		datapads_collected = collected_datapad_titles.size()
+	return datapads_collected
 
 func add_parts(amount: int) -> void:
 	scrap_parts = maxi(0, scrap_parts + amount)
@@ -341,6 +357,7 @@ func spend_parts(amount: int) -> bool:
 func grant_combat_loot(dinar_amt: int, parts_amt: int) -> void:
 	if dinar_amt > 0:
 		dinars += dinar_amt
+		total_dinars_earned += dinar_amt
 	if parts_amt > 0:
 		scrap_parts += parts_amt
 	resources_changed.emit(dinars, scrap_parts)

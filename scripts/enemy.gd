@@ -171,6 +171,14 @@ func _init_zombie_type() -> void:
 			attack_reach = 2.5
 			scale = Vector3(1.15, 1.15, 1.15)
 
+		"Juggernaut":
+			move_speed = 2.65
+			max_hp = 560
+			attack_dmg = 42
+			attack_cooldown = 1.9
+			attack_reach = 2.8
+			scale = Vector3(1.68, 1.68, 1.68)
+
 		_: # Walker (Штурмовой Киборг)
 			move_speed = 3.2
 			max_hp = 75
@@ -370,6 +378,8 @@ func _get_attack_cooldown(is_caravan: bool) -> float:
 				return 3.5
 			"Exploder":
 				return 999.0
+			"Juggernaut":
+				return 2.8
 			_: # Walker
 				return 1.8
 	return attack_cooldown
@@ -546,8 +556,65 @@ func _do_attack() -> void:
 			_attack_screamer()
 		"Exploder":
 			_attack_exploder()
+		"Juggernaut":
+			_attack_juggernaut()
 		_:
 			_attack_melee()
+
+static var _jugg_slam_pmat: ParticleProcessMaterial = null
+static var _jugg_slam_mesh: SphereMesh = null
+
+func _attack_juggernaut() -> void:
+	if hit_sound:
+		hit_sound.stream = snd_screamer
+		hit_sound.pitch_scale = 0.55
+		hit_sound.play()
+	var slam_r: float = 4.2
+	for p in get_tree().get_nodes_in_group("player"):
+		if p is Node3D and is_instance_valid(p) and not (p.get("is_dead") == true):
+			var dist: float = global_position.distance_to((p as Node3D).global_position)
+			if dist <= 16.0 and p.has_method("add_camera_shake"):
+				p.add_camera_shake(clampf(1.0 - dist / 16.0, 0.2, 1.0) * 0.38, 0.28)
+			if dist <= slam_r and p.has_method("take_damage"):
+				var h_dir := ((p as Node3D).global_position - global_position).normalized()
+				p.take_damage(attack_dmg, h_dir, global_position)
+	for c in get_tree().get_nodes_in_group("caravan"):
+		if c is Node3D and is_instance_valid(c) and not (c.get("is_destroyed") == true):
+			if global_position.distance_to((c as Node3D).global_position) <= slam_r + 2.8 and c.has_method("take_damage"):
+				c.take_damage(attack_dmg)
+	if is_inside_tree() and get_parent():
+		if _jugg_slam_pmat == null:
+			_jugg_slam_pmat = ParticleProcessMaterial.new()
+			_jugg_slam_pmat.direction = Vector3.UP
+			_jugg_slam_pmat.spread = 85.0
+			_jugg_slam_pmat.initial_velocity_min = 4.5
+			_jugg_slam_pmat.initial_velocity_max = 10.5
+			_jugg_slam_pmat.gravity = Vector3(0.0, -10.0, 0.0)
+			_jugg_slam_pmat.scale_min = 0.8
+			_jugg_slam_pmat.scale_max = 1.8
+		if _jugg_slam_mesh == null:
+			var smat := StandardMaterial3D.new()
+			smat.albedo_color = Color(1.0, 0.45, 0.12)
+			smat.emission_enabled = true
+			smat.emission = Color(1.0, 0.32, 0.06)
+			smat.emission_energy_multiplier = 2.8
+			_jugg_slam_mesh = SphereMesh.new()
+			_jugg_slam_mesh.radius = 0.06
+			_jugg_slam_mesh.height = 0.12
+			_jugg_slam_mesh.material = smat
+		var gp := GPUParticles3D.new()
+		gp.one_shot = true
+		gp.explosiveness = 0.96
+		gp.amount = 28
+		gp.lifetime = 0.55
+		gp.visibility_aabb = AABB(Vector3(-5.0, -2.0, -5.0), Vector3(10.0, 8.0, 10.0))
+		gp.process_material = _jugg_slam_pmat
+		gp.draw_pass_1 = _jugg_slam_mesh
+		get_parent().add_child(gp)
+		gp.global_position = global_position + Vector3(0.0, 0.25, 0.0)
+		gp.restart()
+		gp.emitting = true
+		get_tree().create_timer(0.7).timeout.connect(func(): if is_instance_valid(gp): gp.queue_free())
 
 func _attack_melee() -> void:
 	if hit_sound:
@@ -751,6 +818,12 @@ func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_positio
 
 	health -= final_amount
 	_play_hit_flinch(hit_direction, hit_position, is_headshot)
+	if zombie_type == "Juggernaut" and is_inside_tree():
+		for p in get_tree().get_nodes_in_group("player"):
+			if is_instance_valid(p):
+				var hud_b := p.get_node_or_null("HUD")
+				if hud_b and hud_b.has_method("update_boss_bar"):
+					hud_b.update_boss_bar("ПОСЛЕДНИЙ ДЖАГГЕРНАУТ", maxi(0, health), max_hp)
 
 	# Отстрел конечностей в бою при достаточном уроне по руке или ноге
 	if health > 0 and _limb_damage.has(_last_hit_zone) and cyborg_model_3d and cyborg_model_3d.visible and cyborg_model_3d.has_method("sever_limb"):
@@ -868,6 +941,8 @@ func _play_hit_flinch(hit_direction: Vector3, hit_position: Vector3, is_headshot
 	match zombie_type:
 		"Brute":
 			knock_force *= 0.3
+		"Juggernaut":
+			knock_force *= 0.12
 		"Crawler":
 			knock_force *= 1.2
 		"Runner":
@@ -1125,11 +1200,31 @@ func _die() -> void:
 
 	# Награда курьеру (динары и редкие запчасти) на сервере / в одиночке
 	if is_inside_tree() and (not multiplayer.has_multiplayer_peer() or multiplayer.is_server()):
-		var dinar_reward: int = 8 if zombie_type == "Brute" else (5 if zombie_type in ["Spitter", "Screamer", "Exploder"] else 3)
-		var part_reward: int = 1 if (zombie_type == "Brute" or randf() < 0.30) else 0
+		var dinar_reward: int = 65 if zombie_type == "Juggernaut" else (8 if zombie_type == "Brute" else (5 if zombie_type in ["Spitter", "Screamer", "Exploder"] else 3))
+		var part_reward: int = 5 if zombie_type == "Juggernaut" else (1 if (zombie_type == "Brute" or randf() < 0.30) else 0)
 		for p in get_tree().get_nodes_in_group("player"):
-			if is_instance_valid(p) and not (p.get("is_dead") == true) and p.has_method("grant_combat_loot"):
-				p.grant_combat_loot(dinar_reward, part_reward)
+			if is_instance_valid(p) and not (p.get("is_dead") == true):
+				if p.get("enemies_killed_count") != null:
+					p.set("enemies_killed_count", int(p.get("enemies_killed_count")) + 1)
+				if _last_hit_was_headshot and p.get("headshots_count") != null:
+					p.set("headshots_count", int(p.get("headshots_count")) + 1)
+				if zombie_type == "Juggernaut" and p.get("juggernauts_killed_count") != null:
+					p.set("juggernauts_killed_count", int(p.get("juggernauts_killed_count")) + 1)
+				if p.has_method("grant_combat_loot"):
+					p.grant_combat_loot(dinar_reward, part_reward)
+			if is_instance_valid(p) and zombie_type == "Juggernaut":
+				var hud_b := p.get_node_or_null("HUD")
+				if hud_b and hud_b.has_method("hide_boss_bar"):
+					hud_b.hide_boss_bar()
+		if zombie_type == "Juggernaut":
+			var radio := get_tree().get_first_node_in_group("radio_chronicle")
+			if radio and radio.has_method("trigger_event_transmission"):
+				radio.trigger_event_transmission("АВАНПОСТ // СВОДКА", "Джаггернаут повержен! Забирай трофеи и двигай караван дальше.", Color(0.45, 1.0, 0.55))
+			if get_parent():
+				var drop_m := DungeonLoot3D.create_medkit_pickup(global_position + Vector3(-0.7, 0.0, 0.0))
+				var drop_a := DungeonLoot3D.create_ammo_pickup(global_position + Vector3(0.7, 0.0, 0.0))
+				get_parent().add_child(drop_m)
+				get_parent().add_child(drop_a)
 
 	# Растекающаяся лужа крови под телом поверженного киборга
 	var pool_scale: float = 2.8 if zombie_type == "Brute" else 2.1

@@ -31,8 +31,10 @@ var wheels: Array[Node3D] = []
 var donkey_root: Node3D
 var donkey_head: Node3D
 var donkey_ears: Array[Node3D] = []
+var _ear_base_rots: Array[Vector3] = []
 var donkey_legs: Array[Node3D] = [] # FL, FR, BL, BR
 var donkey_tail: Node3D
+var _donkey_hoof_dust: GPUParticles3D = null
 var canopy_root: Node3D
 var lantern_pivot: Node3D
 var lantern_light: OmniLight3D
@@ -430,8 +432,16 @@ func _build_wheel() -> Node3D:
 
 
 # =========================================================================
-# 2. ОСЁЛ (АНИМИРОВАННЫЙ 3D ПЕРСОНАЖ КАРАВАНА)
+# 2. ОСЁЛ (ВЫСОКОПОЛИГОНАЛЬНЫЙ 3D ПЕРСОНАЖ КАРАВАНА ИЗ BLENDER GLB)
 # =========================================================================
+static var _donkey_glb_scene: PackedScene = null
+
+func _enable_shadows_recursive(node: Node) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for c in node.get_children():
+		_enable_shadows_recursive(c)
+
 func _build_donkey() -> void:
 	donkey_root = Node3D.new()
 	donkey_root.name = "Donkey"
@@ -439,87 +449,42 @@ func _build_donkey() -> void:
 	donkey_root.position = Vector3(0.0, 0.0, -4.2)
 	add_child(donkey_root)
 
-	# Туловище осла (овальное, высота центра ~0.95)
-	var body := _create_box(donkey_root, Vector3(0.65, 0.70, 1.45), mat_donkey_fur, Vector3(0.0, 0.95, 0.0))
-	# Светлый живот
-	_create_box(body, Vector3(0.55, 0.22, 1.35), mat_donkey_muzzle, Vector3(0.0, -0.26, 0.0))
-	# Вьючное седло / упряжь на спине
-	_create_box(body, Vector3(0.72, 0.25, 0.65), mat_leather, Vector3(0.0, 0.32, 0.0))
+	if _donkey_glb_scene == null and ResourceLoader.exists("res://models/caravan/donkey.glb"):
+		_donkey_glb_scene = load("res://models/caravan/donkey.glb") as PackedScene
 
-	# Шея (наклонена вперед и вверх)
-	var neck := _create_box(donkey_root, Vector3(0.38, 0.65, 0.42), mat_donkey_fur, Vector3(0.0, 1.35, -0.65), Vector3(deg_to_rad(28.0), 0.0, 0.0))
-	# Темная грива
-	_create_box(neck, Vector3(0.12, 0.68, 0.18), mat_donkey_dark, Vector3(0.0, 0.02, 0.22))
+	if _donkey_glb_scene:
+		var inst := _donkey_glb_scene.instantiate() as Node3D
+		if inst:
+			inst.name = "DonkeyGLB"
+			_enable_shadows_recursive(inst)
+			donkey_root.add_child(inst)
 
-	# Медный нагрудный фонарь осла (освещает путь перед копытами)
-	var donkey_lantern := Node3D.new()
-	donkey_lantern.name = "DonkeyLantern"
-	donkey_lantern.position = Vector3(0.0, 0.88, -0.78)
-	donkey_root.add_child(donkey_lantern)
-	_create_box(donkey_lantern, Vector3(0.14, 0.06, 0.14), mat_iron, Vector3(0.0, 0.08, 0.0))
-	_create_cylinder(donkey_lantern, 0.06, 0.12, mat_lantern_glass, Vector3.ZERO)
-	_create_cylinder(donkey_lantern, 0.02, 0.05, mat_lantern_flame, Vector3.ZERO)
-	_create_box(donkey_lantern, Vector3(0.14, 0.05, 0.14), mat_iron, Vector3(0.0, -0.07, 0.0))
+			donkey_head = inst.find_child("DonkeyHead", true, false) as Node3D
+			donkey_tail = inst.find_child("DonkeyTail", true, false) as Node3D
+			donkey_ears.clear()
+			_ear_base_rots.clear()
+			for e_name in ["DonkeyEar_L", "DonkeyEar_R"]:
+				var ear_n := inst.find_child(e_name, true, false) as Node3D
+				if ear_n:
+					donkey_ears.append(ear_n)
+					_ear_base_rots.append(ear_n.rotation)
 
+			donkey_legs.clear()
+			for l_name in ["DonkeyLeg_FL", "DonkeyLeg_FR", "DonkeyLeg_BL", "DonkeyLeg_BR"]:
+				var leg_n := inst.find_child(l_name, true, false) as Node3D
+				if leg_n:
+					donkey_legs.append(leg_n)
+
+	# Свет от нагрудного фонаря осла
 	donkey_lantern_light = OmniLight3D.new()
 	donkey_lantern_light.name = "DonkeyLanternLight"
 	donkey_lantern_light.light_color = Color(1.0, 0.80, 0.40, 1.0)
 	donkey_lantern_light.light_energy = 2.4
 	donkey_lantern_light.omni_range = 10.0
 	donkey_lantern_light.shadow_enabled = false
-	donkey_lantern.add_child(donkey_lantern_light)
-
-	# Голова осла
-	donkey_head = Node3D.new()
-	donkey_head.name = "DonkeyHead"
-	donkey_head.position = Vector3(0.0, 1.62, -0.88)
-	donkey_root.add_child(donkey_head)
-
-	# Череп
-	_create_box(donkey_head, Vector3(0.36, 0.38, 0.52), mat_donkey_fur, Vector3(0.0, 0.0, 0.0))
-	# Морда (вытянутая вперед и вниз со светлым носом)
-	_create_box(donkey_head, Vector3(0.30, 0.28, 0.42), mat_donkey_muzzle, Vector3(0.0, -0.12, -0.38))
-	# Черный кончик носа / ноздри
-	_create_box(donkey_head, Vector3(0.24, 0.14, 0.12), mat_donkey_dark, Vector3(0.0, -0.15, -0.58))
-	# Глаза
-	_create_box(donkey_head, Vector3(0.40, 0.09, 0.09), mat_donkey_dark, Vector3(0.0, 0.08, -0.08))
-
-	# Длинные характерные уши осла!
-	var ear_left := _create_box(donkey_head, Vector3(0.12, 0.45, 0.08), mat_donkey_fur, Vector3(-0.16, 0.38, 0.12), Vector3(deg_to_rad(-18.0), deg_to_rad(-15.0), deg_to_rad(-22.0)))
-	_create_box(ear_left, Vector3(0.07, 0.38, 0.04), mat_donkey_muzzle, Vector3(0.0, 0.0, -0.03))
-	donkey_ears.append(ear_left)
-
-	var ear_right := _create_box(donkey_head, Vector3(0.12, 0.45, 0.08), mat_donkey_fur, Vector3(0.16, 0.38, 0.12), Vector3(deg_to_rad(-18.0), deg_to_rad(15.0), deg_to_rad(22.0)))
-	_create_box(ear_right, Vector3(0.07, 0.38, 0.04), mat_donkey_muzzle, Vector3(0.0, 0.0, -0.03))
-	donkey_ears.append(ear_right)
-
-	# 4 ноги осла с копытами
-	var leg_coords := [
-		Vector3(-0.24, 0.72, -0.48), # Передняя левая
-		Vector3(0.24, 0.72, -0.48),  # Передняя правая
-		Vector3(-0.24, 0.72, 0.48),  # Задняя левая
-		Vector3(0.24, 0.72, 0.48)   # Задняя правая
-	]
-	for lpos: Vector3 in leg_coords:
-		var leg_pivot := Node3D.new()
-		leg_pivot.position = lpos
-		donkey_root.add_child(leg_pivot)
-
-		# Верхняя часть ноги
-		_create_box(leg_pivot, Vector3(0.16, 0.42, 0.18), mat_donkey_fur, Vector3(0.0, -0.21, 0.0))
-		# Нижняя часть ноги
-		_create_box(leg_pivot, Vector3(0.13, 0.35, 0.14), mat_donkey_fur, Vector3(0.0, -0.52, 0.0))
-		# Темное копыто
-		_create_box(leg_pivot, Vector3(0.15, 0.12, 0.17), mat_donkey_dark, Vector3(0.0, -0.71, 0.01))
-
-		donkey_legs.append(leg_pivot)
-
-	# Хвост с кисточкой
-	donkey_tail = Node3D.new()
-	donkey_tail.position = Vector3(0.0, 1.05, 0.72)
-	donkey_root.add_child(donkey_tail)
-	_create_cylinder(donkey_tail, 0.04, 0.45, mat_donkey_fur, Vector3(0.0, -0.22, 0.08), Vector3(deg_to_rad(15.0), 0.0, 0.0))
-	_create_box(donkey_tail, Vector3(0.12, 0.18, 0.12), mat_donkey_dark, Vector3(0.0, -0.46, 0.14))
+	donkey_lantern_light.distance_fade_enabled = true
+	donkey_lantern_light.position = Vector3(0.0, 0.86, -0.78)
+	donkey_root.add_child(donkey_lantern_light)
 
 func _build_living_fx() -> void:
 	var se := get_node_or_null("/root/SandEffects") if is_inside_tree() else null
@@ -676,10 +641,12 @@ func update_animation(delta: float, is_moving: bool, move_speed: float, walk_pha
 		if donkey_head:
 			donkey_head.rotation.x = sin(walk_phase * 4.0) * deg_to_rad(6.0)
 
-		# Шевеление ушами осла
+		# Шевеление ушами осла (относительно базовой позы GLB)
 		if donkey_ears.size() >= 2:
-			donkey_ears[0].rotation.z = deg_to_rad(-22.0) + sin(walk_phase * 3.0) * deg_to_rad(6.0)
-			donkey_ears[1].rotation.z = deg_to_rad(22.0) - cos(walk_phase * 3.0) * deg_to_rad(6.0)
+			var b0: Vector3 = _ear_base_rots[0] if _ear_base_rots.size() >= 2 else Vector3.ZERO
+			var b1: Vector3 = _ear_base_rots[1] if _ear_base_rots.size() >= 2 else Vector3.ZERO
+			donkey_ears[0].rotation.z = b0.z + sin(walk_phase * 3.0) * deg_to_rad(6.0)
+			donkey_ears[1].rotation.z = b1.z - cos(walk_phase * 3.0) * deg_to_rad(6.0)
 
 		# Виляние хвоста
 		if donkey_tail:
