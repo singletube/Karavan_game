@@ -5,6 +5,7 @@ class_name RoadEvents3D
 const OutpostCamp3DClass = preload("res://scripts/outpost_camp_3d.gd")
 const CampNPC3DClass = preload("res://scripts/camp_npc_3d.gd")
 const PropModels3D = preload("res://scripts/prop_models_3d.gd")
+static var _road_barricade_scene: PackedScene = null
 
 # Фабрика дорожных событий: баррикады с взрывоопасными бочками, заброшенные заправки и оазисы
 
@@ -349,7 +350,7 @@ func clear_local(is_detonation: bool) -> void:
 					var falloff: float = 1.0 - (dist / 7.5)
 					var dmg: int = int(130.0 * falloff)
 					if e.has_method("take_damage"):
-						e.take_damage(dmg, (e.global_position - global_position).normalized(), global_position)
+						e.take_damage(dmg, (e.global_position - global_position).normalized(), global_position, "Explosion")
 
 		# Уведомление игрокам
 		var players := get_tree().get_nodes_in_group("player")
@@ -471,51 +472,51 @@ func _spawn_debris_particles() -> void:
 	custom_script.reload()
 	root.set_script(custom_script)
 
-	# --- 3D геометрия баррикады ---
-	# 1. Бетонный блок перекрытия
+	# --- 3D геометрия баррикады (высокополигональная модель из Blender GLB) ---
 	var col_body := StaticBody3D.new()
 	col_body.name = "BarricadeCollision"
 	col_body.add_to_group("Enemies") # Чтобы принимать попадания пуль
 	root.add_child(col_body)
 
-	_add_box(col_body, Vector3(6.5, 0.9, 0.8), mat_concrete, Vector3(0.0, 0.45, 0.0))
-	_add_box(col_body, Vector3(6.2, 0.15, 0.15), mat_barrel_stripe, Vector3(0.0, 0.85, 0.35)) # Предупреждающая полоса
+	if _road_barricade_scene == null and ResourceLoader.exists("res://models/props/road_barricade.glb"):
+		_road_barricade_scene = load("res://models/props/road_barricade.glb") as PackedScene
+	if _road_barricade_scene:
+		var bar_inst := _road_barricade_scene.instantiate() as Node3D
+		if bar_inst:
+			PropModels3D._setup_prop_visibility(bar_inst, 140.0)
+			root.add_child(bar_inst)
+	else:
+		_add_box(col_body, Vector3(6.5, 0.9, 0.8), mat_concrete, Vector3(0.0, 0.45, 0.0))
 
 	# Коллизия преграды поперек дороги
 	var col_shape := CollisionShape3D.new()
 	var box_shape := BoxShape3D.new()
-	box_shape.size = Vector3(6.5, 1.4, 1.2)
+	box_shape.size = Vector3(6.6, 1.35, 1.45)
 	col_shape.shape = box_shape
-	col_shape.position = Vector3(0.0, 0.7, 0.0)
+	col_shape.position = Vector3(0.0, 0.68, 0.0)
 	col_body.add_child(col_shape)
 
-	# 2. Деревянные крестовины и брусья
-	_add_box(root, Vector3(0.2, 1.8, 0.2), mat_beam_wood, Vector3(-2.2, 0.8, 0.2), Vector3(0.0, 0.0, deg_to_rad(30.0)))
-	_add_box(root, Vector3(0.2, 1.8, 0.2), mat_beam_wood, Vector3(-2.2, 0.8, 0.2), Vector3(0.0, 0.0, deg_to_rad(-30.0)))
-	_add_box(root, Vector3(0.2, 1.8, 0.2), mat_beam_wood, Vector3(2.2, 0.8, 0.2), Vector3(0.0, 0.0, deg_to_rad(30.0)))
-	_add_box(root, Vector3(0.2, 1.8, 0.2), mat_beam_wood, Vector3(2.2, 0.8, 0.2), Vector3(0.0, 0.0, deg_to_rad(-30.0)))
-
-	# 3. Высокополигональные взрывоопасные бочки (из Blender GLB)
+	# 3. Высокополигональные взрывоопасные бочки (из Blender GLB) перед блоками
 	var b1 := PropModels3D.create_oil_drum("red")
-	b1.position = Vector3(-1.1, 0.0, -0.45)
+	b1.position = Vector3(-1.15, 0.0, -0.58)
 	root.add_child(b1)
 
 	var b2 := PropModels3D.create_oil_drum("hazard")
-	b2.position = Vector3(1.2, 0.0, -0.45)
+	b2.position = Vector3(1.22, 0.0, -0.58)
 	root.add_child(b2)
 
 	var b3 := PropModels3D.create_oil_drum("red")
-	b3.position = Vector3(0.1, 0.0, -0.55)
-	b3.rotation.x = deg_to_rad(12.0)
+	b3.position = Vector3(0.08, 0.0, -0.64)
+	b3.rotation.x = deg_to_rad(10.0)
 	root.add_child(b3)
 
-	# Желтый сигнальный маячок
+	# Желтый сигнальный маячок в клетке на центральной стойке
 	var beacon := OmniLight3D.new()
-	beacon.light_color = Color(1.0, 0.75, 0.15)
+	beacon.light_color = Color(1.0, 0.72, 0.14)
 	beacon.light_energy = 2.0
 	beacon.omni_range = 8.0
 	beacon.distance_fade_enabled = true
-	beacon.position = Vector3(0.0, 1.2, 0.0)
+	beacon.position = Vector3(0.02, 1.48, 0.0)
 	root.add_child(beacon)
 
 	return root
@@ -1039,7 +1040,7 @@ func clear_local(is_detonation: bool) -> void:
 				if dist <= 8.0:
 					var dmg: int = int(140.0 * (1.0 - dist / 8.0))
 					if e.has_method("take_damage"):
-						e.take_damage(dmg, (e.global_position - global_position).normalized(), global_position)
+						e.take_damage(dmg, (e.global_position - global_position).normalized(), global_position, "Explosion")
 
 		var players := get_tree().get_nodes_in_group("player")
 		for p in players:

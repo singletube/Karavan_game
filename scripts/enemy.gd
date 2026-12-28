@@ -64,6 +64,7 @@ var _last_hit_dir          : Vector3 = Vector3.ZERO
 var _last_hit_pos          : Vector3 = Vector3.ZERO
 var _last_hit_damage       : int     = 0
 var _last_hit_zone         : String  = "torso"
+var _last_hit_weapon       : String  = ""
 var _limb_damage           : Dictionary = {"arm_l": 0, "arm_r": 0, "leg_l": 0, "leg_r": 0}
 static var _hitstop_active : bool    = false
 var walk_frame_i    := 0
@@ -722,7 +723,7 @@ func _check_dormant_proximity_wake() -> void:
 			wake_up(true)
 			return
 
-func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO) -> bool:
+func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO, weapon_name: String = "") -> bool:
 	if is_dead:
 		return false
 	if is_dormant:
@@ -734,6 +735,7 @@ func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_positio
 	_last_hit_dir = hit_direction
 	_last_hit_pos = hit_position
 	_last_hit_damage = final_amount
+	_last_hit_weapon = weapon_name if weapon_name != "" else ("Exploder" if zombie_type == "Exploder" else "")
 	if is_headshot:
 		_last_hit_zone = "head"
 	elif cyborg_model_3d and cyborg_model_3d.visible and cyborg_model_3d.has_method("get_hit_zone"):
@@ -897,16 +899,53 @@ func _play_hit_flinch(hit_direction: Vector3, hit_position: Vector3, is_headshot
 	if hit_sound and not hit_sound.playing:
 		hit_sound.play()
 
-func hitscan_hit(damage: float, hit_direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO) -> bool:
-	return take_damage(int(damage), hit_direction, hit_position)
+func hitscan_hit(damage: float, hit_direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO, weapon_name: String = "") -> bool:
+	return take_damage(int(damage), hit_direction, hit_position, weapon_name)
 
-func projectile_hit(damage: float, hit_direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO) -> bool:
-	return take_damage(int(damage), hit_direction, hit_position)
+func projectile_hit(damage: float, hit_direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO, weapon_name: String = "") -> bool:
+	return take_damage(int(damage), hit_direction, hit_position, weapon_name)
+
+static var _hs_spark_pmat: ParticleProcessMaterial = null
+static var _hs_spark_mesh: SphereMesh = null
+static var _hit_blood_pmat: ParticleProcessMaterial = null
+static var _hit_blood_mesh: SphereMesh = null
+static var _blood_mist_pmat: ParticleProcessMaterial = null
+static var _blood_mist_quad: QuadMesh = null
+
+static func _basis_from_dir(dir: Vector3) -> Basis:
+	var n := dir.normalized() if dir.length_squared() > 0.001 else Vector3.UP
+	var up_ref := Vector3.RIGHT if absf(n.dot(Vector3.UP)) > 0.96 else Vector3.UP
+	var x_ax := up_ref.cross(n).normalized()
+	var z_ax := x_ax.cross(n).normalized()
+	return Basis(x_ax, n, z_ax)
 
 func _spawn_headshot_blood(pos: Vector3, hit_direction: Vector3) -> void:
 	if not is_inside_tree() or not get_tree() or not get_parent():
 		return
 	_spawn_hit_blood(pos, hit_direction, true)
+	if _hs_spark_pmat == null:
+		_hs_spark_pmat = ParticleProcessMaterial.new()
+		_hs_spark_pmat.direction = Vector3.UP
+		_hs_spark_pmat.spread = 58.0
+		_hs_spark_pmat.initial_velocity_min = 4.5
+		_hs_spark_pmat.initial_velocity_max = 9.2
+		_hs_spark_pmat.gravity = Vector3(0.0, -13.0, 0.0)
+		_hs_spark_pmat.scale_min = 1.2
+		_hs_spark_pmat.scale_max = 2.2
+	if _hs_spark_mesh == null:
+		var spark_material := StandardMaterial3D.new()
+		spark_material.albedo_color = Color(1.0, 0.78, 0.25, 1.0)
+		spark_material.emission_enabled = true
+		spark_material.emission = Color(1.0, 0.65, 0.15, 1.0)
+		spark_material.emission_energy_multiplier = 4.5
+		_hs_spark_mesh = SphereMesh.new()
+		_hs_spark_mesh.radius = 0.025
+		_hs_spark_mesh.height = 0.05
+		_hs_spark_mesh.material = spark_material
+
+	var spray_direction := Vector3.UP
+	if hit_direction.length_squared() > 0.01:
+		spray_direction += -hit_direction.normalized() * 0.6
 	var p := GPUParticles3D.new()
 	p.name = "HeadshotSparks"
 	p.emitting = false
@@ -915,33 +954,11 @@ func _spawn_headshot_blood(pos: Vector3, hit_direction: Vector3) -> void:
 	p.amount = 34
 	p.lifetime = 0.55
 	p.visibility_aabb = AABB(Vector3(-3.0, -3.0, -3.0), Vector3(6.0, 6.0, 6.0))
-	var spray_direction := Vector3.UP
-	if hit_direction.length_squared() > 0.01:
-		spray_direction += -hit_direction.normalized() * 0.6
-	var pmat := ParticleProcessMaterial.new()
-	pmat.direction = spray_direction.normalized()
-	pmat.spread = 58.0
-	pmat.initial_velocity_min = 4.5
-	pmat.initial_velocity_max = 9.2
-	pmat.gravity = Vector3(0.0, -13.0, 0.0)
-	pmat.scale_min = 1.2
-	pmat.scale_max = 2.2
-	p.process_material = pmat
-
-	var spark_material := StandardMaterial3D.new()
-	spark_material.albedo_color = Color(1.0, 0.78, 0.25, 1.0)
-	spark_material.emission_enabled = true
-	spark_material.emission = Color(1.0, 0.65, 0.15, 1.0)
-	spark_material.emission_energy_multiplier = 4.5
-
-	var spark_mesh := SphereMesh.new()
-	spark_mesh.radius = 0.025
-	spark_mesh.height = 0.05
-	spark_mesh.material = spark_material
-	p.draw_pass_1 = spark_mesh
+	p.process_material = _hs_spark_pmat
+	p.draw_pass_1 = _hs_spark_mesh
 
 	get_parent().add_child(p)
-	p.global_position = pos
+	p.global_transform = Transform3D(_basis_from_dir(spray_direction), pos)
 	p.restart()
 	p.emitting = true
 	var timer := get_tree().create_timer(p.lifetime + 0.15)
@@ -950,6 +967,30 @@ func _spawn_headshot_blood(pos: Vector3, hit_direction: Vector3) -> void:
 func _spawn_hit_blood(pos: Vector3, hit_direction: Vector3, intense: bool = false) -> void:
 	if not is_inside_tree() or not get_tree() or not get_parent():
 		return
+	if _hit_blood_pmat == null:
+		_hit_blood_pmat = ParticleProcessMaterial.new()
+		_hit_blood_pmat.direction = Vector3.UP
+		_hit_blood_pmat.spread = 42.0
+		_hit_blood_pmat.initial_velocity_min = 3.2
+		_hit_blood_pmat.initial_velocity_max = 7.8
+		_hit_blood_pmat.gravity = Vector3(0.0, -11.5, 0.0)
+		_hit_blood_pmat.scale_min = 1.2
+		_hit_blood_pmat.scale_max = 2.2
+	if _hit_blood_mesh == null:
+		var droplet_material := StandardMaterial3D.new()
+		droplet_material.albedo_color = Color(0.42, 0.01, 0.015, 1.0)
+		droplet_material.roughness = 0.12
+		droplet_material.metallic = 0.08
+		_hit_blood_mesh = SphereMesh.new()
+		_hit_blood_mesh.radius = 0.032
+		_hit_blood_mesh.height = 0.064
+		_hit_blood_mesh.material = droplet_material
+
+	var spray_direction := Vector3.UP * 0.45
+	if hit_direction.length_squared() > 0.01:
+		spray_direction += hit_direction.normalized() * 0.85
+	var b_xf := Transform3D(_basis_from_dir(spray_direction), pos)
+
 	var p := GPUParticles3D.new()
 	p.name = "HitBlood"
 	p.emitting = false
@@ -958,31 +999,11 @@ func _spawn_hit_blood(pos: Vector3, hit_direction: Vector3, intense: bool = fals
 	p.amount = 38 if intense else 26
 	p.lifetime = 0.78 if intense else 0.65
 	p.visibility_aabb = AABB(Vector3(-3.0, -3.0, -3.0), Vector3(6.0, 6.0, 6.0))
-	var spray_direction := Vector3.UP * 0.45
-	if hit_direction.length_squared() > 0.01:
-		spray_direction += hit_direction.normalized() * 0.85
-	var pmat := ParticleProcessMaterial.new()
-	pmat.direction = spray_direction.normalized()
-	pmat.spread = 46.0 if intense else 36.0
-	pmat.initial_velocity_min = 3.8 if intense else 2.8
-	pmat.initial_velocity_max = 8.4 if intense else 6.2
-	pmat.gravity = Vector3(0.0, -11.5, 0.0)
-	pmat.scale_min = 1.2
-	pmat.scale_max = 2.4 if intense else 1.8
-	p.process_material = pmat
-
-	var droplet_material := StandardMaterial3D.new()
-	droplet_material.albedo_color = Color(0.42, 0.01, 0.015, 1.0)
-	droplet_material.roughness = 0.12
-	droplet_material.metallic = 0.08
-	var droplet_mesh := SphereMesh.new()
-	droplet_mesh.radius = 0.032
-	droplet_mesh.height = 0.064
-	droplet_mesh.material = droplet_material
-	p.draw_pass_1 = droplet_mesh
+	p.process_material = _hit_blood_pmat
+	p.draw_pass_1 = _hit_blood_mesh
 
 	get_parent().add_child(p)
-	p.global_position = pos
+	p.global_transform = b_xf
 	p.restart()
 	p.emitting = true
 	var timer := get_tree().create_timer(p.lifetime + 0.15)
@@ -991,6 +1012,33 @@ func _spawn_hit_blood(pos: Vector3, hit_direction: Vector3, intense: bool = fals
 	# Облачко тёмно-багрового кровавого аэрозоля
 	var s_fx := _get_sand_fx()
 	if s_fx and s_fx.get("tex_sand_puff"):
+		if _blood_mist_pmat == null:
+			_blood_mist_pmat = ParticleProcessMaterial.new()
+			_blood_mist_pmat.direction = Vector3.UP
+			_blood_mist_pmat.spread = 55.0
+			_blood_mist_pmat.initial_velocity_min = 1.2
+			_blood_mist_pmat.initial_velocity_max = 3.0
+			_blood_mist_pmat.gravity = Vector3(0.0, -1.5, 0.0)
+			_blood_mist_pmat.scale_min = 0.7
+			_blood_mist_pmat.scale_max = 1.4
+			var grad := Gradient.new()
+			grad.colors = PackedColorArray([Color(0.45, 0.02, 0.03, 0.65), Color(0.28, 0.01, 0.015, 0.0)])
+			grad.offsets = PackedFloat32Array([0.0, 1.0])
+			var grad_tex := GradientTexture1D.new()
+			grad_tex.gradient = grad
+			_blood_mist_pmat.color_ramp = grad_tex
+		if _blood_mist_quad == null:
+			var m_mat := StandardMaterial3D.new()
+			m_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m_mat.vertex_color_use_as_albedo = true
+			m_mat.albedo_texture = s_fx.tex_sand_puff
+			m_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			m_mat.billboard_keep_scale = true
+			_blood_mist_quad = QuadMesh.new()
+			_blood_mist_quad.size = Vector2(0.75, 0.75)
+			_blood_mist_quad.material = m_mat
+
 		var mist := GPUParticles3D.new()
 		mist.name = "BloodMist"
 		mist.emitting = false
@@ -999,35 +1047,10 @@ func _spawn_hit_blood(pos: Vector3, hit_direction: Vector3, intense: bool = fals
 		mist.amount = 8 if intense else 5
 		mist.lifetime = 0.45
 		mist.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
-		var m_pmat := ParticleProcessMaterial.new()
-		m_pmat.direction = spray_direction.normalized()
-		m_pmat.spread = 55.0
-		m_pmat.initial_velocity_min = 1.2
-		m_pmat.initial_velocity_max = 3.0
-		m_pmat.gravity = Vector3(0.0, -1.5, 0.0)
-		m_pmat.scale_min = 0.7
-		m_pmat.scale_max = 1.4
-		var grad := Gradient.new()
-		grad.colors = PackedColorArray([Color(0.45, 0.02, 0.03, 0.65), Color(0.28, 0.01, 0.015, 0.0)])
-		grad.offsets = PackedFloat32Array([0.0, 1.0])
-		var grad_tex := GradientTexture1D.new()
-		grad_tex.gradient = grad
-		m_pmat.color_ramp = grad_tex
-		mist.process_material = m_pmat
-
-		var m_mat := StandardMaterial3D.new()
-		m_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m_mat.vertex_color_use_as_albedo = true
-		m_mat.albedo_texture = s_fx.tex_sand_puff
-		m_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		m_mat.billboard_keep_scale = true
-		var qm := QuadMesh.new()
-		qm.size = Vector2(0.75, 0.75)
-		qm.material = m_mat
-		mist.draw_pass_1 = qm
+		mist.process_material = _blood_mist_pmat
+		mist.draw_pass_1 = _blood_mist_quad
 		get_parent().add_child(mist)
-		mist.global_position = pos
+		mist.global_transform = b_xf
 		mist.restart()
 		mist.emitting = true
 		var t_mist := get_tree().create_timer(mist.lifetime + 0.15)
@@ -1069,7 +1092,7 @@ func _die() -> void:
 				cyborg_model_3d.sever_limb(extra_zones[k], _last_hit_dir, get_parent())
 
 		if cyborg_model_3d.has_method("start_ragdoll"):
-			cyborg_model_3d.start_ragdoll(_last_hit_zone, _last_hit_dir, _last_hit_damage, scale.y)
+			cyborg_model_3d.start_ragdoll(_last_hit_zone, _last_hit_dir, _last_hit_damage, scale.y, _last_hit_weapon)
 		else:
 			cyborg_model_3d.update_animation(0.0, false, 0.0, false, false, true)
 

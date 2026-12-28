@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Download 5 photorealistic human avatars (FBX + PBR textures) from Microsoft-Rocketbox."""
 
+import argparse
 import json
 import os
 import time
@@ -53,8 +54,13 @@ def download_file(url: str, out_path: str) -> int:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--only", nargs="*", default=None)
+    args = parser.parse_args()
     os.makedirs(CACHE_DIR, exist_ok=True)
     for key, rel_path in AVATARS.items():
+        if args.only and key not in args.only:
+            continue
         av_dir = os.path.join(CACHE_DIR, key)
         tex_dir = os.path.join(av_dir, "Textures")
         os.makedirs(tex_dir, exist_ok=True)

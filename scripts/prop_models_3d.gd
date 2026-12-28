@@ -112,11 +112,11 @@ static func _ensure_materials() -> void:
 		mat_drum_red.albedo_texture = tex_drum_red
 
 	mat_toxic_sludge = StandardMaterial3D.new()
-	mat_toxic_sludge.albedo_color = Color(0.20, 0.92, 0.30)
+	mat_toxic_sludge.albedo_color = Color(0.12, 0.42, 0.16)
 	mat_toxic_sludge.emission_enabled = true
-	mat_toxic_sludge.emission = Color(0.22, 0.98, 0.35)
-	mat_toxic_sludge.emission_energy_multiplier = 2.4
-	mat_toxic_sludge.roughness = 0.10
+	mat_toxic_sludge.emission = Color(0.16, 0.60, 0.18)
+	mat_toxic_sludge.emission_energy_multiplier = 0.75
+	mat_toxic_sludge.roughness = 0.12
 	var tex_toxic := _load_tex("toxic_sludge_ground.png")
 	if tex_toxic:
 		mat_toxic_sludge.albedo_texture = tex_toxic
@@ -365,6 +365,8 @@ static var _barrel_toxic_scene: PackedScene = null
 static var _barrel_rusty_scene: PackedScene = null
 static var _barrel_explosive_scene: PackedScene = null
 static var _rock_scenes_cache: Array[PackedScene] = []
+static var _toxic_vapor_pmat: ParticleProcessMaterial = null
+static var _toxic_vapor_quad: QuadMesh = null
 
 static func _load_barrel_scene(variant: String) -> PackedScene:
 	if variant == "toxic":
@@ -408,41 +410,50 @@ static func create_oil_drum(variant: String = "rusty") -> Node3D:
 		_cyl(root, 0.95, 0.32, 0.32, mat, Vector3(0, 0.475, 0), Vector3.ZERO, 14)
 
 	if variant == "toxic":
+		if _toxic_vapor_pmat == null:
+			_toxic_vapor_pmat = ParticleProcessMaterial.new()
+			_toxic_vapor_pmat.direction = Vector3(0.0, 1.0, 0.0)
+			_toxic_vapor_pmat.spread = 28.0
+			_toxic_vapor_pmat.initial_velocity_min = 0.35
+			_toxic_vapor_pmat.initial_velocity_max = 0.85
+			_toxic_vapor_pmat.gravity = Vector3(0.0, 0.12, 0.0)
+			_toxic_vapor_pmat.scale_min = 0.45
+			_toxic_vapor_pmat.scale_max = 1.05
+			var v_grad := Gradient.new()
+			v_grad.colors = PackedColorArray([Color(0.32, 0.62, 0.24, 0.24), Color(0.24, 0.48, 0.18, 0.0)])
+			v_grad.offsets = PackedFloat32Array([0.0, 1.0])
+			var v_ramp := GradientTexture1D.new()
+			v_ramp.gradient = v_grad
+			_toxic_vapor_pmat.color_ramp = v_ramp
+
+		if _toxic_vapor_quad == null:
+			_toxic_vapor_quad = QuadMesh.new()
+			_toxic_vapor_quad.size = Vector2(0.65, 0.65)
+			var smat := StandardMaterial3D.new()
+			smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			smat.vertex_color_use_as_albedo = true
+			smat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			smat.billboard_keep_scale = true
+			var puff_tex := _load_tex("sand_puff.png")
+			if puff_tex:
+				smat.albedo_texture = puff_tex
+			_toxic_vapor_quad.material = smat
+
 		var vapor := GPUParticles3D.new()
 		vapor.name = "ToxicVapor"
-		vapor.amount = 14
-		vapor.lifetime = 1.6
+		vapor.amount = 10
+		vapor.lifetime = 1.8
 		vapor.visibility_aabb = AABB(Vector3(-1.5, -0.5, -1.5), Vector3(3.0, 3.5, 3.0))
-		vapor.position = Vector3(0.20, 0.45, 0.08)
-		var pmat := ParticleProcessMaterial.new()
-		pmat.direction = Vector3(0.0, 1.0, 0.0)
-		pmat.spread = 24.0
-		pmat.initial_velocity_min = 0.45
-		pmat.initial_velocity_max = 1.1
-		pmat.gravity = Vector3(0.0, 0.15, 0.0)
-		pmat.scale_min = 0.18
-		pmat.scale_max = 0.42
-		vapor.process_material = pmat
-		var smesh := SphereMesh.new()
-		smesh.radius = 0.16
-		smesh.height = 0.32
-		smesh.radial_segments = 6
-		smesh.rings = 3
-		var smat := StandardMaterial3D.new()
-		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		smat.albedo_color = Color(0.22, 0.95, 0.35, 0.32)
-		smat.emission_enabled = true
-		smat.emission = Color(0.22, 1.0, 0.32)
-		smat.emission_energy_multiplier = 1.8
-		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		smesh.material = smat
-		vapor.draw_pass_1 = smesh
+		vapor.position = Vector3(0.18, 0.42, 0.06)
+		vapor.process_material = _toxic_vapor_pmat
+		vapor.draw_pass_1 = _toxic_vapor_quad
 		root.add_child(vapor)
 
 		var glow := OmniLight3D.new()
-		glow.light_color = Color(0.22, 1.0, 0.35)
-		glow.light_energy = 1.4
-		glow.omni_range = 4.2
+		glow.light_color = Color(0.24, 0.72, 0.26)
+		glow.light_energy = 0.75
+		glow.omni_range = 3.2
 		glow.shadow_enabled = false
 		glow.distance_fade_enabled = true
 		glow.distance_fade_begin = 22.0

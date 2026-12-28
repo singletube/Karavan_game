@@ -185,9 +185,9 @@ def finalize_obj(name: str, bm: bmesh.types.BMesh, mat, uv_tile: float = 0.85, b
 
 def build_toxic_barrel() -> str:
     dc.clear_scene()
-    mat_body = make_cc0_mat("ToxicDrum_Green", "green_metal_rust", tint=(0.76, 0.82, 0.68), metallic=0.52, rough_mult=0.95)
+    mat_body = make_cc0_mat("ToxicDrum_Green", "green_metal_rust", tint=(0.68, 0.76, 0.62), metallic=0.52, rough_mult=0.95)
     mat_hw = make_cc0_mat("ToxicDrum_Hardware", "metal_plate_02", tint=(0.55, 0.55, 0.58), metallic=0.85, rough_mult=0.80)
-    mat_sludge = make_cc0_mat("ToxicDrum_Sludge", "rusty_metal_04", tint=(0.18, 1.0, 0.28), metallic=0.05, rough_mult=0.25, emission=(0.18, 1.0, 0.30), emission_strength=2.6)
+    mat_sludge = make_cc0_mat("ToxicDrum_Sludge", "rusty_metal_04", tint=(0.10, 0.38, 0.12), metallic=0.08, rough_mult=0.16, emission=(0.14, 0.58, 0.16), emission_strength=0.65)
 
     bm_body = bmesh.new()
     build_drum_shell(bm_body, dent_strength=0.045, seed=7)
@@ -197,39 +197,20 @@ def build_toxic_barrel() -> str:
     add_bung_caps_and_clamp(bm_hw, is_clamped=True)
     finalize_obj("Barrel_Toxic_Hardware", bm_hw, mat_hw, uv_tile=0.5, base_tint=(0.78, 0.78, 0.78))
 
-    # Viscous glowing green acid leak streams + skirted puddle (extends -0.18m below Y=0 so it never floats on slopes)
+    # Viscous dark-acidic leak breach + thin drips clinging tightly to the barrel shell (no rigid floor disc!)
     bm_slime = bmesh.new()
-    # Side breach rim
-    bmesh.ops.create_icosphere(bm_slime, subdivisions=2, radius=0.065, matrix=Matrix.Translation(dc.g2b(0.295, 0.54, 0.05)) @ Matrix.Scale(0.45, 4, (1, 0, 0)))
-    # Dripping slime streams down the barrel wall
-    for z_off, r_str in ((0.03, 0.026), (0.075, 0.018), (-0.015, 0.015)):
-        pts = [(0.302, 0.54, z_off), (0.312, 0.36, z_off + 0.01), (0.316, 0.16, z_off - 0.01), (0.335, 0.02, z_off)]
+    bmesh.ops.create_icosphere(bm_slime, subdivisions=2, radius=0.055, matrix=Matrix.Translation(dc.g2b(0.295, 0.54, 0.04)) @ Matrix.Scale(0.35, 4, (1, 0, 0)))
+    for z_off, r_str in ((0.03, 0.020), (0.068, 0.014), (-0.012, 0.012)):
+        pts = [(0.304, 0.54, z_off), (0.310, 0.38, z_off + 0.008), (0.312, 0.20, z_off - 0.006), (0.314, 0.06, z_off)]
         for pi in range(len(pts) - 1):
             p0 = dc.g2b(*pts[pi])
             p1 = dc.g2b(*pts[pi + 1])
             dv = p1 - p0
             mid = (p0 + p1) * 0.5
             m = Matrix.Translation(mid) @ dv.normalized().to_track_quat('Z', 'Y').to_matrix().to_4x4()
-            bmesh.ops.create_cone(bm_slime, cap_ends=True, cap_tris=False, segments=8, radius1=r_str, radius2=r_str * 1.15, depth=dv.length + 0.02, matrix=m)
+            bmesh.ops.create_cone(bm_slime, cap_ends=True, cap_tris=False, segments=8, radius1=r_str, radius2=r_str * 1.12, depth=dv.length + 0.015, matrix=m)
 
-    # Organic uneven toxic puddle around base with -0.18m ground-hugging skirt
-    puddle_segs = 20
-    top_ring = []
-    bot_ring = []
-    px, pz = 0.24, 0.08
-    for s in range(puddle_segs):
-        ang = float(s) / float(puddle_segs) * math.tau
-        rad = 0.44 + 0.09 * math.sin(ang * 3.0 + 0.7) + 0.05 * math.cos(ang * 5.0)
-        vx = px + math.cos(ang) * rad
-        vz = pz + math.sin(ang) * rad
-        top_ring.append(bm_slime.verts.new(dc.g2b(vx, 0.022, vz)))
-        bot_ring.append(bm_slime.verts.new(dc.g2b(vx, -0.18, vz)))
-    for s in range(puddle_segs):
-        sn = (s + 1) % puddle_segs
-        bm_slime.faces.new((bot_ring[s], bot_ring[sn], top_ring[sn], top_ring[s]))
-    bm_slime.faces.new(top_ring)
-
-    finalize_obj("Barrel_Toxic_Slime", bm_slime, mat_sludge, uv_tile=0.7, base_tint=(0.95, 1.0, 0.95))
+    finalize_obj("Barrel_Toxic_Slime", bm_slime, mat_sludge, uv_tile=0.7, base_tint=(0.85, 0.92, 0.85))
 
     out_path = os.path.join(OUT_DIR, "barrel_toxic.glb")
     dc.export_glb(out_path)

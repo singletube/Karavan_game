@@ -15,6 +15,13 @@ var _dismembered: Dictionary = {}
 var _collapsed_bones: Array[int] = []
 var _sim_timer: float = 0.0
 var _frozen: bool = false
+var _pending_impulse_frames: int = 0
+var _pending_target_pb: PhysicalBone3D = null
+var _pending_hips_pb: PhysicalBone3D = null
+var _pending_spine_pb: PhysicalBone3D = null
+var _pending_vel: Vector3 = Vector3.ZERO
+var _pending_spin: Vector3 = Vector3.ZERO
+var _sync_entries: Array = [] # [{idx, pb, bo_inv}]
 
 
 static func _prune_pool() -> void:
@@ -39,7 +46,8 @@ static func activate(
 	hit_zone: String,
 	hit_dir: Vector3,
 	hit_damage: int,
-	body_scale: float = 1.0
+	body_scale: float = 1.0,
+	weapon_name: String = ""
 ) -> ZombieRagdoll:
 	if not skeleton or not is_instance_valid(skeleton) or not skeleton.is_inside_tree():
 		return null
@@ -89,18 +97,18 @@ static func activate(
 
 	# Описание физических сегментов: [bone_name, child_hint, radius, fallback_len, mass, swing_deg, twist_deg, is_root]
 	var specs: Array = [
-		["Hips", "Spine", 0.16, 0.22, 16.0, 0.0, 0.0, true],
-		["Spine", "Chest", 0.15, 0.22, 14.0, 28.0, 18.0, false],
-		["Chest", "Neck", 0.17, 0.26, 18.0, 30.0, 20.0, false],
-		["Head", "", 0.12, 0.22, 5.5, 35.0, 28.0, false],
-		["UpperArm.L", "Forearm.L", 0.075, 0.28, 3.5, 68.0, 40.0, false],
-		["Forearm.L", "Hand.L", 0.065, 0.26, 2.5, 55.0, 15.0, false],
-		["UpperArm.R", "Forearm.R", 0.075, 0.28, 3.5, 68.0, 40.0, false],
-		["Forearm.R", "Hand.R", 0.065, 0.26, 2.5, 55.0, 15.0, false],
-		["Thigh.L", "Shin.L", 0.095, 0.40, 8.0, 55.0, 25.0, false],
-		["Shin.L", "Foot.L", 0.08, 0.38, 5.5, 62.0, 12.0, false],
-		["Thigh.R", "Shin.R", 0.095, 0.40, 8.0, 55.0, 25.0, false],
-		["Shin.R", "Foot.R", 0.08, 0.38, 5.5, 62.0, 12.0, false],
+		["Hips", "Spine", 0.16, 0.22, 6.5, 0.0, 0.0, true],
+		["Spine", "Chest", 0.15, 0.22, 5.0, 34.0, 22.0, false],
+		["Chest", "Neck", 0.17, 0.26, 7.0, 36.0, 24.0, false],
+		["Head", "", 0.12, 0.22, 2.2, 42.0, 32.0, false],
+		["UpperArm.L", "Forearm.L", 0.075, 0.28, 1.6, 72.0, 44.0, false],
+		["Forearm.L", "Hand.L", 0.065, 0.26, 1.1, 60.0, 18.0, false],
+		["UpperArm.R", "Forearm.R", 0.075, 0.28, 1.6, 72.0, 44.0, false],
+		["Forearm.R", "Hand.R", 0.065, 0.26, 1.1, 60.0, 18.0, false],
+		["Thigh.L", "Shin.L", 0.095, 0.40, 3.8, 58.0, 28.0, false],
+		["Shin.L", "Foot.L", 0.08, 0.38, 2.4, 66.0, 14.0, false],
+		["Thigh.R", "Shin.R", 0.095, 0.40, 3.8, 58.0, 28.0, false],
+		["Shin.R", "Foot.R", 0.08, 0.38, 2.4, 66.0, 14.0, false],
 	]
 
 	var pb_map: Dictionary = {}
@@ -118,10 +126,11 @@ static func activate(
 		pb.collision_layer = 0
 		pb.collision_mask = 1 # Сталкивается только с землёй/стенами/препятствиями
 		pb.mass = float(sp[4])
-		pb.friction = 0.85
-		pb.bounce = 0.04
-		pb.linear_damp = 1.6
-		pb.angular_damp = 3.2
+		pb.friction = 0.78
+		pb.bounce = 0.06
+		pb.linear_damp = 0.22
+		pb.angular_damp = 0.55
+		pb.gravity_scale = 1.35
 		pb.can_sleep = true
 
 		# Вычисляем длину и направление сегмента по rest-позе скелета
@@ -171,14 +180,62 @@ static func activate(
 
 		sim.add_child(pb)
 		pb_map[bname] = pb
+		ctrl._sync_entries.append({
+			"idx": b_idx,
+			"pb": pb,
+			"bo_inv": bo.affine_inverse(),
+		})
 
 	model_root.add_child(ctrl)
+	sim.active = true
 	sim.physical_bones_start_simulation()
+	sim.active = true
 
-	# Применяем направленный импульс от пули/взрыва в поражённую зону
-	var dir_n := hit_dir.normalized() if hit_dir.length_squared() > 0.01 else Vector3(0.0, 0.2, 1.0).normalized()
-	var imp_mag := clampf(float(hit_damage) * 0.32, 8.0, 28.0) * maxf(0.7, body_scale)
-	var imp_vec := (dir_n * imp_mag) + Vector3(0.0, clampf(imp_mag * 0.28, 2.5, 7.5), 0.0)
+	# Вычисляем импульс от типа оружия и массы тела
+	var dir_n := hit_dir.normalized() if hit_dir.length_squared() > 0.01 else Vector3(0.0, 0.15, 1.0).normalized()
+	dir_n.y = maxf(dir_n.y, 0.08)
+	dir_n = dir_n.normalized()
+
+	var vel_boost: float = clampf(float(hit_damage) * 0.16, 4.5, 16.0)
+	var up_boost: float = clampf(vel_boost * 0.30, 1.4, 5.5)
+	var spin_mag: float = clampf(vel_boost * 0.55, 2.5, 8.5)
+	match weapon_name:
+		"RocketLauncher", "Explosion", "Exploder":
+			vel_boost = 17.5
+			up_boost = 7.0
+			spin_mag = 10.0
+		"Shotgun":
+			vel_boost = 13.5
+			up_boost = 4.2
+			spin_mag = 7.0
+		"SniperRifle":
+			vel_boost = 11.5
+			up_boost = 3.2
+			spin_mag = 5.5
+		"Pistol":
+			vel_boost = 7.8
+			up_boost = 2.4
+			spin_mag = 4.0
+		"AssaultRifle":
+			vel_boost = 5.6
+			up_boost = 1.8
+			spin_mag = 3.0
+		"Chainsaw":
+			vel_boost = 3.5
+			up_boost = 1.0
+			spin_mag = 2.5
+
+	if body_scale > 1.2:
+		vel_boost *= 0.78
+		up_boost *= 0.78
+		spin_mag *= 0.75
+
+	var vel_vec := (dir_n * vel_boost) + Vector3(0.0, up_boost, 0.0)
+	var side_ax := dir_n.cross(Vector3.UP)
+	if side_ax.length_squared() < 0.01:
+		side_ax = Vector3.RIGHT
+	side_ax = side_ax.normalized()
+	var spin_vec := side_ax * spin_mag + Vector3.UP * randf_range(-spin_mag * 0.45, spin_mag * 0.45)
 
 	var target_bone := "Chest"
 	match hit_zone:
@@ -196,10 +253,13 @@ static func activate(
 			target_bone = "Chest"
 
 	var target_pb: PhysicalBone3D = pb_map.get(target_bone, pb_map.get("Chest", ctrl._hips_pb)) as PhysicalBone3D
-	if target_pb and is_instance_valid(target_pb):
-		target_pb.apply_central_impulse(imp_vec)
-	if ctrl._hips_pb and is_instance_valid(ctrl._hips_pb) and ctrl._hips_pb != target_pb:
-		ctrl._hips_pb.apply_central_impulse(imp_vec * 0.55)
+	var spine_pb: PhysicalBone3D = pb_map.get("Spine", pb_map.get("Chest", null)) as PhysicalBone3D
+	ctrl._pending_impulse_frames = 1
+	ctrl._pending_target_pb = target_pb
+	ctrl._pending_hips_pb = ctrl._hips_pb
+	ctrl._pending_spine_pb = spine_pb
+	ctrl._pending_vel = vel_vec
+	ctrl._pending_spin = spin_vec
 
 	_active_ragdolls.append(ctrl)
 	return ctrl
@@ -212,6 +272,28 @@ func _physics_process(delta: float) -> void:
 		_frozen = true
 		return
 
+	# Применяем импульс на первом физическом тике, когда Jolt уже зарегистрировал тела
+	if _pending_impulse_frames > 0:
+		_pending_impulse_frames -= 1
+		if _pending_target_pb and is_instance_valid(_pending_target_pb):
+			_pending_target_pb.apply_central_impulse(_pending_vel * _pending_target_pb.mass)
+		if _pending_hips_pb and is_instance_valid(_pending_hips_pb) and _pending_hips_pb != _pending_target_pb:
+			_pending_hips_pb.apply_central_impulse(_pending_vel * _pending_hips_pb.mass * 0.78)
+		if _pending_spine_pb and is_instance_valid(_pending_spine_pb) and _pending_spine_pb != _pending_target_pb:
+			_pending_spine_pb.apply_central_impulse(_pending_vel * _pending_spine_pb.mass * 0.65)
+		_pending_target_pb = null
+		_pending_hips_pb = null
+		_pending_spine_pb = null
+
+	# Синхронизируем позу Skeleton3D с физическими телами PhysicalBone3D
+	var skel_inv := _skeleton.global_transform.affine_inverse()
+	for entry in _sync_entries:
+		var pb_node: PhysicalBone3D = entry["pb"]
+		if pb_node and is_instance_valid(pb_node):
+			var b_idx: int = entry["idx"]
+			var local_xf := skel_inv * pb_node.global_transform * (entry["bo_inv"] as Transform3D)
+			_skeleton.set_bone_global_pose(b_idx, local_xf)
+
 	# Схлопываем отстреленные кости, чтобы они не вытягивались при симуляции
 	for bi in _collapsed_bones:
 		_skeleton.set_bone_pose_scale(bi, Vector3(0.001, 0.001, 0.001))
@@ -223,10 +305,10 @@ func _physics_process(delta: float) -> void:
 			_hips_pb.global_position.y = floor_y
 			_hips_pb.linear_velocity.y = maxf(0.0, _hips_pb.linear_velocity.y)
 
-	if _sim_timer >= 3.2:
+	if _sim_timer >= 4.0:
 		freeze_ragdoll()
-	elif _sim_timer >= 1.1 and _hips_pb and is_instance_valid(_hips_pb):
-		if _hips_pb.linear_velocity.length_squared() < 0.015:
+	elif _sim_timer >= 1.6 and _hips_pb and is_instance_valid(_hips_pb):
+		if _hips_pb.linear_velocity.length_squared() < 0.025:
 			freeze_ragdoll()
 
 
@@ -234,8 +316,37 @@ func freeze_ragdoll() -> void:
 	if _frozen:
 		return
 	_frozen = true
+
+	# Запекаем финальную физическую позу костей в Skeleton3D, чтобы труп не подскочил обратно
+	var baked_locals: Array[Transform3D] = []
+	var b_count: int = _skeleton.get_bone_count() if (_skeleton and is_instance_valid(_skeleton)) else 0
+	if b_count > 0:
+		var globals: Array[Transform3D] = []
+		globals.resize(b_count)
+		baked_locals.resize(b_count)
+		for i in range(b_count):
+			globals[i] = _skeleton.get_bone_global_pose(i)
+		for i in range(b_count):
+			var p_idx: int = _skeleton.get_bone_parent(i)
+			if p_idx >= 0 and p_idx < b_count:
+				baked_locals[i] = globals[p_idx].affine_inverse() * globals[i]
+			else:
+				baked_locals[i] = globals[i]
+
 	if _sim and is_instance_valid(_sim):
+		_sim.physical_bones_stop_simulation()
 		_sim.active = false
+
+	if b_count > 0 and _skeleton and is_instance_valid(_skeleton):
+		for i in range(b_count):
+			var xf := baked_locals[i]
+			_skeleton.set_bone_pose_position(i, xf.origin)
+			_skeleton.set_bone_pose_rotation(i, xf.basis.get_rotation_quaternion())
+			if i in _collapsed_bones:
+				_skeleton.set_bone_pose_scale(i, Vector3(0.001, 0.001, 0.001))
+			else:
+				_skeleton.set_bone_pose_scale(i, xf.basis.get_scale())
+
 	set_physics_process(false)
 
 

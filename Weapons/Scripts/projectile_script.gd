@@ -33,6 +33,11 @@ func _set_layer_recursive(node: Node, layer_mask: int) -> void:
 	for c in node.get_children():
 		_set_layer_recursive(c, layer_mask)
 
+static var _trail_pmat: ParticleProcessMaterial = null
+static var _trail_mesh: SphereMesh = null
+static var _blast_pmat: ParticleProcessMaterial = null
+static var _blast_mesh: SphereMesh = null
+
 func _attach_rocket_trail() -> void:
 	var flame_light := OmniLight3D.new()
 	flame_light.light_color = Color(1.0, 0.55, 0.16)
@@ -45,6 +50,31 @@ func _attach_rocket_trail() -> void:
 	flame_light.position = Vector3(0.0, 0.0, 0.25)
 	add_child(flame_light)
 
+	if _trail_pmat == null:
+		_trail_pmat = ParticleProcessMaterial.new()
+		_trail_pmat.direction = Vector3(0.0, 0.1, 1.0)
+		_trail_pmat.spread = 14.0
+		_trail_pmat.initial_velocity_min = 2.5
+		_trail_pmat.initial_velocity_max = 5.5
+		_trail_pmat.gravity = Vector3(0.0, 0.8, 0.0)
+		_trail_pmat.scale_min = 0.14
+		_trail_pmat.scale_max = 0.42
+		_trail_pmat.color = Color(1.0, 0.58, 0.22, 0.85)
+	if _trail_mesh == null:
+		var smat := StandardMaterial3D.new()
+		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		smat.albedo_color = Color(1.0, 0.65, 0.28, 0.78)
+		smat.emission_enabled = true
+		smat.emission = Color(1.0, 0.48, 0.12)
+		smat.emission_energy_multiplier = 2.2
+		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_trail_mesh = SphereMesh.new()
+		_trail_mesh.radius = 0.16
+		_trail_mesh.height = 0.32
+		_trail_mesh.radial_segments = 8
+		_trail_mesh.rings = 4
+		_trail_mesh.material = smat
+
 	var trail := GPUParticles3D.new()
 	trail.name = "RocketExhaustTrail"
 	trail.amount = 28
@@ -52,32 +82,8 @@ func _attach_rocket_trail() -> void:
 	trail.explosiveness = 0.0
 	trail.visibility_aabb = AABB(Vector3(-8.0, -8.0, -8.0), Vector3(16.0, 16.0, 16.0))
 	trail.position = Vector3(0.0, 0.0, 0.28)
-
-	var pmat := ParticleProcessMaterial.new()
-	pmat.direction = Vector3(0.0, 0.1, 1.0)
-	pmat.spread = 14.0
-	pmat.initial_velocity_min = 2.5
-	pmat.initial_velocity_max = 5.5
-	pmat.gravity = Vector3(0.0, 0.8, 0.0)
-	pmat.scale_min = 0.14
-	pmat.scale_max = 0.42
-	pmat.color = Color(1.0, 0.58, 0.22, 0.85)
-	trail.process_material = pmat
-
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.16
-	sphere.height = 0.32
-	sphere.radial_segments = 8
-	sphere.rings = 4
-	var smat := StandardMaterial3D.new()
-	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smat.albedo_color = Color(1.0, 0.65, 0.28, 0.78)
-	smat.emission_enabled = true
-	smat.emission = Color(1.0, 0.48, 0.12)
-	smat.emission_energy_multiplier = 2.2
-	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	sphere.material = smat
-	trail.draw_pass_1 = sphere
+	trail.process_material = _trail_pmat
+	trail.draw_pass_1 = _trail_mesh
 	add_child(trail)
 
 func _physics_process(_delta : float) -> void:
@@ -169,7 +175,13 @@ func explode() -> void:
 				continue
 			if distance <= blast_radius and target.has_method("take_damage"):
 				var falloff: float = maxf(0.25, 1.0 - distance / blast_radius)
-				target.call("take_damage", maxi(1, roundi(damage * falloff)), direction)
+				var blast_dir: Vector3 = ((target as Node3D).global_position - global_position).normalized()
+				if blast_dir.length_squared() < 0.01:
+					blast_dir = direction
+				if target.is_in_group("enemy") or target.is_in_group("Enemies"):
+					target.call("take_damage", maxi(1, roundi(damage * falloff)), blast_dir, (target as Node3D).global_position + Vector3.UP * 1.0, "RocketLauncher")
+				else:
+					target.call("take_damage", maxi(1, roundi(damage * falloff)), blast_dir)
 
 	sound_management(explosion_sound)
 	_spawn_blast_flash_and_sparks()
@@ -197,6 +209,27 @@ func _spawn_blast_flash_and_sparks() -> void:
 	tw.tween_property(flash, "light_energy", 0.0, 0.25)
 	tw.tween_callback(func(): if is_instance_valid(flash): flash.queue_free())
 
+	if _blast_pmat == null:
+		_blast_pmat = ParticleProcessMaterial.new()
+		_blast_pmat.direction = Vector3(0.0, 1.0, 0.0)
+		_blast_pmat.spread = 180.0
+		_blast_pmat.initial_velocity_min = 6.0
+		_blast_pmat.initial_velocity_max = 16.0
+		_blast_pmat.gravity = Vector3(0.0, -14.0, 0.0)
+		_blast_pmat.scale_min = 0.06
+		_blast_pmat.scale_max = 0.16
+	if _blast_mesh == null:
+		var smat := StandardMaterial3D.new()
+		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		smat.albedo_color = Color(1.0, 0.72, 0.24)
+		smat.emission_enabled = true
+		smat.emission = Color(1.0, 0.52, 0.12)
+		smat.emission_energy_multiplier = 3.5
+		_blast_mesh = SphereMesh.new()
+		_blast_mesh.radius = 0.08
+		_blast_mesh.height = 0.16
+		_blast_mesh.material = smat
+
 	var sparks := GPUParticles3D.new()
 	sparks.one_shot = true
 	sparks.explosiveness = 0.95
@@ -204,26 +237,8 @@ func _spawn_blast_flash_and_sparks() -> void:
 	sparks.lifetime = 0.65
 	sparks.visibility_aabb = AABB(Vector3(-10.0, -10.0, -10.0), Vector3(20.0, 20.0, 20.0))
 	sparks.global_position = global_position
-	var pmat := ParticleProcessMaterial.new()
-	pmat.direction = Vector3(0.0, 1.0, 0.0)
-	pmat.spread = 180.0
-	pmat.initial_velocity_min = 6.0
-	pmat.initial_velocity_max = 16.0
-	pmat.gravity = Vector3(0.0, -14.0, 0.0)
-	pmat.scale_min = 0.06
-	pmat.scale_max = 0.16
-	sparks.process_material = pmat
-	var smesh := SphereMesh.new()
-	smesh.radius = 0.08
-	smesh.height = 0.16
-	var smat := StandardMaterial3D.new()
-	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smat.albedo_color = Color(1.0, 0.72, 0.24)
-	smat.emission_enabled = true
-	smat.emission = Color(1.0, 0.52, 0.12)
-	smat.emission_energy_multiplier = 3.5
-	smesh.material = smat
-	sparks.draw_pass_1 = smesh
+	sparks.process_material = _blast_pmat
+	sparks.draw_pass_1 = _blast_mesh
 	root.add_child(sparks)
 	sparks.emitting = true
 	var t := root.get_tree().create_timer(0.85)

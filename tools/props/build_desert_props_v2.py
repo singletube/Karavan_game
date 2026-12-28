@@ -294,54 +294,149 @@ def build_wrecked_pickup():
 
 
 def build_desert_bones():
-    """Organic sun-bleached desert ox skull with curved horns and half-buried ribcage."""
+    """High-poly anatomically sculpted sun-bleached desert bull skull with ribbed sweeping horns and half-buried ribcage."""
     dc.clear_scene()
-    mat_bone = dc.make_pbr_mat("Desert_Bone", "skull_bone.png", tint=(0.88, 0.84, 0.76), roughness=0.76)
-    mat_horn = dc.make_pbr_mat("Desert_Horn", "walnut_wood.png", tint=(0.42, 0.36, 0.30), roughness=0.68)
+    mat_bone = dc.make_pbr_mat("Desert_Bone", "skull_bone.png", tint=(0.90, 0.85, 0.76), roughness=0.78)
+    mat_horn = dc.make_pbr_mat("Desert_Horn", "walnut_wood.png", tint=(0.36, 0.29, 0.23), roughness=0.58)
 
     bm_bone = bmesh.new()
-    # Sculpted elongated ox cranium & snout
-    bmesh.ops.create_icosphere(bm_bone, subdivisions=3, radius=0.22)
-    for v in bm_bone.verts:
-        gx, gy, gz = v.co.x, v.co.z, -v.co.y
-        gz *= 1.55
-        if gz > 0.0:
-            gx *= max(0.45, 1.0 - gz * 1.4)
-            gy *= max(0.50, 1.0 - gz * 1.1)
-        # Eye sockets
-        for sx in (-0.14, 0.14):
-            d = math.sqrt(((gx - sx) / 0.06) ** 2 + ((gy - 0.02) / 0.05) ** 2)
-            if d < 1.0 and gz > -0.02:
-                gx -= math.copysign((1.0 - d) * 0.05, gx)
-        v.co = dc.g2b(gx, gy + 0.12, gz + 0.12)
 
-    # Curving half-buried rib pairs
-    for ri in range(4):
-        rz = -0.25 - float(ri) * 0.22
-        rw = 0.32 - float(ri) * 0.03
+    # 1. Sculpted Bovine Cranium + Nasal Bridge + Zygomatic Arches + Recessed Orbits
+    bmesh.ops.create_icosphere(bm_bone, subdivisions=4, radius=0.22)
+    for v in bm_bone.verts:
+        gx, gy, gz = v.co.x, v.co.z, -v.co.y  # Blender -> Godot space
+        if gz > 0.0:
+            gz *= 2.45
+            t_snout = min(1.0, gz / 0.54)
+            gx *= (1.0 - 0.58 * (t_snout ** 1.15))
+            gy *= (1.0 - 0.42 * (t_snout ** 1.1))
+            gy -= 0.075 * (t_snout ** 1.6)
+        else:
+            gz *= 1.35
+            gx *= 1.18
+
+        if gy > 0.08 and gz < 0.14:
+            gy = 0.08 + (gy - 0.08) * 0.42
+        if abs(gx) < 0.03 and gy > 0.05 and gz < 0.28:
+            gy -= 0.012 * (1.0 - abs(gx) / 0.03)
+
+        for sx in (-1.0, 1.0):
+            ex, ey, ez = sx * 0.17, 0.03, 0.04
+            d_eye = math.sqrt(((gx - ex) / 0.068) ** 2 + ((gy - ey) / 0.062) ** 2 + ((gz - ez) / 0.075) ** 2)
+            if d_eye < 1.0:
+                depth = (1.0 - d_eye) ** 1.4
+                gx -= sx * depth * 0.075
+                gy -= depth * 0.025
+            d_brow = math.sqrt(((gx - sx * 0.19) / 0.065) ** 2 + ((gy - 0.085) / 0.045) ** 2 + ((gz - 0.03) / 0.09) ** 2)
+            if d_brow < 1.0:
+                gx += sx * (1.0 - d_brow) * 0.045
+                gy += (1.0 - d_brow) * 0.028
+
+        if gz > 0.36:
+            d_nose = math.sqrt((gx / 0.055) ** 2 + ((gy + 0.01) / 0.055) ** 2)
+            if d_nose < 1.0 and gy > -0.04:
+                gz -= (1.0 - d_nose) * 0.085
+                gy -= (1.0 - d_nose) * 0.030
+
+        if gy < -0.10:
+            gy = -0.10 + (gy + 0.10) * 0.30
+
+        v.co = dc.g2b(gx, gy + 0.14, gz + 0.08)
+
+    for sx in (-1.0, 1.0):
+        _add_tube(bm_bone, [(sx * 0.14, 0.21, -0.14), (sx * 0.24, 0.22, -0.15)], 0.068, 0.062, segs=12)
+
+    for sx in (-1.0, 1.0):
+        for ti in range(4):
+            tz = 0.18 + float(ti) * 0.045
+            bmesh.ops.create_cube(
+                bm_bone,
+                size=1.0,
+                matrix=Matrix.Translation(dc.g2b(sx * (0.095 - ti * 0.008), 0.045, tz))
+                @ Matrix.Diagonal((0.024, 0.022, 0.034, 1.0)),
+            )
+
+    skull_xf = dc.rot_g2b(12.0, 0.0, -9.0).to_matrix().to_4x4()
+    bmesh.ops.transform(bm_bone, matrix=skull_xf, verts=bm_bone.verts)
+
+    for vi in range(4):
+        vz = -0.34 - float(vi) * 0.13
+        bmesh.ops.create_cone(
+            bm_bone,
+            cap_ends=True,
+            cap_tris=False,
+            segments=10,
+            radius1=0.052,
+            radius2=0.048,
+            depth=0.09,
+            matrix=Matrix.Translation(dc.g2b(0.02 * math.sin(vi), 0.01, vz)) @ Matrix.Rotation(math.radians(90.0), 4, 'X'),
+        )
+        bmesh.ops.create_cube(
+            bm_bone,
+            size=1.0,
+            matrix=Matrix.Translation(dc.g2b(0.02 * math.sin(vi), 0.085, vz)) @ Matrix.Diagonal((0.022, 0.028, 0.11, 1.0)),
+        )
+
+    for ri in range(5):
+        rz = -0.30 - float(ri) * 0.15
+        rw = 0.34 - abs(float(ri) - 2.0) * 0.045
         for side in (-1.0, 1.0):
             rib_pts = [
-                (0.0, -0.04, rz),
-                (side * rw * 0.7, 0.06, rz + 0.03),
-                (side * rw, 0.18, rz + 0.04),
-                (side * rw * 0.65, 0.28, rz + 0.02),
+                (0.0, -0.14, rz),
+                (side * rw * 0.55, 0.04, rz + 0.02),
+                (side * rw * 0.98, 0.16, rz + 0.04),
+                (side * rw * 0.85, 0.25, rz + 0.02),
+                (side * rw * 0.52, 0.22, rz - 0.01),
             ]
-            _add_tube(bm_bone, rib_pts, 0.024, 0.012, segs=6)
+            _add_tube(bm_bone, rib_pts, 0.026, 0.011, segs=8)
 
-    _finalize_prop("DesertBones", bm_bone, mat_bone, uv_tile=0.7, base_tint=(0.88, 0.85, 0.78))
+    _finalize_prop("DesertBones", bm_bone, mat_bone, uv_tile=0.75, base_tint=(0.88, 0.85, 0.78))
 
-    # Sweeping curved horns
     bm_horn = bmesh.new()
     for side in (-1.0, 1.0):
-        h_pts = [
-            (side * 0.14, 0.18, 0.04),
-            (side * 0.34, 0.22, 0.02),
-            (side * 0.50, 0.30, 0.12),
-            (side * 0.56, 0.44, 0.22),
-        ]
-        _add_tube(bm_horn, h_pts, 0.058, 0.010, segs=8)
-    _finalize_prop("DesertHorns", bm_horn, mat_horn, uv_tile=0.5, base_tint=(0.76, 0.72, 0.66))
+        n_rings = 18
+        rad_segs = 16
+        horn_rings = []
+        max_t = 0.90 if side > 0.0 else 1.0
+        for i in range(n_rings):
+            t = (float(i) / float(n_rings - 1)) * max_t
+            hx = side * (0.20 + 0.44 * math.sin(t * math.pi * 0.62) + 0.10 * t)
+            hy = 0.21 - 0.04 * math.sin(t * math.pi) + 0.28 * (t ** 1.75)
+            hz = -0.15 + 0.30 * (t ** 1.35)
+            pt = dc.g2b(hx, hy, hz)
+
+            t2 = min(1.0, t + 0.04)
+            nx = side * (0.20 + 0.44 * math.sin(t2 * math.pi * 0.62) + 0.10 * t2)
+            ny = 0.21 - 0.04 * math.sin(t2 * math.pi) + 0.28 * (t2 ** 1.75)
+            nz = -0.15 + 0.30 * (t2 ** 1.35)
+            tang = (dc.g2b(nx, ny, nz) - pt)
+            if tang.length_squared < 1e-8:
+                tang = Vector((side, 0.3, 0.5))
+            tang.normalize()
+            ref_u = Vector((0.0, 0.0, 1.0)) if abs(tang.z) < 0.9 else Vector((0.0, 1.0, 0.0))
+            s_ax = tang.cross(ref_u).normalized()
+            u_ax = s_ax.cross(tang).normalized()
+
+            base_r = 0.065 * ((1.0 - t) ** 0.78) + 0.008
+            if t < 0.65:
+                base_r *= (1.0 + 0.075 * math.sin(t * 42.0))
+            ring = []
+            for s in range(rad_segs):
+                ang = float(s) / float(rad_segs) * math.tau
+                ring.append(bm_horn.verts.new(pt + (s_ax * math.cos(ang) + u_ax * math.sin(ang)) * base_r))
+            horn_rings.append(ring)
+
+        for i in range(n_rings - 1):
+            for s in range(rad_segs):
+                sn = (s + 1) % rad_segs
+                bm_horn.faces.new((horn_rings[i][s], horn_rings[i][sn], horn_rings[i + 1][sn], horn_rings[i + 1][s]))
+        bm_horn.faces.new(list(reversed(horn_rings[0])))
+        bm_horn.faces.new(horn_rings[-1])
+
+    bmesh.ops.transform(bm_horn, matrix=skull_xf, verts=bm_horn.verts)
+    _finalize_prop("DesertHorns", bm_horn, mat_horn, uv_tile=0.55, base_tint=(0.74, 0.70, 0.64))
     dc.export_glb(os.path.join(OUT_DIR, "desert_bones.glb"))
+    print("BULL_SKULL_EXPORTED_OK")
 
 
 def build_tumbleweed():
@@ -375,9 +470,12 @@ def build_tumbleweed():
 
 if __name__ == "__main__":
     os.makedirs(OUT_DIR, exist_ok=True)
-    build_desert_bush()
-    build_saguaro_cactus()
-    build_wrecked_pickup()
-    build_desert_bones()
-    build_tumbleweed()
-    print("DESERT_PROPS_V2_OK")
+    if "--" in sys.argv and "bones" in sys.argv[sys.argv.index("--") + 1:]:
+        build_desert_bones()
+    else:
+        build_desert_bush()
+        build_saguaro_cactus()
+        build_wrecked_pickup()
+        build_desert_bones()
+        build_tumbleweed()
+        print("DESERT_PROPS_V2_OK")

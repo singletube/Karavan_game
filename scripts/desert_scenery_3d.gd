@@ -374,11 +374,28 @@ static func create_oil_drums_cluster_3d() -> Node3D:
 	d1.rotation = Vector3(deg_to_rad(6.0), 0.0, deg_to_rad(4.0))
 	root.add_child(d1)
 
-	# Поваленная аварийная бочка
-	var d2 := PropModels3D.create_oil_drum("hazard" if randf() < 0.5 else "toxic")
-	d2.position = Vector3(0.42, 0.28, -0.15)
+	# Поваленная аварийная или токсичная бочка
+	var is_toxic: bool = randf() >= 0.5
+	var d2 := PropModels3D.create_oil_drum("toxic" if is_toxic else "hazard")
+	d2.position = Vector3(0.42, 0.31, -0.15)
 	d2.rotation = Vector3(0.0, deg_to_rad(35.0), PI * 0.5 - deg_to_rad(8.0))
 	root.add_child(d2)
+
+	if is_toxic:
+		PropModels3D._ensure_materials()
+		var spill := MeshInstance3D.new()
+		spill.name = "ToxicGroundSpill"
+		var sm := CylinderMesh.new()
+		sm.top_radius = 0.52
+		sm.bottom_radius = 0.58
+		sm.height = 0.025
+		sm.radial_segments = 16
+		spill.mesh = sm
+		spill.material_override = PropModels3D.mat_toxic_sludge
+		spill.position = Vector3(0.95, 0.012, -0.32)
+		spill.scale = Vector3(1.15, 1.0, 0.85)
+		spill.rotation.y = deg_to_rad(25.0)
+		root.add_child(spill)
 
 	# Детализированная шина с диском, прислоненная к бочке
 	var tire := PropModels3D.create_tire(true, false)

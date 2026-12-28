@@ -33,6 +33,7 @@ var _skeleton: Skeleton3D = null
 var _head_bone_idx: int = -1
 var _head_yaw_cur: float = 0.0
 var _head_pitch_cur: float = 0.0
+var _collision_body: StaticBody3D = null
 
 
 func _ready() -> void:
@@ -61,6 +62,7 @@ func _build_collision() -> void:
 	col.position = Vector3(0.0, 0.88, 0.0)
 	body.add_child(col)
 	add_child(body)
+	_collision_body = body
 
 
 func _snap_to_ground() -> void:
@@ -68,22 +70,34 @@ func _snap_to_ground() -> void:
 		return
 	var gx: float = global_position.x
 	var gz: float = global_position.z
-	var target_y: float = DesertGenerator.get_height(gx, gz)
+	var terrain_y: float = DesertGenerator.get_height(gx, gz)
+	var target_y: float = terrain_y
 
 	var space := get_world_3d().direct_space_state if get_world_3d() else null
 	if space:
-		var from_pt := Vector3(gx, maxf(global_position.y, target_y) + 2.2, gz)
-		var to_pt := Vector3(gx, minf(global_position.y, target_y) - 2.0, gz)
+		var excl: Array[RID] = []
+		if _collision_body and is_instance_valid(_collision_body):
+			excl.append(_collision_body.get_rid())
+		var p_node := get_parent()
+		if p_node and is_instance_valid(p_node):
+			for sib in p_node.get_children():
+				if sib is CollisionObject3D:
+					excl.append((sib as CollisionObject3D).get_rid())
+
+		var from_pt := Vector3(gx, terrain_y + 2.5, gz)
+		var to_pt := Vector3(gx, terrain_y - 2.0, gz)
 		var query := PhysicsRayQueryParameters3D.create(from_pt, to_pt)
 		query.collision_mask = 1
 		query.collide_with_areas = false
+		query.exclude = excl
 		var hit := space.intersect_ray(query)
 		if not hit.is_empty():
 			var n: Vector3 = hit.get("normal", Vector3.UP)
-			if n.y > 0.55:
-				target_y = maxf(target_y, (hit.get("position") as Vector3).y)
+			var hit_y: float = (hit.get("position") as Vector3).y
+			if n.y > 0.55 and hit_y <= terrain_y + 1.15 and hit_y >= terrain_y - 0.5:
+				target_y = maxf(terrain_y, hit_y)
 
-	global_position.y = target_y
+	global_position.y = target_y - 0.02
 
 
 func _update_head_look(delta: float) -> void:

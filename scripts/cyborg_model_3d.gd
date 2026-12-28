@@ -474,7 +474,7 @@ func sever_limb(zone: String, hit_dir: Vector3, parent_world: Node) -> bool:
 	return true
 
 
-func start_ragdoll(hit_zone: String, hit_dir: Vector3, hit_damage: int, body_scale: float = 1.0) -> void:
+func start_ragdoll(hit_zone: String, hit_dir: Vector3, hit_damage: int, body_scale: float = 1.0, weapon_name: String = "") -> void:
 	if _ragdoll_active or not skeleton or not _model_instance:
 		return
 	_disable_head_hitbox()
@@ -492,7 +492,8 @@ func start_ragdoll(hit_zone: String, hit_dir: Vector3, hit_damage: int, body_sca
 		hit_zone,
 		hit_dir,
 		hit_damage,
-		body_scale
+		body_scale,
+		weapon_name
 	)
 	if _ragdoll_ctrl != null:
 		_ragdoll_active = true

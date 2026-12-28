@@ -65,11 +65,11 @@ func _build_model() -> void:
 
 			eye_sensor = glb_root.find_child("EyeSensor", true, false) as MeshInstance3D
 
-	# Материал красного оптического сканера
+	# Материал синего/голубого оптического LiDAR-сканера
 	eye_material = StandardMaterial3D.new()
-	eye_material.albedo_color = Color(1.0, 0.10, 0.10)
+	eye_material.albedo_color = Color(0.12, 0.68, 1.0)
 	eye_material.emission_enabled = true
-	eye_material.emission = Color(1.8, 0.14, 0.14)
+	eye_material.emission = Color(0.18, 0.85, 2.0)
 	eye_material.emission_energy_multiplier = 2.2
 	if eye_sensor:
 		eye_sensor.material_override = eye_material
@@ -104,7 +104,7 @@ func _build_model() -> void:
 
 	# 3. Сигнальный маячок на антенне
 	beacon_light = OmniLight3D.new()
-	beacon_light.light_color = Color(1.0, 0.15, 0.15)
+	beacon_light.light_color = Color(0.20, 0.72, 1.0)
 	beacon_light.light_energy = 1.5
 	beacon_light.omni_range = 3.5
 	beacon_light.shadow_enabled = false
@@ -127,16 +127,16 @@ func _build_model() -> void:
 	aperture_ring.mesh = ap_torus
 	aperture_ring.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	var ap_mat := StandardMaterial3D.new()
-	ap_mat.albedo_color = Color(1.0, 0.18, 0.12)
+	ap_mat.albedo_color = Color(0.15, 0.72, 1.0)
 	ap_mat.emission_enabled = true
-	ap_mat.emission = Color(1.5, 0.2, 0.12)
+	ap_mat.emission = Color(0.20, 0.90, 2.0)
 	ap_mat.emission_energy_multiplier = 2.6
 	aperture_ring.material_override = ap_mat
 	scan_rig.add_child(aperture_ring)
 
 	scanner_light = SpotLight3D.new()
 	scanner_light.name = "ScannerLight"
-	scanner_light.light_color = Color(1.0, 0.12, 0.12)
+	scanner_light.light_color = Color(0.18, 0.70, 1.0)
 	scanner_light.light_energy = 2.8
 	scanner_light.spot_range = 28.0
 	scanner_light.spot_angle = 26.0
@@ -145,7 +145,7 @@ func _build_model() -> void:
 	scanner_light.distance_fade_enabled = true
 	scan_rig.add_child(scanner_light)
 
-	# Волюметрический конус сканера со скан-линиями и мягким краем
+	# Волюметрический конус сканера (узкий край у глаза, широкий у цели)
 	scanner_cone = MeshInstance3D.new()
 	scanner_cone.name = "ScannerCone"
 	var cone_mesh := CylinderMesh.new()
@@ -155,7 +155,7 @@ func _build_model() -> void:
 	cone_mesh.radial_segments = 24
 	cone_mesh.rings = 8
 	scanner_cone.mesh = cone_mesh
-	scanner_cone.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+	scanner_cone.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	scanner_cone.position = Vector3(0.0, 0.0, -8.5)
 
 	var cone_shader := Shader.new()
@@ -163,7 +163,7 @@ func _build_model() -> void:
 shader_type spatial;
 render_mode blend_add, depth_draw_never, cull_disabled, unshaded;
 
-uniform vec4 beam_color : source_color = vec4(1.0, 0.12, 0.10, 1.0);
+uniform vec4 beam_color : source_color = vec4(0.14, 0.68, 1.0, 1.0);
 uniform float intensity = 0.22;
 uniform float scan_speed = 14.0;
 
@@ -194,7 +194,7 @@ void fragment() {
 	laser_sheet_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	laser_sheet_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	laser_sheet_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	laser_sheet_mat.albedo_color = Color(1.0, 0.22, 0.12, 0.16)
+	laser_sheet_mat.albedo_color = Color(0.18, 0.78, 1.0, 0.18)
 	laser_sheet.material_override = laser_sheet_mat
 	scan_rig.add_child(laser_sheet)
 
@@ -211,7 +211,7 @@ void fragment() {
 		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		rmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		rmat.albedo_color = Color(1.0, 0.20, 0.14, 0.45)
+		rmat.albedo_color = Color(0.20, 0.82, 1.0, 0.50)
 		ring.material_override = rmat
 		scan_rig.add_child(ring)
 		pulse_rings.append(ring)
@@ -235,9 +235,9 @@ void fragment() {
 	mote_mesh.radius = 0.025
 	mote_mesh.height = 0.05
 	var mote_mat := StandardMaterial3D.new()
-	mote_mat.albedo_color = Color(1.0, 0.25, 0.15)
+	mote_mat.albedo_color = Color(0.25, 0.85, 1.0)
 	mote_mat.emission_enabled = true
-	mote_mat.emission = Color(1.6, 0.22, 0.12)
+	mote_mat.emission = Color(0.25, 0.95, 2.0)
 	mote_mat.emission_energy_multiplier = 2.4
 	mote_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mote_mesh.material = mote_mat
@@ -254,7 +254,7 @@ void fragment() {
 	scan_reticle_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	scan_reticle_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	scan_reticle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	scan_reticle_mat.albedo_color = Color(1.0, 0.18, 0.12, 0.55)
+	scan_reticle_mat.albedo_color = Color(0.18, 0.78, 1.0, 0.60)
 
 	var ret_ring := MeshInstance3D.new()
 	var rt := TorusMesh.new()
@@ -465,7 +465,7 @@ func _process(delta: float) -> void:
 		var pulse: float = 0.5 + 0.5 * sin(_anim_time * 10.0)
 		if scanner_light:
 			scanner_light.light_energy = 2.6 + pulse * 2.6
-			scanner_light.light_color = Color(1.0, 0.15 + pulse * 0.22, 0.12)
+			scanner_light.light_color = Color(0.14, 0.68 + pulse * 0.22, 1.0)
 		if scanner_cone_mat:
 			scanner_cone_mat.set_shader_parameter("intensity", 0.20 + pulse * 0.14)
 		if laser_sheet_mat:
@@ -475,7 +475,7 @@ func _process(delta: float) -> void:
 	else:
 		if scanner_light:
 			scanner_light.light_energy = 1.1
-			scanner_light.light_color = Color(0.9, 0.2, 0.2)
+			scanner_light.light_color = Color(0.18, 0.60, 0.95)
 		if scanner_cone_mat:
 			scanner_cone_mat.set_shader_parameter("intensity", 0.08)
 		if laser_sheet_mat:

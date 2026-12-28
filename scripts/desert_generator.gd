@@ -253,11 +253,18 @@ func set_world_seed(new_seed: int) -> void:
 	current_center_coord = Vector2i(999999, 999999)
 	_update_chunks(true)
 
+var _pending_chunk_queue: Array[Vector2i] = []
+var _rock_shapes_cache: Dictionary = {}
+
 func _process(delta: float) -> void:
 	update_timer += delta
 	if update_timer >= UPDATE_INTERVAL:
 		update_timer = 0.0
 		_update_chunks(false)
+	if not _pending_chunk_queue.is_empty():
+		var next_coord: Vector2i = _pending_chunk_queue.pop_front()
+		if not active_chunks.has(next_coord):
+			_spawn_chunk(next_coord)
 
 # Удаление старых статичных объектов начальной сцены (чтобы не дублировать чанки и не вызывать Z-fighting)
 func _cleanup_old_static_world() -> void:
@@ -317,7 +324,7 @@ func _init_shared_resources() -> void:
 		mat_canyon_terrain.uv1_scale = Vector3(0.08, 0.08, 0.08)
 		mat_canyon_terrain.uv1_triplanar = true
 
-	# PBR-материал Выжженной Кибер-Пустоши (Scorched Wasteland - черная/пепельная растрескавшаяся земля без зелени)
+	# Материал Выжженной Кибер-Пустоши (Scorched Wasteland - черная/пепельная растрескавшаяся земля без зелени)
 	mat_toxic_terrain = StandardMaterial3D.new()
 	mat_toxic_terrain.albedo_color = Color(0.85, 0.82, 0.80)
 	mat_toxic_terrain.roughness = 0.88
@@ -327,6 +334,14 @@ func _init_shared_resources() -> void:
 		mat_toxic_terrain.albedo_texture = tex_scorched
 		mat_toxic_terrain.uv1_scale = Vector3(0.08, 0.08, 0.08)
 		mat_toxic_terrain.uv1_triplanar = true
+
+	# Прогрев кэша сцен и коллизий скал/бочек при старте, чтобы не было фризов в пути
+	PropModels3D._ensure_materials()
+	PropModels3D._load_barrel_scene("rusty")
+	PropModels3D._load_barrel_scene("toxic")
+	PropModels3D._load_barrel_scene("red")
+	for i in range(ROCK_GLB_PATHS.size()):
+		_get_rock_scene(i)
 
 # =========================================================================
 # УПРАВЛЕНИЕ ЧАНКАМИ (СТРИМИНГ МИРА)
@@ -354,15 +369,34 @@ func _update_chunks(force: bool) -> void:
 
 	current_center_coord = new_center
 
-	# 1. Загрузка новых чанков в радиусе load_radius
+	# 1. Загрузка новых чанков в радиусе load_radius (тайм-слайсинг: при старте только 3x3 синхронно, остальные по 1 на кадр)
+	var needed: Array[Vector2i] = []
 	for dx in range(-load_radius, load_radius + 1):
 		for dz in range(-load_radius, load_radius + 1):
 			var coord := Vector2i(center_cx + dx, center_cz + dz)
 			if not active_chunks.has(coord):
-				_spawn_chunk(coord)
+				if force and abs(dx) <= 1 and abs(dz) <= 1:
+					_spawn_chunk(coord)
+				elif not _pending_chunk_queue.has(coord):
+					needed.append(coord)
+
+	for c_q in needed:
+		_pending_chunk_queue.append(c_q)
+
+	var max_dist: int = load_radius + unload_margin
+	# Убираем из очереди чанки, которые уже ушли за пределы видимости, и сортируем от ближайшего
+	var q_i := _pending_chunk_queue.size() - 1
+	while q_i >= 0:
+		var qc := _pending_chunk_queue[q_i]
+		if active_chunks.has(qc) or abs(qc.x - center_cx) > max_dist or abs(qc.y - center_cz) > max_dist:
+			_pending_chunk_queue.remove_at(q_i)
+		q_i -= 1
+	if _pending_chunk_queue.size() > 1:
+		_pending_chunk_queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+			return a.distance_squared_to(new_center) < b.distance_squared_to(new_center)
+		)
 
 	# 2. Выгрузка устаревших чанков за пределами load_radius + unload_margin
-	var max_dist: int = load_radius + unload_margin
 	var to_remove: Array[Vector2i] = []
 	for coord: Vector2i in active_chunks.keys():
 		if abs(coord.x - center_cx) > max_dist or abs(coord.y - center_cz) > max_dist:
@@ -419,23 +453,43 @@ func _build_chunk_floor(chunk: Node3D, coord: Vector2i) -> void:
 	if chosen_mat:
 		st.set_material(chosen_mat)
 
-	var steps: int = 44
+	var steps: int = 32
 	var step_sz: float = chunk_size / float(steps)
 	var half: float = chunk_size * 0.5
+	var grid_w: int = steps + 3
+	var heights := PackedFloat32Array()
+	heights.resize(grid_w * grid_w)
 
-	# 1. Генерация вершин песчаных дюн
+	# Сэмплируем высоту один раз в кэш-сетку (с каймой 1 ячейка для бесшовных нормалей на стыках чанков)
+	for gz in range(grid_w):
+		var local_z: float = float(gz - 1) * step_sz - half
+		var world_z: float = chunk_origin_z + local_z
+		var row_off: int = gz * grid_w
+		for gx in range(grid_w):
+			var local_x: float = float(gx - 1) * step_sz - half
+			var world_x: float = chunk_origin_x + local_x
+			heights[row_off + gx] = get_terrain_height(world_x, world_z)
+
+	var inv_2step: float = 1.0 / (2.0 * step_sz)
+
+	# 1. Генерация вершин песчаных дюн из кэша высот
 	for iz in range(steps + 1):
 		var local_z: float = float(iz) * step_sz - half
-		var world_z: float = chunk_origin_z + local_z
 		var v: float = float(iz) / float(steps)
+		var gz: int = iz + 1
+		var row_c: int = gz * grid_w
+		var row_m: int = (gz - 1) * grid_w
+		var row_p: int = (gz + 1) * grid_w
 
 		for ix in range(steps + 1):
 			var local_x: float = float(ix) * step_sz - half
-			var world_x: float = chunk_origin_x + local_x
 			var u: float = float(ix) / float(steps)
+			var gx: int = ix + 1
 
-			var h: float = get_terrain_height(world_x, world_z)
-			var n: Vector3 = get_terrain_normal(world_x, world_z)
+			var h: float = heights[row_c + gx]
+			var dx_h: float = (heights[row_c + gx + 1] - heights[row_c + gx - 1]) * inv_2step
+			var dz_h: float = (heights[row_p + gx] - heights[row_m + gx]) * inv_2step
+			var n: Vector3 = Vector3(-dx_h, 1.0, -dz_h).normalized()
 
 			st.set_normal(n)
 			st.set_uv(Vector2(u, v))
@@ -1028,7 +1082,18 @@ func _attach_rock_collisions(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		mi.create_convex_collision(true, true)
+		if mi.mesh != null:
+			var cached_shape: Shape3D = _rock_shapes_cache.get(mi.mesh, null) as Shape3D
+			if cached_shape == null:
+				cached_shape = mi.mesh.create_convex_shape(true, true)
+				if cached_shape != null:
+					_rock_shapes_cache[mi.mesh] = cached_shape
+			if cached_shape != null:
+				var sb := StaticBody3D.new()
+				var cs := CollisionShape3D.new()
+				cs.shape = cached_shape
+				sb.add_child(cs)
+				mi.add_child(sb)
 	for child: Node in node.get_children():
 		_attach_rock_collisions(child)
 

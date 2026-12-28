@@ -224,7 +224,7 @@ func hitscan_shot(point_of_collision_hitscan : Vector3) -> void:
 		if target.has_method("take_damage"):
 			if target.is_in_group("Enemies") or target.is_in_group("enemy"):
 				hit_enemy = true
-				var dmg_res = target.call("take_damage", maxi(1, roundi(damage)), direction, hit.position)
+				var dmg_res = target.call("take_damage", maxi(1, roundi(damage)), direction, hit.position, current_weapon.resources.weapon_name)
 				if dmg_res is bool and dmg_res:
 					was_headshot = true
 				if current_weapon.resources.weapon_name == "Chainsaw":
@@ -235,7 +235,7 @@ func hitscan_shot(point_of_collision_hitscan : Vector3) -> void:
 				target.call("take_damage", maxi(1, roundi(damage)))
 		elif target.has_method("hitscan_hit"):
 			hit_enemy = true
-			var hit_res = target.call("hitscan_hit", damage, direction, hit.position)
+			var hit_res = target.call("hitscan_hit", damage, direction, hit.position, current_weapon.resources.weapon_name)
 			if hit_res is bool and hit_res:
 				was_headshot = true
 			if current_weapon.resources.weapon_name == "Chainsaw":
@@ -261,32 +261,38 @@ func hitscan_shot(point_of_collision_hitscan : Vector3) -> void:
 			var is_metal := (collider is Node and ((collider as Node).is_in_group("HitableObjects") or (collider as Node).is_in_group("caravan")))
 			SandEffects.spawn_bullet_impact(hit.position, hit.normal, is_metal)
 
+static var _chainsaw_blood_pmat: ParticleProcessMaterial = null
+static var _chainsaw_blood_mesh: SphereMesh = null
+
 func _spawn_chainsaw_blood(pos: Vector3) -> void:
-	var p := CPUParticles3D.new()
+	if _chainsaw_blood_pmat == null:
+		_chainsaw_blood_pmat = ParticleProcessMaterial.new()
+		_chainsaw_blood_pmat.direction = Vector3.UP
+		_chainsaw_blood_pmat.spread = 180.0
+		_chainsaw_blood_pmat.initial_velocity_min = 4.5
+		_chainsaw_blood_pmat.initial_velocity_max = 9.0
+		_chainsaw_blood_pmat.gravity = Vector3(0.0, -11.0, 0.0)
+		_chainsaw_blood_pmat.scale_min = 2.0
+		_chainsaw_blood_pmat.scale_max = 3.8
+	if _chainsaw_blood_mesh == null:
+		var droplet_material := StandardMaterial3D.new()
+		droplet_material.albedo_color = Color(0.72, 0.012, 0.025, 1.0)
+		droplet_material.roughness = 0.20
+		_chainsaw_blood_mesh = SphereMesh.new()
+		_chainsaw_blood_mesh.radius = 0.035
+		_chainsaw_blood_mesh.height = 0.07
+		_chainsaw_blood_mesh.material = droplet_material
+
+	var p := GPUParticles3D.new()
 	p.name = "ChainsawBloodSpray"
 	p.emitting = false
 	p.one_shot = true
 	p.explosiveness = 0.95
-	p.amount = 54
+	p.amount = 48
 	p.lifetime = 0.65
 	p.visibility_aabb = AABB(Vector3(-3.0, -3.0, -3.0), Vector3(6.0, 6.0, 6.0))
-	p.spread = 180.0
-	p.direction = Vector3.UP
-	p.initial_velocity_min = 4.5
-	p.initial_velocity_max = 9.0
-	p.gravity = Vector3(0.0, -11.0, 0.0)
-	p.color = Color(0.85, 0.012, 0.03, 1.0)
-	p.scale_amount_min = 2.2
-	p.scale_amount_max = 4.0
-
-	var droplet_material := StandardMaterial3D.new()
-	droplet_material.albedo_color = Color(0.85, 0.012, 0.03, 1.0)
-	droplet_material.roughness = 0.3
-	var droplet_mesh := SphereMesh.new()
-	droplet_mesh.radius = 0.035
-	droplet_mesh.height = 0.07
-	droplet_mesh.material = droplet_material
-	p.mesh = droplet_mesh
+	p.process_material = _chainsaw_blood_pmat
+	p.draw_pass_1 = _chainsaw_blood_mesh
 
 	get_tree().get_root().add_child(p)
 	p.global_position = pos

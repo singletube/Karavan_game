@@ -138,17 +138,22 @@ def build_revolver() -> str:
     wc.make_empty("RightGripPoint", (0.0, -0.032, 0.028))
     wc.make_empty("LeftGripPoint", (-0.018, -0.050, 0.042))
     rfa.add_rocketbox_fp_arms(
-        right_grip_g=(0.0, -0.032, 0.026),
-        right_hand_fwd_g=(0.0, -0.18, -1.0),
+        right_grip_g=(0.008, -0.042, 0.036),
+        right_hand_fwd_g=(0.0, -0.22, -0.98),
         right_palm_in_g=(-1.0, 0.0, 0.0),
-        right_elbow_g=(0.14, -0.15, 0.34),
-        left_grip_g=(-0.015, -0.095, 0.045),
-        left_hand_fwd_g=(0.75, 0.10, -0.65),
+        right_elbow_g=(0.14, -0.16, 0.35),
+        left_grip_g=(-0.014, -0.098, 0.046),
+        left_hand_fwd_g=(0.75, 0.12, -0.65),
         left_palm_in_g=(0.15, 0.94, 0.30),
         left_elbow_g=(-0.15, -0.22, 0.34),
-        right_curl_deg=76.0,
-        left_curl_deg=78.0,
+        right_curl_deg=90.0,
+        left_curl_deg=88.0,
         right_trigger_finger=True,
+        right_thumb_curl_deg=72.0,
+        right_thumb_inward_deg=62.0,
+        left_thumb_curl_deg=60.0,
+        left_thumb_inward_deg=46.0,
+        right_index_curl_mults=(("", 0.65), ("1", 0.85), ("2", 0.60)),
     )
 
     out_path = os.path.join(OUT_DIR, "fp_revolver.glb")
@@ -680,14 +685,24 @@ def build_chainsaw() -> str:
 
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
-    results = [
-        build_revolver(),
-        build_wasteland_ak(),
-        build_scrap_shotgun(),
-        build_scrap_sniper(),
-        build_scrap_rpg(),
-        build_chainsaw(),
-    ]
+    only = None
+    if "--" in sys.argv:
+        idx = sys.argv.index("--")
+        if idx + 1 < len(sys.argv):
+            only = set(sys.argv[idx + 1:])
+    builders = {
+        "revolver": build_revolver,
+        "ak": build_wasteland_ak,
+        "shotgun": build_scrap_shotgun,
+        "sniper": build_scrap_sniper,
+        "rpg": build_scrap_rpg,
+        "chainsaw": build_chainsaw,
+    }
+    results = []
+    for k, fn in builders.items():
+        if only and k not in only:
+            continue
+        results.append(fn())
     print(f"ALL {len(results)} WEAPONS EXPORTED SUCCESSFULLY.")
 
 

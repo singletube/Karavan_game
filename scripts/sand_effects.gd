@@ -544,13 +544,35 @@ func spawn_bullet_tracer(from_pos: Vector3, to_pos: Vector3, is_heavy: bool = fa
 	tw.tween_property(mi, "scale", Vector3(0.2, 0.2, 1.0), dur)
 	tw.chain().tween_callback(mi.queue_free)
 
+var _impact_dust_pmat: ParticleProcessMaterial = null
+var _impact_spark_pmat: ParticleProcessMaterial = null
+
 func spawn_bullet_impact(pos: Vector3, normal: Vector3, is_metal: bool = false) -> void:
 	if not marks_root or not is_instance_valid(marks_root):
 		return
 	var n := normal.normalized() if normal.length_squared() > 0.001 else Vector3.UP
+	var up_ref := Vector3.RIGHT if absf(n.dot(Vector3.UP)) > 0.96 else Vector3.UP
+	var x_ax := up_ref.cross(n).normalized()
+	var z_ax := x_ax.cross(n).normalized()
+	var basis_n := Basis(x_ax, n, z_ax)
 
-	# Фонтанчик песка / пыли
+	# Фонтанчик песка / пыли (переиспользуем один кэшированный ParticleProcessMaterial)
 	if _impact_sand_mesh:
+		if _impact_dust_pmat == null:
+			_impact_dust_pmat = ParticleProcessMaterial.new()
+			_impact_dust_pmat.direction = Vector3.UP
+			_impact_dust_pmat.spread = 38.0
+			_impact_dust_pmat.initial_velocity_min = 1.6
+			_impact_dust_pmat.initial_velocity_max = 3.8
+			_impact_dust_pmat.gravity = Vector3(0.0, -7.5, 0.0)
+			_impact_dust_pmat.scale_min = 0.65
+			_impact_dust_pmat.scale_max = 1.25
+			var grad := Gradient.new()
+			grad.colors = PackedColorArray([Color(0.92, 0.78, 0.54, 0.75), Color(0.85, 0.70, 0.46, 0.0)])
+			grad.offsets = PackedFloat32Array([0.0, 1.0])
+			var grad_tex := GradientTexture1D.new()
+			grad_tex.gradient = grad
+			_impact_dust_pmat.color_ramp = grad_tex
 		var p_dust := GPUParticles3D.new()
 		p_dust.name = "BulletDustImpact"
 		p_dust.emitting = false
@@ -559,31 +581,26 @@ func spawn_bullet_impact(pos: Vector3, normal: Vector3, is_metal: bool = false) 
 		p_dust.amount = 7
 		p_dust.lifetime = 0.42
 		p_dust.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
-		var d_pmat := ParticleProcessMaterial.new()
-		d_pmat.direction = n
-		d_pmat.spread = 38.0
-		d_pmat.initial_velocity_min = 1.6
-		d_pmat.initial_velocity_max = 3.8
-		d_pmat.gravity = Vector3(0.0, -7.5, 0.0)
-		d_pmat.scale_min = 0.65
-		d_pmat.scale_max = 1.25
-		var grad := Gradient.new()
-		grad.colors = PackedColorArray([Color(0.92, 0.78, 0.54, 0.75), Color(0.85, 0.70, 0.46, 0.0)])
-		grad.offsets = PackedFloat32Array([0.0, 1.0])
-		var grad_tex := GradientTexture1D.new()
-		grad_tex.gradient = grad
-		d_pmat.color_ramp = grad_tex
-		p_dust.process_material = d_pmat
+		p_dust.process_material = _impact_dust_pmat
 		p_dust.draw_pass_1 = _impact_sand_mesh
 		marks_root.add_child(p_dust)
-		p_dust.global_position = pos + n * 0.04
+		p_dust.global_transform = Transform3D(basis_n, pos + n * 0.04)
 		p_dust.restart()
 		p_dust.emitting = true
 		var t1 := get_tree().create_timer(p_dust.lifetime + 0.15)
 		t1.timeout.connect(func(): if is_instance_valid(p_dust): p_dust.queue_free())
 
-	# Яркие искры от рикошета (особенно на металле и камне)
+	# Яркие искры от рикошета (переиспользуем один кэшированный ParticleProcessMaterial)
 	if _impact_spark_mesh:
+		if _impact_spark_pmat == null:
+			_impact_spark_pmat = ParticleProcessMaterial.new()
+			_impact_spark_pmat.direction = Vector3.UP
+			_impact_spark_pmat.spread = 55.0
+			_impact_spark_pmat.initial_velocity_min = 3.5
+			_impact_spark_pmat.initial_velocity_max = 7.5
+			_impact_spark_pmat.gravity = Vector3(0.0, -12.0, 0.0)
+			_impact_spark_pmat.scale_min = 0.5
+			_impact_spark_pmat.scale_max = 1.0
 		var p_sp := GPUParticles3D.new()
 		p_sp.name = "BulletSparkImpact"
 		p_sp.emitting = false
@@ -592,18 +609,10 @@ func spawn_bullet_impact(pos: Vector3, normal: Vector3, is_metal: bool = false) 
 		p_sp.amount = 10 if is_metal else 5
 		p_sp.lifetime = 0.24
 		p_sp.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
-		var s_pmat := ParticleProcessMaterial.new()
-		s_pmat.direction = n
-		s_pmat.spread = 55.0
-		s_pmat.initial_velocity_min = 3.5
-		s_pmat.initial_velocity_max = 7.5
-		s_pmat.gravity = Vector3(0.0, -12.0, 0.0)
-		s_pmat.scale_min = 0.5
-		s_pmat.scale_max = 1.0
-		p_sp.process_material = s_pmat
+		p_sp.process_material = _impact_spark_pmat
 		p_sp.draw_pass_1 = _impact_spark_mesh
 		marks_root.add_child(p_sp)
-		p_sp.global_position = pos + n * 0.04
+		p_sp.global_transform = Transform3D(basis_n, pos + n * 0.04)
 		p_sp.restart()
 		p_sp.emitting = true
 		var t2 := get_tree().create_timer(p_sp.lifetime + 0.15)

@@ -117,7 +117,15 @@ def _solve_2bone_blender(arm_obj, upper_name: str, fore_name: str, hand_name: st
     pb_h.rotation_quaternion = pb_h.rotation_quaternion @ (R_h_cur.inverted() @ q_h.to_matrix() @ R_h_cur).to_quaternion()
 
 
-def _curl_fingers(arm_obj, side_tag: str, curl_deg: float = 78.0, trigger_finger: bool = False):
+def _curl_fingers(
+    arm_obj,
+    side_tag: str,
+    curl_deg: float = 78.0,
+    trigger_finger: bool = False,
+    thumb_curl_deg: float = 44.0,
+    thumb_inward_deg: float = 28.0,
+    index_curl_mults=None,
+):
     """Curl fingers naturally INWARD toward the palm (never backward!)."""
     bpy.context.view_layer.update()
     mw = arm_obj.matrix_world
@@ -139,7 +147,7 @@ def _curl_fingers(arm_obj, side_tag: str, curl_deg: float = 78.0, trigger_finger
 
     for f_idx in (1, 2, 3, 4):
         if trigger_finger and f_idx == 1:
-            mults = (("", 0.50), ("1", 0.68), ("2", 0.45))
+            mults = index_curl_mults if index_curl_mults is not None else (("", 0.50), ("1", 0.68), ("2", 0.45))
         else:
             mults = (("", 0.76), ("1", 0.96), ("2", 0.70))
         for seg, deg_mult in mults:
@@ -152,18 +160,22 @@ def _curl_fingers(arm_obj, side_tag: str, curl_deg: float = 78.0, trigger_finger
             pb.rotation_mode = 'QUATERNION'
             pb.rotation_quaternion = pb.rotation_quaternion @ Quaternion(local_axis, math.radians(curl_deg * deg_mult))
 
-    # Thumb: gentle natural inward wrap toward palm without clipping into index finger
+    # Thumb: tuck inward across palm/frame instead of sticking out into midair
     opp_vec = (f2_pos - f0_pos).normalized()
-    thumb_axis_w = (curl_axis_w * 0.65 + opp_vec.cross(cur_palm).normalized() * 0.35).normalized()
-    for seg, deg_val in (("", 26.0), ("1", 32.0), ("2", 22.0)):
+    inward_axis_w = (cur_fwd * 0.55 + opp_vec.cross(cur_palm).normalized() * 0.45).normalized()
+    if side_tag == "L":
+        inward_axis_w = -inward_axis_w
+    thumb_curl_axis_w = curl_axis_w
+    for seg, c_mult, i_mult in (("", 0.36, 0.55), ("1", 0.42, 0.35), ("2", 0.28, 0.15)):
         bname = f"Bip01 {side_tag} Finger0{seg}"
         pb = arm_obj.pose.bones.get(bname)
         if not pb:
             continue
         R_b = (mw @ pb.matrix).to_3x3()
-        local_axis = (R_b.inverted() @ thumb_axis_w).normalized()
+        q_c = Quaternion((R_b.inverted() @ thumb_curl_axis_w).normalized(), math.radians(thumb_curl_deg * c_mult))
+        q_i = Quaternion((R_b.inverted() @ inward_axis_w).normalized(), math.radians(thumb_inward_deg * i_mult))
         pb.rotation_mode = 'QUATERNION'
-        pb.rotation_quaternion = pb.rotation_quaternion @ Quaternion(local_axis, math.radians(deg_val))
+        pb.rotation_quaternion = pb.rotation_quaternion @ q_i @ q_c
 
 
 def add_rocketbox_fp_arms(
@@ -178,6 +190,11 @@ def add_rocketbox_fp_arms(
     right_curl_deg: float = 78.0,
     left_curl_deg: float = 68.0,
     right_trigger_finger: bool = True,
+    right_thumb_curl_deg: float = 44.0,
+    right_thumb_inward_deg: float = 28.0,
+    left_thumb_curl_deg: float = 48.0,
+    left_thumb_inward_deg: float = 32.0,
+    right_index_curl_mults=None,
 ):
     """Import Rocketbox courier arms, pose hands tightly on grips, strip body, and bake meshes."""
     before_objs = set(bpy.data.objects)
@@ -265,8 +282,23 @@ def add_rocketbox_fp_arms(
     )
     _solve_2bone_blender(arm, "Bip01 R UpperArm", "Bip01 R Forearm", "Bip01 R Hand", r_target, right_elbow_g, right_hand_fwd_g, right_palm_in_g)
     _solve_2bone_blender(arm, "Bip01 L UpperArm", "Bip01 L Forearm", "Bip01 L Hand", l_target, left_elbow_g, left_hand_fwd_g, left_palm_in_g)
-    _curl_fingers(arm, "R", curl_deg=right_curl_deg, trigger_finger=right_trigger_finger)
-    _curl_fingers(arm, "L", curl_deg=left_curl_deg, trigger_finger=False)
+    _curl_fingers(
+        arm,
+        "R",
+        curl_deg=right_curl_deg,
+        trigger_finger=right_trigger_finger,
+        thumb_curl_deg=right_thumb_curl_deg,
+        thumb_inward_deg=right_thumb_inward_deg,
+        index_curl_mults=right_index_curl_mults,
+    )
+    _curl_fingers(
+        arm,
+        "L",
+        curl_deg=left_curl_deg,
+        trigger_finger=False,
+        thumb_curl_deg=left_thumb_curl_deg,
+        thumb_inward_deg=left_thumb_inward_deg,
+    )
     bpy.context.view_layer.update()
 
     # Bake Armature modifier and clean up rig
