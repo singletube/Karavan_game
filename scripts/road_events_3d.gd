@@ -64,15 +64,15 @@ static func _ensure_materials() -> void:
 	var tex_palm_frond := _load_tex("palm_leaf.png")
 
 	mat_barrel_red = StandardMaterial3D.new()
-	mat_barrel_red.albedo_color = Color(0.85, 0.14, 0.10)
-	mat_barrel_red.metallic = 0.4
-	mat_barrel_red.roughness = 0.5
+	mat_barrel_red.albedo_color = Color(0.54, 0.15, 0.11)
+	mat_barrel_red.metallic = 0.45
+	mat_barrel_red.roughness = 0.62
 	if tex_red_barrel:
 		mat_barrel_red.albedo_texture = tex_red_barrel
 
 	mat_barrel_stripe = StandardMaterial3D.new()
-	mat_barrel_stripe.albedo_color = Color(0.96, 0.78, 0.12)
-	mat_barrel_stripe.roughness = 0.4
+	mat_barrel_stripe.albedo_color = Color(0.64, 0.50, 0.16)
+	mat_barrel_stripe.roughness = 0.65
 	if tex_hazard:
 		mat_barrel_stripe.albedo_texture = tex_hazard
 
@@ -125,16 +125,16 @@ static func _ensure_materials() -> void:
 
 	# Песчаник для древних руин
 	mat_sandstone = StandardMaterial3D.new()
-	mat_sandstone.albedo_color = Color(0.85, 0.74, 0.55)
-	mat_sandstone.roughness = 0.90
+	mat_sandstone.albedo_color = Color(0.62, 0.54, 0.42)
+	mat_sandstone.roughness = 0.92
 	if tex_temple:
 		mat_sandstone.albedo_texture = tex_temple
 		mat_sandstone.uv1_scale = Vector3(0.25, 0.25, 0.25)
 		mat_sandstone.uv1_triplanar = true
 
 	mat_sandstone_dark = StandardMaterial3D.new()
-	mat_sandstone_dark.albedo_color = Color(0.68, 0.56, 0.40)
-	mat_sandstone_dark.roughness = 0.92
+	mat_sandstone_dark.albedo_color = Color(0.46, 0.38, 0.28)
+	mat_sandstone_dark.roughness = 0.94
 	if tex_temple:
 		mat_sandstone_dark.albedo_texture = tex_temple
 		mat_sandstone_dark.uv1_scale = Vector3(0.22, 0.22, 0.22)
@@ -1242,206 +1242,68 @@ func _spawn_debris_particles() -> void:
 	return root
 
 # =========================================================================
-# 6. ДРЕВНИЕ КАМЕННЫЕ РУИНЫ ХРАМА (ANCIENT TEMPLE RUINS)
+# 6. ДРЕВНИЕ КАМЕННЫЕ РУИНЫ ХРАМА (ANCIENT TEMPLE RUINS — BLENDER GLB)
 # =========================================================================
 static func create_ancient_ruins() -> Node3D:
 	_ensure_materials()
 	var root := Node3D.new()
 	root.name = "AncientTempleRuins"
 
-	var body := StaticBody3D.new()
-	body.collision_layer = 1
-	body.collision_mask = 1
-	root.add_child(body)
+	_attach_dungeon_glb(root, "res://models/dungeons/ancient_temple_ruins.glb", true)
 
-	# 1. Многоступенчатый монументальный стилобат (3 яруса каменных ступеней)
-	_add_collidable_box(body, root, Vector3(15.2, 0.35, 15.2), mat_sandstone_dark, Vector3(0.0, 0.175, 0.0))
-	_add_collidable_box(body, root, Vector3(14.0, 0.35, 14.0), mat_sandstone, Vector3(0.0, 0.525, 0.0))
-	_add_collidable_box(body, root, Vector3(12.8, 0.30, 12.8), mat_sandstone_dark, Vector3(0.0, 0.85, 0.0))
-
-	# Ступени парадного входа
-	_add_collidable_box(body, root, Vector3(7.2, 0.25, 2.2), mat_sandstone, Vector3(0.0, 0.55, 7.5))
-	_add_collidable_box(body, root, Vector3(8.0, 0.25, 2.2), mat_sandstone_dark, Vector3(0.0, 0.25, 8.5))
-
-	# Профилированные каменные карнизы по периметру подиума
-	_add_box(root, Vector3(14.4, 0.20, 0.4), mat_sandstone_dark, Vector3(0.0, 0.95, 6.5))
-	_add_box(root, Vector3(14.4, 0.20, 0.4), mat_sandstone_dark, Vector3(0.0, 0.95, -6.5))
-
-	# Древний каменный обелиск с золотым наконечником перед храмом
-	_add_collidable_box(body, root, Vector3(1.6, 1.0, 1.6), mat_sandstone_dark, Vector3(5.6, 0.5, 9.2))
-	_add_collidable_cyl(body, root, 4.6, 0.35, 0.60, mat_sandstone, Vector3(5.6, 3.2, 9.2), Vector3.ZERO, 8)
-	_add_box(root, Vector3(0.55, 0.75, 0.55), mat_gold_treasure, Vector3(5.6, 5.8, 9.2), Vector3(0.0, deg_to_rad(45.0), 0.0))
-
-	# 2. 6 монументальных каннелированных колонн с капителями
-	# Колонны фасада:
-	var col_x_coords := [-4.8, 0.0, 4.8]
-	for cx in col_x_coords:
-		# Квадратный цоколь-плинт базы
-		_add_collidable_box(body, root, Vector3(1.6, 0.45, 1.6), mat_sandstone_dark, Vector3(cx, 1.15, 4.6))
-		# Профилированный валик базы
-		_add_cyl(root, 0.3, 0.65, 0.75, mat_sandstone, Vector3(cx, 1.5, 4.6), Vector3.ZERO, 16)
-		# Каннелированный ствол колонны
-		_add_collidable_cyl(body, root, 4.8, 0.46, 0.52, mat_sandstone, Vector3(cx, 4.0, 4.6), Vector3.ZERO, 16)
-		# Двухуровневая капитель с валютами
-		_add_cyl(root, 0.4, 0.72, 0.50, mat_sandstone_dark, Vector3(cx, 6.55, 4.6), Vector3.ZERO, 16)
-		_add_box(root, Vector3(1.5, 0.35, 1.5), mat_sandstone_dark, Vector3(cx, 6.85, 4.6))
-
-	# Архитрав и треугольный фронтон над передним портиком
-	_add_collidable_box(body, root, Vector3(12.4, 0.8, 1.6), mat_sandstone, Vector3(0.0, 7.3, 4.6))
-	_add_box(root, Vector3(9.6, 0.6, 1.4), mat_sandstone_dark, Vector3(0.0, 8.0, 4.6))
-	# Треугольный сломанный фронтон
-	_add_box(root, Vector3(5.4, 0.8, 1.2), mat_sandstone, Vector3(0.0, 8.6, 4.6))
-	_add_box(root, Vector3(2.4, 0.6, 1.1), mat_sandstone_dark, Vector3(0.0, 9.2, 4.6))
-
-	# Задняя левая накренившаяся колонна:
-	var lean_c := Vector3(deg_to_rad(10.0), 0.0, deg_to_rad(-8.0))
-	_add_collidable_box(body, root, Vector3(1.6, 0.45, 1.6), mat_sandstone_dark, Vector3(-4.8, 1.15, -3.8))
-	_add_collidable_cyl(body, root, 4.6, 0.46, 0.52, mat_sandstone, Vector3(-4.5, 3.8, -3.5), lean_c, 16)
-
-	# Задняя правая обрушенная колонна (обрубок + упавшие барабаны в песке)
-	_add_collidable_box(body, root, Vector3(1.6, 0.45, 1.6), mat_sandstone_dark, Vector3(4.8, 1.15, -3.8))
-	_add_collidable_cyl(body, root, 1.8, 0.46, 0.52, mat_sandstone, Vector3(4.8, 2.2, -3.8), Vector3.ZERO, 16)
-	# Упавшие барабаны колонны на полу
-	_add_collidable_cyl(body, root, 2.2, 0.46, 0.46, mat_sandstone, Vector3(3.4, 1.3, -2.2), Vector3(0.0, deg_to_rad(35.0), deg_to_rad(85.0)), 16)
-	_add_collidable_box(body, root, Vector3(1.5, 0.8, 1.2), mat_sandstone_dark, Vector3(4.6, 1.2, -1.0), Vector3(deg_to_rad(12.0), deg_to_rad(20.0), 0.0))
-
-	# Рассыпанные блоки в песке вокруг храма
-	_add_collidable_box(body, root, Vector3(1.8, 1.0, 1.4), mat_sandstone_dark, Vector3(-7.8, 0.5, 4.2), Vector3(deg_to_rad(6.0), deg_to_rad(25.0), 0.0))
-	_add_collidable_box(body, root, Vector3(1.5, 0.8, 1.1), mat_sandstone, Vector3(-7.2, 0.4, -4.0), Vector3(0.0, deg_to_rad(-35.0), deg_to_rad(14.0)))
-
-	# 3. Стены святилища с рельефным поясом и карнизом
-	# Задняя стена целлы:
-	_add_collidable_box(body, root, Vector3(11.8, 4.4, 1.1), mat_sandstone_dark, Vector3(0.0, 3.1, -4.8))
-	# Левая боковая стена:
-	_add_collidable_box(body, root, Vector3(1.1, 3.6, 7.8), mat_sandstone_dark, Vector3(-5.8, 2.7, -0.8))
-	# Правая боковая стена:
-	_add_collidable_box(body, root, Vector3(1.1, 2.8, 6.2), mat_sandstone_dark, Vector3(5.8, 2.3, -1.6))
-
-	# Арочные ниши в левой стене с древними погребальными урнами
-	_add_box(root, Vector3(0.35, 1.1, 1.4), mat_burnt_metal, Vector3(-5.2, 2.6, -2.6))
-	_add_cyl(root, 0.65, 0.18, 0.12, mat_clay_dark, Vector3(-5.0, 2.45, -2.6))
-	_add_box(root, Vector3(0.35, 1.1, 1.4), mat_burnt_metal, Vector3(-5.2, 2.6, 0.4))
-	_add_cyl(root, 0.65, 0.18, 0.12, mat_clay_dark, Vector3(-5.0, 2.45, 0.4))
-
-	# Древний каменный саркофаг с приоткрытой резной крышкой
-	var sarc := _add_collidable_box(body, root, Vector3(1.6, 1.1, 3.0), mat_sandstone_dark, Vector3(-3.4, 1.5, -2.2))
-	sarc.name = "Sarcophagus"
-	_add_box(root, Vector3(1.8, 0.25, 3.2), mat_sandstone, Vector3(-3.2, 2.15, -2.1), Vector3(deg_to_rad(14.0), 0.0, deg_to_rad(8.0)))
 	# Золотое сияние из приоткрытого саркофага
-	_add_box(root, Vector3(0.6, 0.1, 1.8), mat_gold_treasure, Vector3(-3.3, 1.85, -2.2))
 	var sarc_light := OmniLight3D.new()
-	sarc_light.light_color = Color(1.0, 0.8, 0.25)
-	sarc_light.light_energy = 2.2
+	sarc_light.light_color = Color(1.0, 0.72, 0.22)
+	sarc_light.light_energy = 2.0
 	sarc_light.omni_range = 4.5
 	sarc_light.position = Vector3(-3.2, 2.2, -2.2)
 	root.add_child(sarc_light)
 
-	# Настенные факельные чаши на задней стене
+	# Настенные факельные огни на задней стене
 	for tx in [-2.8, 2.8]:
-		_add_box(root, Vector3(0.2, 0.6, 0.4), mat_burnt_metal, Vector3(tx, 3.2, -4.2))
-		_add_cyl(root, 0.3, 0.12, 0.06, mat_neon_sign, Vector3(tx, 3.5, -4.0))
 		var wl := OmniLight3D.new()
-		wl.light_color = Color(1.0, 0.62, 0.15)
-		wl.light_energy = 2.8
+		wl.light_color = Color(1.0, 0.52, 0.14)
+		wl.light_energy = 2.4
 		wl.omni_range = 7.5
 		wl.position = Vector3(tx, 3.5, -3.9)
 		root.add_child(wl)
 
-	# 4. Центральный ступенчатый жертвенник
-	_add_collidable_box(body, root, Vector3(3.2, 0.8, 3.2), mat_sandstone_dark, Vector3(0.0, 1.35, 0.0))
-	_add_collidable_box(body, root, Vector3(2.6, 0.35, 2.6), mat_sandstone, Vector3(0.0, 1.9, 0.0))
-
-	# Золотые чаши, слитки и человеческий череп на алтаре
-	_add_cyl(root, 0.28, 0.16, 0.08, mat_gold_treasure, Vector3(-0.8, 2.2, -0.6))
-	_add_cyl(root, 0.24, 0.14, 0.08, mat_gold_treasure, Vector3(0.8, 2.18, -0.6))
+	# Человеческий череп и 2 факельные чаши по бокам алтаря
 	var skull := PropModels3D.create_skull_human()
-	skull.position = Vector3(-0.7, 2.2, 0.6)
+	skull.position = Vector3(-0.7, 2.15, 0.6)
 	skull.rotation.y = deg_to_rad(35.0)
 	root.add_child(skull)
 
-	# 2 факельные каменные чаши с пылающим огнем по бокам алтаря
 	for sx in [-2.5, 2.5]:
-		_add_collidable_cyl(body, root, 1.4, 0.35, 0.25, mat_sandstone_dark, Vector3(sx, 1.6, 0.0))
-		_add_cyl(root, 0.2, 0.38, 0.15, mat_gold_treasure, Vector3(sx, 2.3, 0.0))
 		var fl := OmniLight3D.new()
-		fl.light_color = Color(1.0, 0.65, 0.18)
-		fl.light_energy = 2.6
+		fl.light_color = Color(1.0, 0.56, 0.16)
+		fl.light_energy = 2.4
 		fl.omni_range = 8.0
-		fl.position = Vector3(sx, 2.5, 0.0)
+		fl.position = Vector3(sx, 2.45, 0.0)
 		root.add_child(fl)
 
 	# Древний сундук на алтаре
 	var chest := _create_loot_crate("ОТКРЫТЬ ДРЕВНИЙ СУНДУК [E]", false)
-	chest.position = Vector3(0.0, 2.1, 0.0)
+	chest.position = Vector3(0.0, 2.08, 0.0)
 	root.add_child(chest)
 
 	return root
 
 # =========================================================================
-# 7. РАЗРУШЕННЫЙ ВОЕННЫЙ БУНКЕР (MILITARY BUNKER RUINS)
+# 7. РАЗРУШЕННЫЙ ВОЕННЫЙ БУНКЕР (MILITARY BUNKER RUINS — BLENDER GLB)
 # =========================================================================
 static func create_bunker_ruins() -> Node3D:
 	_ensure_materials()
 	var root := Node3D.new()
 	root.name = "MilitaryBunkerRuins"
 
-	var body := StaticBody3D.new()
-	body.collision_layer = 1
-	body.collision_mask = 1
-	root.add_child(body)
+	_attach_dungeon_glb(root, "res://models/dungeons/military_bunker_ruins.glb", true)
 
-	# 1. Фортификационный железобетонный капонир с массивными скошенными стенами
-	# Задняя глухая стена:
-	_add_collidable_box(body, root, Vector3(12.4, 3.8, 1.4), mat_bunker_wall, Vector3(0.0, 1.9, -5.0))
-	# Левая стена с амбразурами:
-	_add_collidable_box(body, root, Vector3(1.4, 3.8, 10.4), mat_bunker_wall, Vector3(-5.6, 1.9, 0.2))
-	# Правая стена:
-	_add_collidable_box(body, root, Vector3(1.4, 3.8, 10.4), mat_bunker_wall, Vector3(5.6, 1.9, 0.2))
-	# Передняя стена (левое крыло):
-	_add_collidable_box(body, root, Vector3(4.4, 3.8, 1.4), mat_bunker_wall, Vector3(-4.0, 1.9, 5.4))
-	# Передняя стена (правое крыло):
-	_add_collidable_box(body, root, Vector3(4.4, 3.8, 1.4), mat_bunker_wall, Vector3(4.0, 1.9, 5.4))
-	# Перемычка над порталом шлюза (высота проема 3.2м):
-	_add_collidable_box(body, root, Vector3(3.8, 1.0, 1.4), mat_bunker_wall, Vector3(0.0, 3.4, 5.4))
-	# Бронированная крыша-плита со скошенными карнизами:
-	_add_collidable_box(body, root, Vector3(13.2, 0.7, 12.2), mat_bunker_wall, Vector3(0.0, 4.15, 0.2))
-
-	# Массивные угловые контрфорсы-волнорезы для гашения взрывной волны (Corner Blast Buttresses)
-	for cx in [-6.1, 6.1]:
-		for cz in [-5.5, 5.8]:
-			_add_collidable_box(body, root, Vector3(1.8, 4.0, 1.8), mat_concrete, Vector3(cx, 2.0, cz), Vector3(0.0, deg_to_rad(45.0), 0.0))
-
-	# Прорезанные пулеметные амбразуры (Armor-plated firing slits)
-	_add_box(root, Vector3(1.6, 0.6, 0.2), mat_steel_beam, Vector3(-5.65, 2.0, -1.5), Vector3(0.0, deg_to_rad(90.0), 0.0))
-	_add_box(root, Vector3(1.6, 0.6, 0.2), mat_steel_beam, Vector3(5.65, 2.0, -1.5), Vector3(0.0, deg_to_rad(90.0), 0.0))
-
-	# Пробитый снарядом пролом в правой стене с торчащей ржавой арматурой!
-	for rb in range(4):
-		var r_y := 1.2 + float(rb) * 0.55
-		_add_cyl(root, 1.8, 0.02, 0.02, mat_steel_beam, Vector3(5.6, r_y, 2.0 + float(rb) * 0.3), Vector3(deg_to_rad(20.0), deg_to_rad(45.0), deg_to_rad(85.0)), 6)
-
-	# 2. Массивный входной броне-шлюз с предупреждающими полосами опасности
-	_add_collidable_box(body, root, Vector3(0.9, 3.2, 3.4), mat_bunker_wall, Vector3(-2.4, 1.6, 7.2))
-	_add_collidable_box(body, root, Vector3(0.9, 3.2, 3.4), mat_bunker_wall, Vector3(2.4, 1.6, 7.2))
-	_add_box(root, Vector3(4.8, 0.15, 0.4), mat_barrel_stripe, Vector3(0.0, 0.08, 8.6)) # Полосатый порог
-
-	# Распахнутая тяжелая гермодверь с запорным штурвалом и гидравлическими поршнями
-	var door_pivot := Vector3(-1.9, 1.6, 6.2)
-	_add_collidable_box(body, root, Vector3(0.25, 2.8, 2.2), mat_steel_beam, door_pivot, Vector3(0.0, deg_to_rad(-55.0), 0.0))
-	# Запорный круглый штурвал на гермодвери
-	_add_cyl(root, 0.08, 0.35, 0.35, mat_barrel_stripe, door_pivot + Vector3(0.2, 0.0, 0.2), Vector3(0.0, deg_to_rad(-55.0), PI * 0.5), 12)
-
-	# 3. Наружный укрепрайон: мешки с песком, пулемет, ежи и ящики
+	# Наружный укрепрайон: мешки с песком, патроны, ежи, знак и бочки
 	var sandbags := PropModels3D.create_sandbag_wall(3.2, 3)
 	sandbags.position = Vector3(-3.2, 0.0, 8.2)
 	root.add_child(sandbags)
 
-	# Станок крупнокалиберного пулемета на позиции
-	_add_cyl(root, 0.75, 0.05, 0.07, mat_burnt_metal, Vector3(-2.2, 0.95, 8.0))
-	_add_box(root, Vector3(0.25, 0.28, 0.95), mat_steel_beam, Vector3(-2.2, 1.30, 8.2))
-	_add_cyl(root, 0.85, 0.035, 0.035, mat_steel_beam, Vector3(-2.2, 1.30, 8.8), Vector3(PI * 0.5, 0.0, 0.0))
-
-	# Рассыпанные стреляные гильзы и открытый патронный ящик
 	var casings := PropModels3D.create_spent_casings_pile(0.7)
 	casings.position = Vector3(-2.2, 0.02, 7.6)
 	root.add_child(casings)
@@ -1451,7 +1313,6 @@ static func create_bunker_ruins() -> Node3D:
 	ammo_crate.rotation.y = deg_to_rad(-25.0)
 	root.add_child(ammo_crate)
 
-	# Противотанковые ежи
 	var hedge1 := PropModels3D.create_tank_trap_hedgehog()
 	hedge1.position = Vector3(-4.8, 0.0, 9.8)
 	root.add_child(hedge1)
@@ -1459,13 +1320,11 @@ static func create_bunker_ruins() -> Node3D:
 	hedge2.position = Vector3(4.8, 0.0, 9.8)
 	root.add_child(hedge2)
 
-	# Предупреждающий знак киборг-угрозы с кибер-черепом
 	var sign_prop := PropModels3D.create_hazard_warning_sign_mesh(1)
 	sign_prop.position = Vector3(3.6, 0.0, 8.6)
 	sign_prop.rotation.y = deg_to_rad(-30.0)
 	root.add_child(sign_prop)
 
-	# Стопка бочек на обочине бункера
 	var drum1 := PropModels3D.create_oil_drum("hazard")
 	drum1.position = Vector3(4.2, 0.0, 7.2)
 	root.add_child(drum1)
@@ -1473,65 +1332,27 @@ static func create_bunker_ruins() -> Node3D:
 	drum2.position = Vector3(4.8, 0.0, 6.8)
 	root.add_child(drum2)
 
-	# Крыша: выносная мачта дальней связи, радарная тарелка и прожектор
-	_add_cyl(root, 3.8, 0.06, 0.09, mat_steel_beam, Vector3(4.2, 5.8, -2.5))
-	_add_cyl(root, 0.25, 0.9, 0.1, mat_plane_metal, Vector3(4.2, 7.2, -2.5), Vector3(deg_to_rad(35.0), 0.0, deg_to_rad(15.0)), 12)
-	# Прожектор
-	_add_cyl(root, 0.8, 0.35, 0.40, mat_military_green, Vector3(0.0, 4.8, 5.0))
-	_add_cyl(root, 0.2, 0.30, 0.30, mat_neon_sign, Vector3(0.0, 4.8, 5.4), Vector3(PI * 0.5, 0.0, 0.0))
-
-	# 4. ВНУТРЕННЕЕ ОСНАЩЕНИЕ БУНКЕРА (ИНТЕРЬЕР КОМАНДНОГО ПУНКТА)
-	# Тактический стол со светящимся зеленым радаром
-	_add_collidable_box(body, root, Vector3(2.4, 0.9, 1.8), mat_military_green, Vector3(0.0, 0.45, 1.0))
-	_add_box(root, Vector3(1.8, 0.04, 1.2), mat_green_screen, Vector3(0.0, 0.92, 1.0))
+	# Свет радара и аварийный красный маяк внутри бункера
 	var radar_light := OmniLight3D.new()
 	radar_light.name = "RadarCRT"
-	radar_light.light_color = Color(0.15, 1.0, 0.4)
-	radar_light.light_energy = 2.4
+	radar_light.light_color = Color(0.15, 0.95, 0.35)
+	radar_light.light_energy = 2.0
 	radar_light.omni_range = 5.0
 	radar_light.position = Vector3(0.0, 1.2, 1.0)
 	root.add_child(radar_light)
 
-	# Стойка с детализированными штурмовыми винтовками на стене
-	var rifle1 := PropModels3D.create_rifle_prop()
-	rifle1.position = Vector3(-4.8, 1.8, -1.0)
-	rifle1.rotation = Vector3(0.0, deg_to_rad(90.0), deg_to_rad(10.0))
-	root.add_child(rifle1)
-	var rifle2 := PropModels3D.create_rifle_prop()
-	rifle2.position = Vector3(-4.8, 1.4, -1.0)
-	rifle2.rotation = Vector3(0.0, deg_to_rad(90.0), deg_to_rad(5.0))
-	root.add_child(rifle2)
-
-	# Электронный мусор и резервная светящаяся кибер-батарея в углу
 	var tech_pile := PropModels3D.create_tech_salvage_pile()
 	tech_pile.position = Vector3(-3.8, 0.0, -3.8)
 	root.add_child(tech_pile)
 
-	# Двухъярусная армейская койка
-	_add_collidable_box(body, root, Vector3(1.2, 2.2, 2.6), mat_steel_beam, Vector3(4.2, 1.1, -1.8))
-	_add_box(root, Vector3(1.0, 0.15, 2.3), mat_cushion, Vector3(4.2, 0.55, -1.8))
-	_add_box(root, Vector3(1.0, 0.15, 2.3), mat_cushion, Vector3(4.2, 1.65, -1.8))
-
-	# Оружейные шкафы-локеры
-	_add_collidable_box(body, root, Vector3(1.8, 2.4, 0.7), mat_military_green, Vector3(4.2, 1.2, 2.4))
-	_add_box(root, Vector3(0.05, 2.2, 0.6), mat_steel_beam, Vector3(3.8, 1.2, 2.2), Vector3(0.0, deg_to_rad(-40.0), 0.0))
-
-	# Вентиляционные магистрали под потолком
-	_add_cyl(root, 10.2, 0.22, 0.22, mat_plane_metal, Vector3(-2.4, 3.6, 0.0), Vector3(PI * 0.5, 0.0, 0.0))
-	_add_cyl(root, 10.2, 0.22, 0.22, mat_plane_metal, Vector3(2.4, 3.6, 0.0), Vector3(PI * 0.5, 0.0, 0.0))
-
-	# Аварийный красный пульсирующий маяк на потолке бункера
-	_add_box(root, Vector3(0.35, 0.35, 0.35), mat_emergency_red, Vector3(0.0, 3.6, -1.5))
 	var red_beacon := OmniLight3D.new()
 	red_beacon.name = "BunkerAlarm"
-	red_beacon.light_color = Color(1.0, 0.15, 0.1)
-	red_beacon.light_energy = 3.5
+	red_beacon.light_color = Color(1.0, 0.14, 0.08)
+	red_beacon.light_energy = 3.2
 	red_beacon.omni_range = 10.0
 	red_beacon.position = Vector3(0.0, 3.4, -1.5)
 	root.add_child(red_beacon)
 
-	# Защищенный военный контейнер на деревянном поддоне
-	_add_collidable_box(body, root, Vector3(1.8, 0.2, 1.8), mat_beam_wood, Vector3(0.0, 0.1, -2.5))
 	var crate := _create_loot_crate("ОТКРЫТЬ ВОЕННЫЙ КОНТЕЙНЕР [E]", true)
 	crate.position = Vector3(0.0, 0.35, -2.5)
 	root.add_child(crate)
@@ -1539,322 +1360,119 @@ static func create_bunker_ruins() -> Node3D:
 	return root
 
 # =========================================================================
-# 8. ОБЛОМКИ ГРУЗОВОГО САМОЛЕТА (CRASHED PLANE WRECK)
+# 8. ОБЛОМКИ ГРУЗОВОГО САМОЛЕТА (CRASHED PLANE WRECK — BLENDER GLB)
 # =========================================================================
 static func create_plane_wreck_ruins() -> Node3D:
 	_ensure_materials()
 	var root := Node3D.new()
 	root.name = "PlaneWreckRuins"
 
-	var body := StaticBody3D.new()
-	body.collision_layer = 1
-	body.collision_mask = 1
-	root.add_child(body)
+	_attach_dungeon_glb(root, "res://models/dungeons/plane_wreck_ruins.glb", true)
 
-	# 1. Полый разорванный фюзеляж самолета
-	var fus_tilt := Vector3(deg_to_rad(10.0), deg_to_rad(-22.0), deg_to_rad(14.0))
-	# Левый и правый борт кабины (игрок может зайти внутрь пролома!)
-	_add_collidable_box(body, root, Vector3(0.4, 3.2, 9.0), mat_plane_metal, Vector3(-1.8, 1.6, 0.0), fus_tilt)
-	_add_collidable_box(body, root, Vector3(0.4, 3.2, 9.0), mat_plane_metal, Vector3(1.8, 1.6, 0.0), fus_tilt)
-	_add_collidable_box(body, root, Vector3(3.8, 0.4, 9.0), mat_burnt_metal, Vector3(0.0, 3.2, 0.0), fus_tilt)
-
-	# Изогнутый носовой обтекатель
-	_add_cyl(root, 2.5, 0.6, 1.8, mat_plane_metal, Vector3(-0.6, 1.2, 5.2), Vector3(PI * 0.5, deg_to_rad(15.0), 0.0))
-
-	# СНАРУЖИ: Черная борозда падения и гари на песке (Crash Scorch Trench)
-	_add_box(root, Vector3(4.5, 0.04, 18.0), mat_burnt_metal, Vector3(1.5, 0.02, 3.0), Vector3(0.0, deg_to_rad(-20.0), 0.0))
-
-	# Оторванная стойка шасси со сдвоенными колесами (Landing Gear Strut)
-	_add_collidable_cyl(body, root, 2.2, 0.12, 0.14, mat_steel_beam, Vector3(-4.8, 0.9, -3.5), Vector3(deg_to_rad(40.0), 0.0, deg_to_rad(25.0)))
-	_add_collidable_cyl(body, root, 0.35, 0.55, 0.55, mat_burnt_metal, Vector3(-5.2, 0.55, -2.9), Vector3(0.0, deg_to_rad(30.0), PI * 0.5))
-	_add_collidable_cyl(body, root, 0.35, 0.55, 0.55, mat_burnt_metal, Vector3(-4.6, 0.55, -2.6), Vector3(0.0, deg_to_rad(30.0), PI * 0.5))
-
-	# Разбросанные чемоданы и багаж пассажиров в песке вокруг самолета
-	_add_box(root, Vector3(0.7, 0.45, 0.35), mat_blue_plastic, Vector3(-3.2, 0.22, 3.8), Vector3(0.0, deg_to_rad(35.0), deg_to_rad(10.0)))
-	_add_box(root, Vector3(0.65, 0.40, 0.30), mat_cardboard, Vector3(3.6, 0.20, 4.2), Vector3(0.0, deg_to_rad(-20.0), 0.0))
-	_add_box(root, Vector3(0.8, 0.50, 0.40), mat_military_green, Vector3(5.2, 0.25, -2.2), Vector3(deg_to_rad(15.0), deg_to_rad(50.0), 0.0))
-	_add_box(root, Vector3(0.6, 0.35, 0.30), mat_cushion, Vector3(-2.8, 0.18, -4.8), Vector3(0.0, deg_to_rad(-45.0), 0.0))
-
-	# 2. Огромное крыло самолета, торчащее вверх из песка
-	var wing_rot := Vector3(deg_to_rad(26.0), deg_to_rad(12.0), deg_to_rad(-26.0))
-	_add_collidable_box(body, root, Vector3(12.0, 0.35, 2.6), mat_plane_metal, Vector3(-5.5, 3.2, 0.5), wing_rot)
-	_add_box(root, Vector3(2.4, 0.38, 0.6), mat_barrel_stripe, Vector3(-8.8, 4.8, -0.6), wing_rot)
-
-	# 3. Оторванная реактивная турбина двигателя
-	var turb_rot := Vector3(deg_to_rad(12.0), deg_to_rad(55.0), deg_to_rad(85.0))
-	_add_collidable_cyl(body, root, 3.4, 0.88, 0.78, mat_burnt_metal, Vector3(4.8, 0.75, 2.6), turb_rot)
-	_add_cyl(root, 0.3, 0.70, 0.70, mat_plane_metal, Vector3(4.8, 0.75, 2.6), turb_rot)
-
-	# 4. Хвостовой стабилизатор, воткнутый в дюну
-	_add_collidable_box(body, root, Vector3(0.3, 4.4, 2.4), mat_plane_metal, Vector3(3.8, 1.9, -4.5), Vector3(deg_to_rad(18.0), deg_to_rad(-32.0), deg_to_rad(12.0)))
-
-	# 5. Разбросанные грузовые контейнеры и аварийный спасательный запас
-	_add_collidable_box(body, root, Vector3(1.2, 1.0, 1.4), mat_military_green, Vector3(2.5, 0.5, -1.8))
-	_add_collidable_box(body, root, Vector3(1.0, 0.8, 1.1), mat_sandbag, Vector3(1.4, 0.4, 2.8))
-
-	# Электронный бортовой самописец («черный ящик») и куча авионики
+	# Электронный бортовой самописец («черный ящик») и аварийная бочка
 	var plane_tech := PropModels3D.create_tech_salvage_pile()
 	plane_tech.position = Vector3(3.2, 0.0, -0.8)
 	plane_tech.rotation.y = deg_to_rad(45.0)
 	root.add_child(plane_tech)
 
-	# Аварийные бочки с авиакеросином
 	var plane_drum := PropModels3D.create_oil_drum("hazard")
 	plane_drum.position = Vector3(3.6, 0.0, 2.8)
 	root.add_child(plane_drum)
 
-	# ВНУТРИ САЛОНА И КАБИНЫ:
-	# Сдвоенные пассажирские кресла вдоль борта
-	_add_collidable_box(body, root, Vector3(1.1, 0.85, 0.7), mat_blue_plastic, Vector3(0.9, 0.65, -1.2))
-	_add_box(root, Vector3(1.0, 0.12, 0.5), mat_cushion, Vector3(0.9, 0.55, -1.1))
-	_add_box(root, Vector3(1.0, 0.55, 0.12), mat_cushion, Vector3(0.9, 0.90, -1.4))
-
-	_add_collidable_box(body, root, Vector3(1.1, 0.85, 0.7), mat_blue_plastic, Vector3(0.9, 0.65, 0.4))
-	_add_box(root, Vector3(1.0, 0.12, 0.5), mat_cushion, Vector3(0.9, 0.55, 0.5))
-	_add_box(root, Vector3(1.0, 0.55, 0.12), mat_cushion, Vector3(0.9, 0.90, 0.2))
-
-	# Приборная панель кабины пилотов со штурвалами
-	_add_collidable_box(body, root, Vector3(1.8, 0.9, 0.6), mat_burnt_metal, Vector3(-0.3, 0.65, 3.8))
-	_add_box(root, Vector3(1.5, 0.35, 0.1), mat_neon_sign, Vector3(-0.3, 1.05, 4.05)) # Светящиеся приборные шкалы
-	# Штурвалы
-	_add_cyl(root, 0.4, 0.03, 0.03, mat_steel_beam, Vector3(-0.7, 1.0, 3.5), Vector3(PI * 0.4, 0.0, 0.0))
-	_add_cyl(root, 0.4, 0.03, 0.03, mat_steel_beam, Vector3(0.1, 1.0, 3.5), Vector3(PI * 0.4, 0.0, 0.0))
-
-	# Огнетушитель на переборке салона
-	_add_cyl(root, 0.65, 0.09, 0.09, mat_barrel_red, Vector3(-1.45, 1.2, 1.2))
-
-	# Свисающие пучки кабелей из разорванного потолка
-	_add_cyl(root, 0.8, 0.02, 0.02, mat_emergency_red, Vector3(-0.4, 2.7, -0.5), Vector3(0.0, 0.0, deg_to_rad(15.0)))
-	_add_cyl(root, 0.9, 0.02, 0.02, mat_blue_plastic, Vector3(-0.2, 2.65, -0.6), Vector3(0.0, 0.0, deg_to_rad(-18.0)))
-	_add_cyl(root, 0.7, 0.02, 0.02, mat_barrel_stripe, Vector3(0.1, 2.75, -0.4), Vector3(deg_to_rad(20.0), 0.0, 0.0))
+	var cockpit_light := OmniLight3D.new()
+	cockpit_light.light_color = Color(0.95, 0.35, 0.15)
+	cockpit_light.light_energy = 1.8
+	cockpit_light.omni_range = 6.0
+	cockpit_light.position = Vector3(-0.3, 1.6, 3.6)
+	root.add_child(cockpit_light)
 
 	# Авиационный грузовой контейнер с ценным лутом
 	var crate := _create_loot_crate("ОТКРЫТЬ АВИАЦИОННЫЙ ГРУЗ [E]", true)
-	crate.position = Vector3(-0.4, 0.35, 2.2)
+	crate.position = Vector3(-0.4, 0.42, 2.2)
 	crate.rotation.y = deg_to_rad(20.0)
 	root.add_child(crate)
 
 	return root
 
 # =========================================================================
-# 9. РАЗВАЛИНЫ ГЛИНЯНОГО КАРАВАН-САРАЯ (CLAY RUINS / ADOBE CARAVANSERAI)
+# 9. РАЗВАЛИНЫ ГЛИНЯНОГО КАРАВАН-САРАЯ (CLAY RUINS — BLENDER GLB)
 # =========================================================================
 static func create_clay_ruins() -> Node3D:
 	_ensure_materials()
 	var root := Node3D.new()
 	root.name = "ClayCaravanseraiRuins"
 
-	var body := StaticBody3D.new()
-	body.collision_layer = 1
-	body.collision_mask = 1
-	root.add_child(body)
-
-	# 1. Глиняный пол фундамента
-	_add_collidable_box(body, root, Vector3(11.4, 0.3, 11.4), mat_adobe_clay, Vector3(0.0, 0.15, 0.0))
-
-	# 2. Толстые саманные внешние стены
-	# Задняя стена:
-	_add_collidable_box(body, root, Vector3(11.4, 3.4, 0.9), mat_adobe_clay, Vector3(0.0, 1.7, -5.2))
-	# Левая стена:
-	_add_collidable_box(body, root, Vector3(0.9, 3.0, 10.2), mat_adobe_clay, Vector3(-5.2, 1.5, -0.1))
-	# Правая стена:
-	_add_collidable_box(body, root, Vector3(0.9, 2.6, 7.8), mat_adobe_clay, Vector3(5.2, 1.3, -1.3))
-
-	# Передняя стена с арочным порталом
-	_add_collidable_box(body, root, Vector3(4.2, 3.0, 0.9), mat_adobe_clay, Vector3(-3.6, 1.5, 4.8))
-	_add_collidable_box(body, root, Vector3(4.2, 3.0, 0.9), mat_adobe_clay, Vector3(3.6, 1.5, 4.8))
-	_add_collidable_box(body, root, Vector3(3.2, 0.9, 0.9), mat_clay_dark, Vector3(0.0, 3.0, 4.8))
-
-	# СНАРУЖИ: Ограда внутреннего двора и коновязь для ослов каравана (Hitching Post & Trough)
-	_add_collidable_box(body, root, Vector3(0.6, 1.2, 5.0), mat_adobe_clay, Vector3(-5.2, 0.6, 7.5))
-	# Деревянная коновязь и корыто для воды/корма
-	_add_collidable_cyl(body, root, 1.4, 0.08, 0.08, mat_beam_wood, Vector3(-2.8, 0.7, 7.5))
-	_add_collidable_cyl(body, root, 1.4, 0.08, 0.08, mat_beam_wood, Vector3(-0.6, 0.7, 7.5))
-	_add_box(root, Vector3(2.5, 0.10, 0.10), mat_beam_wood, Vector3(-1.7, 1.25, 7.5))
-	# Корыто (кормушка)
-	_add_collidable_box(body, root, Vector3(1.8, 0.45, 0.6), mat_beam_wood, Vector3(-1.7, 0.25, 6.8))
-
-	# Стопки сохнущего необожженного саманного кирпича во дворе
-	_add_collidable_box(body, root, Vector3(1.2, 0.7, 1.4), mat_adobe_clay, Vector3(4.2, 0.35, 7.2))
-	_add_box(root, Vector3(0.9, 0.4, 1.1), mat_adobe_clay, Vector3(4.2, 0.90, 7.2))
+	_attach_dungeon_glb(root, "res://models/dungeons/clay_caravanserai_ruins.glb", true)
 
 	# Финиковая пальма, дающая тень во внутреннем дворе караван-сарая
 	var clay_palm := PropModels3D.create_palm_tree(5.6, 0.12)
 	clay_palm.position = Vector3(4.5, 0.0, 4.0)
 	root.add_child(clay_palm)
 
-	# Внутренняя перегородка с проходом в тайную комнату
-	_add_collidable_box(body, root, Vector3(4.6, 2.6, 0.7), mat_adobe_clay, Vector3(-1.8, 1.3, 0.0))
-
-	# Деревянные потолочные балки (vigas)
-	for i in range(5):
-		var bz: float = -4.2 + float(i) * 1.8
-		_add_cyl(root, 2.4, 0.11, 0.11, mat_beam_wood, Vector3(-5.2, 3.0, bz), Vector3(0.0, 0.0, PI * 0.5))
-		if i % 2 == 0:
-			_add_cyl(root, 2.2, 0.11, 0.11, mat_beam_wood, Vector3(5.2, 2.4, bz), Vector3(0.0, 0.0, PI * 0.5))
-
-	# Глиняный очаг/тандыр в углу с тлеющими углями
-	_add_collidable_cyl(body, root, 0.8, 0.65, 0.85, mat_clay_dark, Vector3(3.8, 0.45, -3.8))
-	_add_cyl(root, 0.2, 0.45, 0.45, mat_burnt_metal, Vector3(3.8, 0.75, -3.8))
 	var hearth_light := OmniLight3D.new()
-	hearth_light.light_color = Color(1.0, 0.55, 0.12)
+	hearth_light.light_color = Color(1.0, 0.50, 0.12)
 	hearth_light.light_energy = 2.0
 	hearth_light.omni_range = 6.0
-	hearth_light.position = Vector3(3.8, 1.0, -3.8)
+	hearth_light.position = Vector3(3.8, 1.15, -3.8)
 	root.add_child(hearth_light)
 
-	# ВНУТРИ: Массивный деревянный трапезный стол с посудой
-	_add_collidable_box(body, root, Vector3(1.4, 0.75, 2.6), mat_beam_wood, Vector3(2.5, 0.40, 0.0))
-	_add_collidable_box(body, root, Vector3(0.4, 0.45, 2.4), mat_beam_wood, Vector3(3.5, 0.25, 0.0)) # Деревянная лавка
-	# Глиняные миски и лепешки на столе
-	_add_cyl(root, 0.10, 0.18, 0.12, mat_clay_dark, Vector3(2.5, 0.82, -0.6))
-	_add_cyl(root, 0.04, 0.15, 0.15, mat_sandstone, Vector3(2.5, 0.80, 0.0)) # Лепешка
-	_add_cyl(root, 0.12, 0.06, 0.04, mat_clay_dark, Vector3(2.3, 0.83, 0.6)) # Кубок
-
-	# Стопка мешков с зерном (Grain Sacks)
-	_add_collidable_box(body, root, Vector3(1.2, 0.35, 1.8), mat_sandbag, Vector3(4.0, 0.20, 2.4))
-	_add_box(root, Vector3(1.0, 0.35, 1.4), mat_sandbag, Vector3(4.0, 0.55, 2.4), Vector3(0.0, deg_to_rad(15.0), 0.0))
-
-	# Большие глиняные амфоры
-	_add_collidable_cyl(body, root, 1.0, 0.32, 0.20, mat_clay_dark, Vector3(-3.8, 0.5, 3.6))
-	_add_collidable_cyl(body, root, 0.85, 0.26, 0.18, mat_clay_dark, Vector3(-4.3, 0.42, 3.1))
-
-	# Плетеные циновки на полу
-	_add_box(root, Vector3(2.2, 0.02, 3.2), mat_carpet, Vector3(-2.8, 0.16, -1.8))
-
-	# Настенный светильник в нише
-	_add_box(root, Vector3(0.12, 0.4, 0.3), mat_clay_dark, Vector3(-5.0, 1.8, -2.8))
 	var niche_light := OmniLight3D.new()
-	niche_light.light_color = Color(1.0, 0.70, 0.25)
-	niche_light.light_energy = 1.8
+	niche_light.light_color = Color(1.0, 0.65, 0.22)
+	niche_light.light_energy = 1.6
 	niche_light.omni_range = 5.5
 	niche_light.position = Vector3(-4.8, 1.8, -2.8)
 	root.add_child(niche_light)
 
 	# Тайник контрабандиста во внутренней комнате
 	var stash := _create_loot_crate("ОБЫСКАТЬ ТАЙНИК КОНТРАБАНДИСТА [E]", false)
-	stash.position = Vector3(-3.2, 0.3, -2.8)
+	stash.position = Vector3(-3.2, 0.32, -2.8)
 	root.add_child(stash)
 
 	return root
 
 # =========================================================================
-# 10. ЗАСЫПАННЫЙ БУНКЕР ВЫЖИВШИХ (CRAWLSPACE FALLOUT SHELTER)
-# Постройка с заваленным низким лазом: пролезть внутрь можно ТОЛЬКО ПРИСЕВ!
+# 10. ЗАСЫПАННЫЙ БУНКЕР ВЫЖИВШИХ (CRAWLSPACE FALLOUT SHELTER — BLENDER GLB)
+# Пролезть внутрь можно ТОЛЬКО ПРИСЕВ (просвет ровно 1.45м)!
 # =========================================================================
 static func create_crawlspace_shelter_ruins() -> Node3D:
 	_ensure_materials()
 	var root := Node3D.new()
 	root.name = "CrawlspaceShelterRuins"
 
+	_attach_dungeon_glb(root, "res://models/dungeons/crawlspace_shelter_ruins.glb", false)
+
+	# Точные невидимые коллайдеры для гарантии пролезания на корточках без зацепов
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 1
 	root.add_child(body)
 
-	# 1. Основание пола (заподлицо с поверхностью песка Y = 0.0 — никаких ступеней и порогов!)
-	_add_collidable_box(body, root, Vector3(14.0, 0.4, 16.0), mat_sandstone, Vector3(0.0, -0.2, 0.0))
+	_add_invisible_box_col(body, Vector3(14.0, 0.4, 16.0), Vector3(0.0, -0.2, 0.0))
+	_add_invisible_box_col(body, Vector3(8.8, 3.2, 1.0), Vector3(0.0, 1.6, -6.5))
+	_add_invisible_box_col(body, Vector3(1.0, 3.2, 6.0), Vector3(-4.4, 1.6, -3.5))
+	_add_invisible_box_col(body, Vector3(1.0, 3.2, 6.0), Vector3(4.4, 1.6, -3.5))
+	_add_invisible_box_col(body, Vector3(8.8, 0.6, 6.0), Vector3(0.0, 2.9, -3.5))
+	_add_invisible_box_col(body, Vector3(3.1, 3.2, 1.0), Vector3(-2.85, 1.6, -0.5))
+	_add_invisible_box_col(body, Vector3(3.1, 3.2, 1.0), Vector3(2.85, 1.6, -0.5))
+	_add_invisible_box_col(body, Vector3(1.6, 2.8, 4.7), Vector3(-2.1, 1.4, 1.85))
+	_add_invisible_box_col(body, Vector3(1.6, 2.8, 4.7), Vector3(2.1, 1.4, 1.85))
+	# Ключевая коллизия низкого лаза: просвет ровно 1.45м от земли!
+	_add_invisible_box_col(body, Vector3(2.6, 0.8, 4.7), Vector3(0.0, 1.85, 1.85))
 
-	# 2. ВНУТРЕННЯЯ ПОДЗЕМНАЯ КОМНАТА-СХРОН (Z от -1.0 до -6.5)
-	# Внутри комнаты высота потолка 2.7м — здесь игрок может свободно встать во весь рост!
-	# Задняя стена комнаты:
-	_add_collidable_box(body, root, Vector3(8.8, 3.2, 1.0), mat_bunker_wall, Vector3(0.0, 1.6, -6.5))
-	# Левая стена комнаты:
-	_add_collidable_box(body, root, Vector3(1.0, 3.2, 6.0), mat_bunker_wall, Vector3(-4.4, 1.6, -3.5))
-	# Правая стена комнаты:
-	_add_collidable_box(body, root, Vector3(1.0, 3.2, 6.0), mat_bunker_wall, Vector3(4.4, 1.6, -3.5))
-	# Потолок внутренней комнаты:
-	_add_collidable_box(body, root, Vector3(8.8, 0.6, 6.0), mat_bunker_wall, Vector3(0.0, 2.9, -3.5))
-
-	# Внутренняя передняя перегородка вокруг проема лаза:
-	_add_collidable_box(body, root, Vector3(3.1, 3.2, 1.0), mat_bunker_wall, Vector3(-2.85, 1.6, -0.5))
-	_add_collidable_box(body, root, Vector3(3.1, 3.2, 1.0), mat_bunker_wall, Vector3(2.85, 1.6, -0.5))
-
-	# 3. ШИРОКИЙ НИЗКИЙ ТОННЕЛЬ-ЛАЗ (CRAWLWAY: Z от -0.5 до 4.2, ширина 2.6м)
-	# Левая стена тоннеля:
-	_add_collidable_box(body, root, Vector3(1.6, 2.8, 4.7), mat_bunker_wall, Vector3(-2.1, 1.4, 1.85))
-	# Правая стена тоннеля:
-	_add_collidable_box(body, root, Vector3(1.6, 2.8, 4.7), mat_bunker_wall, Vector3(2.1, 1.4, 1.85))
-
-	# !!! КЛЮЧЕВАЯ КОЛЛИЗИЯ ЛАЗА: НИЗКОЕ ПЕРЕКРЫТИЕ (LINTEL & CEILING) !!!
-	# Высота просвета ровно 1.45м от земли!
-	# Стоящий игрок (рост 1.8м) физически упирается и НЕ МОЖЕТ пройти!
-	# Присевший игрок (рост 0.9м) свободно и плавно пролезает на корточках (клавиша [C] или [Ctrl])!
-	# Толщина балки 0.8м, центр Y = 1.45 + 0.4 = 1.85м:
-	_add_collidable_box(body, root, Vector3(2.6, 0.8, 4.7), mat_bunker_wall, Vector3(0.0, 1.85, 1.85))
-
-	# Обваленные бетонные плиты и песок поверх перекрытия входа
-	_add_box(root, Vector3(3.8, 1.2, 2.6), mat_sandstone_dark, Vector3(0.0, 2.8, 2.8), Vector3(deg_to_rad(6.0), deg_to_rad(-12.0), deg_to_rad(4.0)))
-	_add_box(root, Vector3(3.0, 0.8, 3.0), mat_bunker_wall, Vector3(0.3, 2.6, 1.0), Vector3(deg_to_rad(-4.0), deg_to_rad(10.0), 0.0))
-
-	# СНАРУЖИ: Полузасыпанный круглый бронелюк убежища с зубчатым механизмом запирания
-	_add_collidable_cyl(body, root, 0.25, 1.1, 1.1, mat_burnt_metal, Vector3(-3.2, 0.2, 5.2), Vector3(deg_to_rad(15.0), 0.0, deg_to_rad(-12.0)))
-	_add_cyl(root, 0.35, 0.3, 0.3, mat_steel_beam, Vector3(-3.2, 0.3, 5.2), Vector3(deg_to_rad(15.0), 0.0, deg_to_rad(-12.0)))
-
-	# Торчащая из раскрошенного бетона ржавая арматура (Bent Rebar Rods)
-	_add_cyl(root, 1.4, 0.02, 0.02, mat_metal_rusty, Vector3(-1.8, 2.8, 4.4), Vector3(deg_to_rad(25.0), deg_to_rad(10.0), deg_to_rad(-35.0)))
-	_add_cyl(root, 1.2, 0.02, 0.02, mat_metal_rusty, Vector3(-1.4, 2.7, 4.2), Vector3(deg_to_rad(-15.0), deg_to_rad(40.0), deg_to_rad(-20.0)))
-	_add_cyl(root, 1.5, 0.02, 0.02, mat_metal_rusty, Vector3(1.6, 2.9, 4.5), Vector3(deg_to_rad(30.0), deg_to_rad(-20.0), deg_to_rad(30.0)))
-
-	# Грибовидный вентиляционный дефлектор на крыше
-	_add_cyl(root, 1.6, 0.12, 0.14, mat_steel_beam, Vector3(2.8, 3.6, -2.5))
-	_add_cyl(root, 0.35, 0.35, 0.22, mat_metal_rusty, Vector3(2.8, 4.4, -2.5))
-
-	# Предупреждающая желто-черная полоса на перемычке лаза
-	_add_box(root, Vector3(2.6, 0.22, 0.1), mat_barrel_stripe, Vector3(0.0, 1.35, 4.22))
-
-	# ВНУТРИ ТОННЕЛЯ ЛАЗА: Свисающий кабель и аварийная лампа в защитной решетке
-	_add_cyl(root, 0.25, 0.02, 0.02, mat_steel_beam, Vector3(0.0, 1.35, 1.85))
-	_add_box(root, Vector3(0.18, 0.22, 0.18), mat_neon_sign, Vector3(0.0, 1.25, 1.85))
 	var tunnel_light := OmniLight3D.new()
-	tunnel_light.light_color = Color(1.0, 0.75, 0.30)
+	tunnel_light.light_color = Color(1.0, 0.68, 0.24)
 	tunnel_light.light_energy = 1.8
 	tunnel_light.omni_range = 4.5
 	tunnel_light.position = Vector3(0.0, 1.15, 1.85)
 	root.add_child(tunnel_light)
 
-	# 4. ДЕТАЛИ ВНУТРИ СЕКРЕТНОГО СХРОНА (SURVIVOR BUNKER INTERIOR):
-	# Подвесной аварийный фонарь с теплым оранжевым свечением
-	_add_cyl(root, 0.6, 0.02, 0.02, mat_steel_beam, Vector3(0.0, 2.2, -3.5))
-	_add_box(root, Vector3(0.35, 0.45, 0.35), mat_emergency_red, Vector3(0.0, 1.8, -3.5))
 	var lantern_light := OmniLight3D.new()
-	lantern_light.light_color = Color(1.0, 0.68, 0.22)
-	lantern_light.light_energy = 3.2
+	lantern_light.light_color = Color(1.0, 0.58, 0.18)
+	lantern_light.light_energy = 3.0
 	lantern_light.omni_range = 9.0
-	lantern_light.position = Vector3(0.0, 1.7, -3.5)
+	lantern_light.position = Vector3(0.0, 1.9, -3.5)
 	root.add_child(lantern_light)
 
-	# Койка выжившего с одеялом и аптечкой
-	_add_collidable_box(body, root, Vector3(1.4, 0.4, 2.4), mat_sandbag, Vector3(-2.8, 0.25, -4.5))
-	_add_box(root, Vector3(1.2, 0.1, 0.8), mat_carpet, Vector3(-2.8, 0.5, -5.2)) # Подушка
-	_add_box(root, Vector3(0.35, 0.15, 0.25), mat_white_enamel, Vector3(-2.8, 0.52, -3.8)) # Аптечка
-
-	# Рабочий стол радиолюбителя / выжившего (HAM Radio Desk)
-	_add_collidable_box(body, root, Vector3(1.8, 0.8, 0.9), mat_military_green, Vector3(-2.8, 0.40, -1.8))
-	# Приемопередатчик с радиолампами
-	_add_box(root, Vector3(0.65, 0.35, 0.45), mat_burnt_metal, Vector3(-2.6, 0.98, -1.8))
-	_add_box(root, Vector3(0.25, 0.12, 0.05), mat_green_screen, Vector3(-2.6, 1.05, -1.56)) # Зеленая частотная шкала
-	# Листы дневника и карандаши на столе
-	_add_box(root, Vector3(0.35, 0.02, 0.45), mat_paper, Vector3(-3.2, 0.82, -1.8), Vector3(0.0, deg_to_rad(15.0), 0.0))
-
-	# Пробковая доска выжившего с картами на стене
-	_add_box(root, Vector3(0.04, 0.8, 1.4), mat_beam_wood, Vector3(-4.35, 1.8, -1.8))
-	_add_box(root, Vector3(0.06, 0.6, 1.1), mat_paper, Vector3(-4.34, 1.8, -1.8))
-
-	# Стеллаж с армейскими ящиками и консервами
-	_add_collidable_box(body, root, Vector3(0.7, 2.0, 2.8), mat_steel_beam, Vector3(3.2, 1.0, -3.8))
-	_add_box(root, Vector3(0.5, 0.3, 0.7), mat_military_green, Vector3(3.2, 0.8, -4.5))
-	_add_box(root, Vector3(0.5, 0.3, 0.7), mat_military_green, Vector3(3.2, 1.4, -3.4))
-	# Консервные банки на полке стеллажа
-	for ci in range(3):
-		_add_cyl(root, 0.16, 0.07, 0.07, mat_barrel_red, Vector3(3.2, 0.75, -3.6 + float(ci) * 0.2))
-
-	# Бочка с питьевой водой и ручным насосом (Water Barrel & Pump)
-	_add_collidable_cyl(body, root, 1.1, 0.42, 0.42, mat_blue_plastic, Vector3(3.2, 0.55, -1.6))
-	_add_cyl(root, 0.45, 0.04, 0.04, mat_steel_beam, Vector3(3.2, 1.3, -1.6))
-	_add_box(root, Vector3(0.35, 0.05, 0.05), mat_steel_beam, Vector3(3.2, 1.5, -1.45), Vector3(deg_to_rad(-25.0), 0.0, 0.0))
-
-	# ЦЕННЫЙ СЕКРЕТНЫЙ ТАЙНИК ВЫЖИВШИХ В ЦЕНТРЕ СХРОНА
 	var crate := _create_loot_crate("ОБЫСКАТЬ СЕКРЕТНЫЙ ТАЙНИК ВЫЖИВШИХ [E]", true)
 	crate.position = Vector3(0.0, 0.35, -3.8)
 	root.add_child(crate)
@@ -2464,3 +2082,41 @@ static func _add_collidable_cyl(body: StaticBody3D, parent_visual: Node3D, heigh
 	col.rotation = rot
 	body.add_child(col)
 	return mi
+
+static func _add_invisible_box_col(body: StaticBody3D, sz: Vector3, pos: Vector3 = Vector3.ZERO, rot: Vector3 = Vector3.ZERO) -> void:
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = sz
+	col.shape = box
+	col.position = pos
+	col.rotation = rot
+	body.add_child(col)
+
+static func _attach_dungeon_glb(root: Node3D, glb_path: String, use_trimesh_collision: bool = true) -> Node3D:
+	if not ResourceLoader.exists(glb_path):
+		push_warning("Dungeon GLB not found: " + glb_path)
+		return null
+	var packed := load(glb_path) as PackedScene
+	if not packed:
+		push_warning("Failed to load Dungeon GLB: " + glb_path)
+		return null
+	var inst := packed.instantiate() as Node3D
+	if not inst:
+		return null
+	inst.name = "DungeonModelGLB"
+	root.add_child(inst)
+	_apply_glb_meshes_recursive(inst, use_trimesh_collision)
+	return inst
+
+static func _apply_glb_meshes_recursive(node: Node, use_trimesh: bool) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if use_trimesh and not mi.name.begins_with("DECOR_") and not mi.name.begins_with("FX_") and mi.mesh:
+			mi.create_trimesh_collision()
+			for c in mi.get_children():
+				if c is StaticBody3D:
+					(c as StaticBody3D).collision_layer = 1
+					(c as StaticBody3D).collision_mask = 1
+	for child in node.get_children():
+		_apply_glb_meshes_recursive(child, use_trimesh)
