@@ -319,7 +319,7 @@ func try_repair_caravan_field() -> void:
 		notify_hud("Подойдите ближе к повозке для ремонта", Color(1.0, 0.78, 0.35))
 		return
 	var cur_hp: int = int(caravan.get("health"))
-	var max_hp: int = int(caravan.get("MAX_HEALTH"))
+	var max_hp: int = int(caravan.get_max_health()) if caravan.has_method("get_max_health") else int(caravan.get("MAX_HEALTH"))
 	if cur_hp >= max_hp:
 		notify_hud("Караван в полном порядке", Color(0.75, 0.85, 0.95))
 		return
@@ -327,11 +327,14 @@ func try_repair_caravan_field() -> void:
 		notify_hud("Нужно 2 запчасти для ремонта каравана", Color(1.0, 0.40, 0.30))
 		return
 	spend_parts(2)
-	caravan.health = mini(max_hp, cur_hp + 150)
-	if caravan.has_signal("health_changed"):
-		caravan.health_changed.emit(caravan.health, max_hp)
-	if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
-		caravan.sync_caravan_state.rpc(caravan.global_position, caravan.health, caravan.is_blocked, caravan.is_destroyed, caravan.walk_phase)
+	if caravan.has_method("heal_caravan"):
+		caravan.heal_caravan(150)
+	else:
+		caravan.health = mini(max_hp, cur_hp + 150)
+		if caravan.has_signal("health_changed"):
+			caravan.health_changed.emit(caravan.health, max_hp)
+		if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
+			caravan.sync_caravan_state.rpc(caravan.global_position, caravan.health, caravan.is_blocked, caravan.is_destroyed, caravan.walk_phase)
 	notify_hud("🛠️ КАРАВАН ПОЧИНЕН В ПОЛЕ (+150 HP)", Color(0.45, 0.95, 0.55))
 
 func open_camp_dialogue(npc_type: int, npc_name: String) -> void:

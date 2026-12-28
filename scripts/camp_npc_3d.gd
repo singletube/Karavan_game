@@ -9,7 +9,9 @@ class_name CampNPC3D
 # 2. Оружейник Гассан: фартук кузнеца, маска сварщика, кибер-глаз, молот и разводной ключ
 # 3. Капитан Башир: тактический бронежилет, берет с кокардой, рация с антенной, снайперка
 
-enum NPCType { TRADER, MECHANIC, COMMANDER }
+enum NPCType { TRADER, MECHANIC, COMMANDER, TRAVELER }
+
+const PropModels3D = preload("res://scripts/prop_models_3d.gd")
 
 @export var npc_type: NPCType = NPCType.TRADER
 @export var npc_name: String = "Торговец Фарид"
@@ -37,10 +39,18 @@ static var mat_gold_bullet        : StandardMaterial3D
 static var mat_optic_cyan         : StandardMaterial3D
 static var mat_led_green          : StandardMaterial3D
 static var mat_goggle_glass       : StandardMaterial3D
+static var mat_traveler_cloak     : StandardMaterial3D
+static var mat_lantern_flame      : StandardMaterial3D
 
 static func _ensure_materials() -> void:
 	if mat_skin != null:
 		return
+
+	var tex_canvas := PropModels3D._load_tex("canopy_canvas.png")
+	var tex_leather := PropModels3D._load_tex("harness_leather.png")
+	var tex_burlap := PropModels3D._load_tex("sandbag_burlap.png")
+	var tex_metal := PropModels3D._load_tex("blued_metal.png")
+	var tex_rust := PropModels3D._load_tex("corrugated_rust.png")
 
 	# Кожа человека (загорелая, обветренная)
 	mat_skin = StandardMaterial3D.new()
@@ -53,28 +63,48 @@ static func _ensure_materials() -> void:
 
 	# Пустынный плащ-дастер торговца (песочно-охристый)
 	mat_duster_coat = StandardMaterial3D.new()
-	mat_duster_coat.albedo_color = Color(0.65, 0.52, 0.35)
+	mat_duster_coat.albedo_color = Color(0.75, 0.62, 0.44)
 	mat_duster_coat.roughness = 0.88
+	if tex_canvas:
+		mat_duster_coat.albedo_texture = tex_canvas
+		mat_duster_coat.uv1_scale = Vector3(1.4, 1.4, 1.4)
+		mat_duster_coat.uv1_triplanar = true
 
 	# Промасленный кожаный фартук механика
 	mat_mechanic_apron = StandardMaterial3D.new()
-	mat_mechanic_apron.albedo_color = Color(0.38, 0.26, 0.16)
+	mat_mechanic_apron.albedo_color = Color(0.55, 0.40, 0.28)
 	mat_mechanic_apron.roughness = 0.65
+	if tex_leather:
+		mat_mechanic_apron.albedo_texture = tex_leather
+		mat_mechanic_apron.uv1_scale = Vector3(1.6, 1.6, 1.6)
+		mat_mechanic_apron.uv1_triplanar = true
 
 	# Тактический бронежилет командира
 	mat_tactical_vest = StandardMaterial3D.new()
-	mat_tactical_vest.albedo_color = Color(0.22, 0.26, 0.20)
+	mat_tactical_vest.albedo_color = Color(0.30, 0.35, 0.28)
 	mat_tactical_vest.roughness = 0.70
+	if tex_burlap:
+		mat_tactical_vest.albedo_texture = tex_burlap
+		mat_tactical_vest.uv1_scale = Vector3(1.8, 1.8, 1.8)
+		mat_tactical_vest.uv1_triplanar = true
 
 	# Армейский камуфляж
 	mat_camo_fabric = StandardMaterial3D.new()
-	mat_camo_fabric.albedo_color = Color(0.32, 0.36, 0.26)
+	mat_camo_fabric.albedo_color = Color(0.42, 0.46, 0.34)
 	mat_camo_fabric.roughness = 0.85
+	if tex_burlap:
+		mat_camo_fabric.albedo_texture = tex_burlap
+		mat_camo_fabric.uv1_scale = Vector3(1.6, 1.6, 1.6)
+		mat_camo_fabric.uv1_triplanar = true
 
 	# Арафатка / шемаг
 	mat_shemagh = StandardMaterial3D.new()
-	mat_shemagh.albedo_color = Color(0.88, 0.82, 0.72)
+	mat_shemagh.albedo_color = Color(0.92, 0.88, 0.80)
 	mat_shemagh.roughness = 0.90
+	if tex_canvas:
+		mat_shemagh.albedo_texture = tex_canvas
+		mat_shemagh.uv1_scale = Vector3(1.8, 1.8, 1.8)
+		mat_shemagh.uv1_triplanar = true
 
 	# Берет командира
 	mat_beret = StandardMaterial3D.new()
@@ -83,26 +113,54 @@ static func _ensure_materials() -> void:
 
 	# Ремни и кобуры
 	mat_leather = StandardMaterial3D.new()
-	mat_leather.albedo_color = Color(0.18, 0.12, 0.08)
+	mat_leather.albedo_color = Color(0.36, 0.25, 0.18)
 	mat_leather.roughness = 0.55
+	if tex_leather:
+		mat_leather.albedo_texture = tex_leather
+		mat_leather.uv1_scale = Vector3(1.8, 1.8, 1.8)
+		mat_leather.uv1_triplanar = true
 
 	# Латунь кибер-руки и пряжек
 	mat_brass = StandardMaterial3D.new()
-	mat_brass.albedo_color = Color(0.85, 0.70, 0.25)
+	mat_brass.albedo_color = Color(0.92, 0.76, 0.32)
 	mat_brass.metallic = 0.90
 	mat_brass.roughness = 0.28
+	if tex_rust:
+		mat_brass.albedo_texture = tex_rust
+		mat_brass.uv1_triplanar = true
 
 	# Оружейная сталь
 	mat_steel = StandardMaterial3D.new()
-	mat_steel.albedo_color = Color(0.45, 0.47, 0.50)
+	mat_steel.albedo_color = Color(0.62, 0.65, 0.70)
 	mat_steel.metallic = 0.95
 	mat_steel.roughness = 0.22
+	if tex_metal:
+		mat_steel.albedo_texture = tex_metal
+		mat_steel.uv1_triplanar = true
 
 	# Вороненый металл
 	mat_dark_iron = StandardMaterial3D.new()
-	mat_dark_iron.albedo_color = Color(0.14, 0.15, 0.16)
+	mat_dark_iron.albedo_color = Color(0.28, 0.30, 0.32)
 	mat_dark_iron.metallic = 0.85
 	mat_dark_iron.roughness = 0.45
+	if tex_metal:
+		mat_dark_iron.albedo_texture = tex_metal
+		mat_dark_iron.uv1_triplanar = true
+
+	# Плащ путника-кочевника (терракота / пыльная охра)
+	mat_traveler_cloak = StandardMaterial3D.new()
+	mat_traveler_cloak.albedo_color = Color(0.68, 0.40, 0.26)
+	mat_traveler_cloak.roughness = 0.90
+	if tex_burlap:
+		mat_traveler_cloak.albedo_texture = tex_burlap
+		mat_traveler_cloak.uv1_scale = Vector3(1.5, 1.5, 1.5)
+		mat_traveler_cloak.uv1_triplanar = true
+
+	mat_lantern_flame = StandardMaterial3D.new()
+	mat_lantern_flame.albedo_color = Color(1.0, 0.88, 0.45)
+	mat_lantern_flame.emission_enabled = true
+	mat_lantern_flame.emission = Color(1.0, 0.72, 0.25)
+	mat_lantern_flame.emission_energy_multiplier = 3.5
 
 	# Золотистые патроны в ленте
 	mat_gold_bullet = StandardMaterial3D.new()
@@ -144,7 +202,12 @@ func _process(delta: float) -> void:
 		head_mesh.position.y = 1.55 + sin(anim_phase) * 0.018
 		head_mesh.rotation.y = sin(anim_phase * 0.35) * 0.06
 	if r_arm:
-		r_arm.rotation.x = sin(anim_phase) * 0.04
+		if npc_type == NPCType.TRAVELER:
+			# Путник приветственно приподнимает руку и помахивает каравану
+			r_arm.rotation.x = -deg_to_rad(115.0) + sin(anim_phase * 1.4) * 0.14
+			r_arm.rotation.z = deg_to_rad(18.0) + sin(anim_phase * 2.4) * 0.12
+		else:
+			r_arm.rotation.x = sin(anim_phase) * 0.04
 	if l_arm:
 		l_arm.rotation.x = -sin(anim_phase) * 0.04
 
@@ -154,7 +217,7 @@ func _process(delta: float) -> void:
 
 func _build_model() -> void:
 	# 1. НОГИ И БОТИНКИ
-	var leg_mat := mat_leather if npc_type == NPCType.TRADER else mat_camo_fabric
+	var leg_mat := mat_leather if (npc_type == NPCType.TRADER or npc_type == NPCType.TRAVELER) else mat_camo_fabric
 	_add_box(self, Vector3(0.20, 0.75, 0.22), leg_mat, Vector3(-0.14, 0.38, 0.0))
 	_add_box(self, Vector3(0.20, 0.75, 0.22), leg_mat, Vector3(0.14, 0.38, 0.0))
 
@@ -162,9 +225,11 @@ func _build_model() -> void:
 	_add_box(self, Vector3(0.22, 0.18, 0.32), mat_leather, Vector3(-0.14, 0.09, 0.05))
 	_add_box(self, Vector3(0.22, 0.18, 0.32), mat_leather, Vector3(0.14, 0.09, 0.05))
 
-	# Полы плаща-дастера (для торговца)
+	# Полы плаща-дастера (для торговца и путника)
 	if npc_type == NPCType.TRADER:
 		_add_box(self, Vector3(0.56, 0.60, 0.34), mat_duster_coat, Vector3(0.0, 0.55, 0.0))
+	elif npc_type == NPCType.TRAVELER:
+		_add_box(self, Vector3(0.54, 0.56, 0.34), mat_traveler_cloak, Vector3(0.0, 0.56, 0.0))
 
 	# 2. ТОРС
 	var body_mat := mat_duster_coat
@@ -172,6 +237,8 @@ func _build_model() -> void:
 		body_mat = mat_mechanic_apron
 	elif npc_type == NPCType.COMMANDER:
 		body_mat = mat_tactical_vest
+	elif npc_type == NPCType.TRAVELER:
+		body_mat = mat_traveler_cloak
 
 	torso_mesh = _add_box(self, Vector3(0.48, 0.65, 0.28), body_mat, Vector3(0.0, 1.05, 0.0))
 
@@ -187,6 +254,8 @@ func _build_model() -> void:
 			_build_mechanic_details()
 		NPCType.COMMANDER:
 			_build_commander_details()
+		NPCType.TRAVELER:
+			_build_traveler_details()
 
 func _build_trader_details() -> void:
 	# Патронташ крест-накрест через грудь
@@ -338,6 +407,51 @@ func _build_commander_details() -> void:
 	# Оптический прицел
 	_add_cylinder(sniper, 0.03, 0.28, mat_dark_iron, Vector3(0.0, 0.10, 0.07)).rotation.x = deg_to_rad(90.0)
 	_add_sphere(sniper, 0.024, mat_optic_cyan, Vector3(0.0, 0.24, 0.07))
+
+func _build_traveler_details() -> void:
+	# Походный рюкзак со скаткой и медной флягой за спиной
+	var pack := _add_box(torso_mesh, Vector3(0.38, 0.48, 0.20), mat_duster_coat, Vector3(0.0, 0.05, -0.22))
+	var bedroll := _add_cylinder(pack, 0.08, 0.42, mat_shemagh, Vector3(0.0, 0.28, 0.0))
+	bedroll.rotation.z = PI * 0.5
+	_add_cylinder(pack, 0.06, 0.16, mat_brass, Vector3(0.22, -0.10, 0.04))
+
+	# Пыльный шарф вокруг шеи
+	_add_box(torso_mesh, Vector3(0.34, 0.12, 0.30), mat_shemagh, Vector3(0.0, 0.34, 0.02))
+
+	# Голова + широкополая шляпа кочевника
+	head_mesh = _add_box(self, Vector3(0.26, 0.30, 0.26), mat_skin, Vector3(0.0, 1.55, 0.0))
+	_add_box(head_mesh, Vector3(0.04, 0.03, 0.02), mat_skin_dark, Vector3(-0.06, 0.04, 0.135))
+	_add_box(head_mesh, Vector3(0.04, 0.03, 0.02), mat_skin_dark, Vector3(0.06, 0.04, 0.135))
+	_add_cyl(head_mesh, 0.04, 0.30, 0.30, mat_leather, Vector3(0.0, 0.14, 0.0))
+	_add_cyl(head_mesh, 0.16, 0.14, 0.16, mat_leather, Vector3(0.0, 0.24, 0.0))
+	_add_cyl(head_mesh, 0.04, 0.165, 0.165, mat_brass, Vector3(0.0, 0.18, 0.0))
+
+	# Левая рука с дорожным посохом и подвесным фонарём
+	l_arm = Node3D.new()
+	l_arm.position = Vector3(-0.32, 1.30, 0.0)
+	add_child(l_arm)
+	_add_box(l_arm, Vector3(0.14, 0.50, 0.14), mat_traveler_cloak, Vector3(0.0, -0.22, 0.0))
+	_add_box(l_arm, Vector3(0.12, 0.14, 0.12), mat_skin, Vector3(0.0, -0.52, 0.0))
+
+	var staff := Node3D.new()
+	staff.position = Vector3(-0.06, -0.45, 0.10)
+	l_arm.add_child(staff)
+	_add_cylinder(staff, 0.024, 1.85, mat_leather, Vector3(0.0, 0.10, 0.0))
+	_add_box(staff, Vector3(0.04, 0.04, 0.18), mat_dark_iron, Vector3(0.0, 0.98, 0.08))
+	_add_cylinder(staff, 0.06, 0.14, mat_lantern_flame, Vector3(0.0, 0.86, 0.15))
+	var staff_light := OmniLight3D.new()
+	staff_light.light_color = Color(1.0, 0.78, 0.35)
+	staff_light.light_energy = 1.8
+	staff_light.omni_range = 8.0
+	staff_light.position = Vector3(0.0, 0.86, 0.15)
+	staff.add_child(staff_light)
+
+	# Правая рука (приветственно поднята в _process)
+	r_arm = Node3D.new()
+	r_arm.position = Vector3(0.32, 1.30, 0.0)
+	add_child(r_arm)
+	_add_box(r_arm, Vector3(0.14, 0.50, 0.14), mat_traveler_cloak, Vector3(0.0, -0.22, 0.0))
+	_add_box(r_arm, Vector3(0.12, 0.14, 0.12), mat_skin, Vector3(0.0, -0.52, 0.0))
 
 # Вспомогательные методы создания примитивов с тенями
 static func _add_box(parent: Node, sz: Vector3, mat: Material, pos: Vector3 = Vector3.ZERO, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:

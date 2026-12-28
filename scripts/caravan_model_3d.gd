@@ -17,8 +17,16 @@ var mat_donkey_dark: StandardMaterial3D
 var mat_leather: StandardMaterial3D
 var mat_rim_cleat: StandardMaterial3D
 var mat_spoke_band: StandardMaterial3D
+var mat_armor_plate: StandardMaterial3D
+var mat_armor_rust: StandardMaterial3D
+var mat_cargo_hazard: StandardMaterial3D
+var mat_cargo_circuit: StandardMaterial3D
+var mat_wheel_brass: StandardMaterial3D
 
-# Узлы для анимации
+# Узлы для анимации и апгрейдов
+var cargo_root: Node3D
+var armor_root: Node3D
+var wheels_upgrade_root: Node3D
 var wheels: Array[Node3D] = []
 var donkey_root: Node3D
 var donkey_head: Node3D
@@ -51,6 +59,9 @@ func _init_materials() -> void:
 	var tex_burlap := PropModels3D._load_tex("sandbag_burlap.png")
 	var tex_iron := PropModels3D._load_tex("blued_metal.png")
 	var tex_rust := PropModels3D._load_tex("corrugated_rust.png")
+	var tex_rivets := PropModels3D._load_tex("plane_rivets.png")
+	var tex_hazard := PropModels3D._load_tex("barrel_hazard.png")
+	var tex_circuit := PropModels3D._load_tex("cyber_circuit.png")
 
 	mat_wood_dark = StandardMaterial3D.new()
 	mat_wood_dark.albedo_color = Color(0.70, 0.50, 0.35, 1.0)
@@ -166,6 +177,52 @@ func _init_materials() -> void:
 		mat_spoke_band.albedo_texture = tex_rust
 		mat_spoke_band.uv1_triplanar = true
 
+	mat_armor_plate = StandardMaterial3D.new()
+	mat_armor_plate.albedo_color = Color(0.56, 0.59, 0.63, 1.0)
+	mat_armor_plate.metallic = 0.85
+	mat_armor_plate.roughness = 0.36
+	if tex_rivets:
+		mat_armor_plate.albedo_texture = tex_rivets
+		mat_armor_plate.uv1_scale = Vector3(0.45, 0.45, 0.45)
+		mat_armor_plate.uv1_triplanar = true
+
+	mat_armor_rust = StandardMaterial3D.new()
+	mat_armor_rust.albedo_color = Color(0.65, 0.42, 0.30, 1.0)
+	mat_armor_rust.metallic = 0.72
+	mat_armor_rust.roughness = 0.55
+	if tex_rust:
+		mat_armor_rust.albedo_texture = tex_rust
+		mat_armor_rust.uv1_scale = Vector3(0.6, 0.6, 0.6)
+		mat_armor_rust.uv1_triplanar = true
+
+	mat_cargo_hazard = StandardMaterial3D.new()
+	mat_cargo_hazard.albedo_color = Color(0.92, 0.76, 0.22, 1.0)
+	mat_cargo_hazard.metallic = 0.65
+	mat_cargo_hazard.roughness = 0.40
+	if tex_hazard:
+		mat_cargo_hazard.albedo_texture = tex_hazard
+		mat_cargo_hazard.uv1_scale = Vector3(1.2, 1.2, 1.2)
+		mat_cargo_hazard.uv1_triplanar = true
+
+	mat_cargo_circuit = StandardMaterial3D.new()
+	mat_cargo_circuit.albedo_color = Color(0.22, 0.78, 0.88, 1.0)
+	mat_cargo_circuit.metallic = 0.60
+	mat_cargo_circuit.roughness = 0.32
+	mat_cargo_circuit.emission_enabled = true
+	mat_cargo_circuit.emission = Color(0.15, 0.75, 0.90) * 0.45
+	if tex_circuit:
+		mat_cargo_circuit.albedo_texture = tex_circuit
+		mat_cargo_circuit.uv1_scale = Vector3(1.2, 1.2, 1.2)
+		mat_cargo_circuit.uv1_triplanar = true
+
+	mat_wheel_brass = StandardMaterial3D.new()
+	mat_wheel_brass.albedo_color = Color(0.92, 0.75, 0.35, 1.0)
+	mat_wheel_brass.metallic = 0.90
+	mat_wheel_brass.roughness = 0.28
+	if tex_iron:
+		mat_wheel_brass.albedo_texture = tex_iron
+		mat_wheel_brass.uv1_triplanar = true
+
 func _create_box(parent: Node, size: Vector3, mat: Material, pos: Vector3 = Vector3.ZERO, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var box := BoxMesh.new()
@@ -252,12 +309,19 @@ func _build_carriage() -> void:
 	_create_box(canopy_root, Vector3(0.06, 0.65, 3.6), mat_cloth, Vector3(-1.18, 3.15, 0.0))
 	_create_box(canopy_root, Vector3(0.06, 0.65, 3.6), mat_cloth, Vector3(1.18, 3.15, 0.0))
 
-	# Декоративный груз каравана в передней части кузова (ящики и мешки с пряностями)
-	_create_box(carriage, Vector3(0.65, 0.55, 0.65), mat_cargo_crate, Vector3(-0.65, 0.95, -1.2))
-	_create_box(carriage, Vector3(0.55, 0.45, 0.55), mat_cargo_crate, Vector3(-0.65, 1.45, -1.2))
-	_create_box(carriage, Vector3(0.7, 0.6, 0.5), mat_cargo_crate, Vector3(0.65, 0.98, -1.25))
-	_create_cylinder(carriage, 0.28, 0.65, mat_cargo_sack, Vector3(0.2, 1.0, -1.35))
-	_create_cylinder(carriage, 0.25, 0.55, mat_cargo_sack, Vector3(-0.15, 0.95, -1.35))
+	# Динамические контейнеры груза, брони и усиления ходовой
+	cargo_root = Node3D.new()
+	cargo_root.name = "CargoVisualRoot"
+	carriage.add_child(cargo_root)
+	set_cargo_visual("medium")
+
+	armor_root = Node3D.new()
+	armor_root.name = "ArmorUpgradeRoot"
+	carriage.add_child(armor_root)
+
+	wheels_upgrade_root = Node3D.new()
+	wheels_upgrade_root.name = "WheelsUpgradeRoot"
+	carriage.add_child(wheels_upgrade_root)
 
 	# Фонарь караванщика на передней правой стойке
 	var lantern_bracket := _create_box(carriage, Vector3(0.24, 0.06, 0.06), mat_iron, Vector3(1.22, 1.85, -1.75))
@@ -530,3 +594,82 @@ func update_animation(delta: float, is_moving: bool, move_speed: float, walk_pha
 	if donkey_lantern_light:
 		donkey_lantern_light.light_energy = 2.4 * flame_flicker * _cached_lantern_boost
 		donkey_lantern_light.omni_range = lerpf(10.0, 16.0, (_cached_lantern_boost - 1.0) / 0.85)
+
+# =========================================================================
+# 4. ДИНАМИЧЕСКИЙ ВИЗУАЛ ГРУЗА, БРОНИ И УСИЛЕНИЯ ХОДОВОЙ
+# =========================================================================
+func _clear_group(node: Node3D) -> void:
+	if not node:
+		return
+	for c in node.get_children():
+		node.remove_child(c)
+		c.queue_free()
+
+func set_cargo_visual(tier: String) -> void:
+	if not cargo_root:
+		return
+	_clear_group(cargo_root)
+	match tier:
+		"empty":
+			_create_box(cargo_root, Vector3(1.5, 0.04, 0.09), mat_leather, Vector3(0.0, 0.74, -1.35))
+			_create_box(cargo_root, Vector3(1.5, 0.04, 0.09), mat_leather, Vector3(0.0, 0.74, -0.95))
+		"light":
+			var med_mat := StandardMaterial3D.new()
+			med_mat.albedo_color = Color(0.92, 0.93, 0.95)
+			med_mat.roughness = 0.30
+			_create_box(cargo_root, Vector3(0.55, 0.32, 0.38), med_mat, Vector3(-0.58, 0.88, -1.32))
+			_create_box(cargo_root, Vector3(0.24, 0.06, 0.39), mat_cargo_circuit, Vector3(-0.58, 0.88, -1.32))
+			_create_box(cargo_root, Vector3(0.46, 0.28, 0.36), mat_leather, Vector3(0.52, 0.86, -1.30))
+			_create_box(cargo_root, Vector3(0.48, 0.05, 0.08), mat_wheel_brass, Vector3(0.52, 1.01, -1.30))
+		"heavy":
+			_create_box(cargo_root, Vector3(0.82, 0.72, 0.78), mat_armor_plate, Vector3(-0.56, 1.08, -1.24))
+			_create_box(cargo_root, Vector3(0.85, 0.08, 0.80), mat_cargo_hazard, Vector3(-0.56, 1.46, -1.24))
+			_create_box(cargo_root, Vector3(0.76, 0.66, 0.74), mat_cargo_circuit, Vector3(0.54, 1.05, -1.26))
+			_create_cylinder(cargo_root, 0.24, 0.68, mat_cargo_hazard, Vector3(0.0, 1.06, -1.32))
+			_create_box(cargo_root, Vector3(1.85, 0.08, 0.10), mat_iron, Vector3(0.0, 1.45, -0.84))
+		_: # "medium"
+			_create_box(cargo_root, Vector3(0.65, 0.55, 0.65), mat_cargo_crate, Vector3(-0.65, 0.95, -1.2))
+			_create_box(cargo_root, Vector3(0.55, 0.45, 0.55), mat_cargo_crate, Vector3(-0.65, 1.45, -1.2))
+			_create_box(cargo_root, Vector3(0.7, 0.6, 0.5), mat_cargo_crate, Vector3(0.65, 0.98, -1.25))
+			_create_box(cargo_root, Vector3(0.72, 0.06, 0.52), mat_iron, Vector3(0.65, 1.28, -1.25))
+			_create_cylinder(cargo_root, 0.28, 0.65, mat_cargo_sack, Vector3(0.2, 1.0, -1.35))
+			_create_cylinder(cargo_root, 0.25, 0.55, mat_cargo_sack, Vector3(-0.15, 0.95, -1.35))
+
+func set_armor_level(lv: int) -> void:
+	if not armor_root:
+		return
+	_clear_group(armor_root)
+	if lv >= 1:
+		# Бортовые клёпаные стальные бронелисты
+		_create_box(armor_root, Vector3(0.06, 0.72, 3.45), mat_armor_plate, Vector3(-1.13, 1.08, 0.0))
+		_create_box(armor_root, Vector3(0.06, 0.72, 3.45), mat_armor_plate, Vector3(1.13, 1.08, 0.0))
+		for z_off in [-1.1, 0.0, 1.1]:
+			_create_box(armor_root, Vector3(0.08, 0.74, 0.14), mat_iron, Vector3(-1.14, 1.08, z_off))
+			_create_box(armor_root, Vector3(0.08, 0.74, 0.14), mat_iron, Vector3(1.14, 1.08, z_off))
+	if lv >= 2:
+		# Передний таранный щит и угловые броненакладки
+		_create_box(armor_root, Vector3(2.34, 0.85, 0.08), mat_armor_rust, Vector3(0.0, 1.12, -1.83))
+		_create_box(armor_root, Vector3(2.36, 0.14, 0.10), mat_armor_plate, Vector3(0.0, 1.48, -1.84))
+		_create_box(armor_root, Vector3(0.16, 0.90, 0.16), mat_iron, Vector3(-1.14, 1.12, -1.80))
+		_create_box(armor_root, Vector3(0.16, 0.90, 0.16), mat_iron, Vector3(1.14, 1.12, -1.80))
+	if lv >= 3:
+		# Верхние противоосколочные бортовые экраны и усиленная балка крыши
+		_create_box(armor_root, Vector3(0.05, 0.42, 3.30), mat_armor_plate, Vector3(-1.12, 1.72, 0.0))
+		_create_box(armor_root, Vector3(0.05, 0.42, 3.30), mat_armor_plate, Vector3(1.12, 1.72, 0.0))
+		_create_box(armor_root, Vector3(2.32, 0.10, 0.14), mat_armor_plate, Vector3(0.0, 3.38, -1.68))
+
+func set_wheels_level(lv: int) -> void:
+	if not wheels_upgrade_root:
+		return
+	_clear_group(wheels_upgrade_root)
+	if lv >= 1:
+		# Латунно-стальные усилители осей и колпаки ступиц
+		for z_ax in [-1.2, 1.2]:
+			_create_box(wheels_upgrade_root, Vector3(2.28, 0.22, 0.22), mat_wheel_brass, Vector3(0.0, 0.48, z_ax))
+			_create_cylinder(wheels_upgrade_root, 0.16, 0.16, mat_wheel_brass, Vector3(-1.24, 0.55, z_ax), Vector3(0.0, 0.0, PI * 0.5))
+			_create_cylinder(wheels_upgrade_root, 0.16, 0.16, mat_wheel_brass, Vector3(1.24, 0.55, z_ax), Vector3(0.0, 0.0, PI * 0.5))
+	if lv >= 2:
+		# Усиленные амортизационные скобы на дышло и раму
+		_create_box(wheels_upgrade_root, Vector3(0.18, 0.18, 2.24), mat_wheel_brass, Vector3(-0.4, 0.55, -2.8))
+		_create_box(wheels_upgrade_root, Vector3(0.18, 0.18, 2.24), mat_wheel_brass, Vector3(0.4, 0.55, -2.8))
+		_create_box(wheels_upgrade_root, Vector3(1.12, 0.16, 0.16), mat_armor_plate, Vector3(0.0, 0.55, -3.8))

@@ -15,6 +15,7 @@ class_name DesertGenerator
 const TUMBLEWEED_SCENE = preload("res://scenes/tumbleweed.tscn")
 const RoadEvents3D = preload("res://scripts/road_events_3d.gd")
 const PropModels3D = preload("res://scripts/prop_models_3d.gd")
+const CampNPC3DClass = preload("res://scripts/camp_npc_3d.gd")
 
 # Уникальный сид мира для полной случайности каждой новой игры (и синхронизации в мультиплеере)
 var world_seed            : int        = 0
@@ -691,6 +692,9 @@ func _populate_chunk_scenery(chunk: Node3D, coord: Vector2i, rng: RandomNumberGe
 						chunk.add_child(obst_node)
 						exclusion_zones.append(Vector3(0.0, obst_z, 14.0))
 
+		if not is_camp_coord(coord) and abs(coord.y) % 2 == 1:
+			_spawn_roadside_traveler(chunk, coord, rng, exclusion_zones)
+
 	# В диких боковых чанках (coord.x != 0) развалины и постройки в глубине пустыни (шанс 6.8%)
 	elif coord.x != 0 and abs(coord.y) > 0:
 		if spawned_pois.has(coord):
@@ -1120,3 +1124,107 @@ func _create_oil_drums(parent: Node3D, pos: Vector3, s: float, rot_y: float) -> 
 	drums_body.add_child(model)
 	drums_body.add_child(col)
 	parent.add_child(drums_body)
+
+func _spawn_roadside_traveler(chunk: Node3D, _coord: Vector2i, rng: RandomNumberGenerator, exclusion_zones: Array[Vector3]) -> void:
+	var side_x: float = 9.5 if rng.randf() < 0.5 else -9.5
+	var tz: float = rng.randf_range(-28.0, 28.0)
+
+	for z_info in exclusion_zones:
+		var dx: float = side_x - z_info.x
+		var dz: float = tz - z_info.y
+		if (dx * dx + dz * dz) < (z_info.z * z_info.z):
+			side_x = -side_x
+			break
+
+	var ty: float = get_terrain_height(chunk.position.x + side_x, chunk.position.z + tz)
+	var camp_root := Node3D.new()
+	camp_root.name = "RoadsideTraveler"
+	camp_root.position = Vector3(side_x, ty - 0.04, tz)
+	camp_root.rotation.y = deg_to_rad(-90.0 if side_x > 0.0 else 90.0)
+	chunk.add_child(camp_root)
+
+	var names := ["Странник Карим", "Разведчица Лейла", "Старый курьер Тарик", "Кочевник Дауд", "Следопыт Амина"]
+	var npc_name: String = names[rng.randi() % names.size()]
+
+	var npc := CampNPC3DClass.new()
+	npc.npc_type = CampNPC3DClass.NPCType.TRAVELER
+	npc.npc_name = npc_name
+	camp_root.add_child(npc)
+
+	# Маленький дорожный привал: костёр с углями и походный ящик
+	var pit_mat := StandardMaterial3D.new()
+	pit_mat.albedo_color = Color(0.28, 0.24, 0.20)
+	pit_mat.roughness = 0.95
+	var embers_mat := StandardMaterial3D.new()
+	embers_mat.albedo_color = Color(1.0, 0.42, 0.12)
+	embers_mat.emission_enabled = true
+	embers_mat.emission = Color(1.0, 0.36, 0.08)
+	embers_mat.emission_energy_multiplier = 3.2
+
+	var fire_ring := MeshInstance3D.new()
+	var ring_m := CylinderMesh.new()
+	ring_m.top_radius = 0.42
+	ring_m.bottom_radius = 0.48
+	ring_m.height = 0.12
+	fire_ring.mesh = ring_m
+	fire_ring.material_override = pit_mat
+	fire_ring.position = Vector3(0.85, 0.06, 0.65)
+	camp_root.add_child(fire_ring)
+
+	var embers := MeshInstance3D.new()
+	var emb_m := CylinderMesh.new()
+	emb_m.top_radius = 0.28
+	emb_m.bottom_radius = 0.32
+	emb_m.height = 0.14
+	embers.mesh = emb_m
+	embers.material_override = embers_mat
+	embers.position = Vector3(0.85, 0.08, 0.65)
+	camp_root.add_child(embers)
+
+	var fire_light := OmniLight3D.new()
+	fire_light.light_color = Color(1.0, 0.55, 0.20)
+	fire_light.light_energy = 1.6
+	fire_light.omni_range = 7.0
+	fire_light.position = Vector3(0.85, 0.5, 0.65)
+	camp_root.add_child(fire_light)
+
+	var crate_mi := MeshInstance3D.new()
+	var crate_box := BoxMesh.new()
+	crate_box.size = Vector3(0.65, 0.45, 0.45)
+	crate_mi.mesh = crate_box
+	crate_mi.position = Vector3(-0.85, 0.22, -0.35)
+	var crate_mat := StandardMaterial3D.new()
+	crate_mat.albedo_color = Color(0.75, 0.60, 0.42)
+	var tex_wood := PropModels3D._load_tex("caravan_wood_planks.png")
+	if tex_wood:
+		crate_mat.albedo_texture = tex_wood
+		crate_mat.uv1_triplanar = true
+	crate_mi.material_override = crate_mat
+	camp_root.add_child(crate_mi)
+
+	# Интерактивная зона диалога с путником
+	var inter := StaticBody3D.new()
+	inter.name = "TravelerInteract"
+	inter.add_to_group("interactive")
+	inter.set_meta("prompt_text", "[E] Поговорить: %s" % npc_name)
+	inter.set_meta("npc_name", npc_name)
+	var col := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.65
+	cap.height = 1.9
+	col.shape = cap
+	col.position = Vector3(0.0, 0.95, 0.0)
+	inter.add_child(col)
+
+	var t_script := GDScript.new()
+	t_script.source_code = """extends StaticBody3D
+func on_interact(player: Node) -> void:
+	var n: String = str(get_meta("npc_name", "Путник"))
+	if player and player.has_method("open_camp_dialogue"):
+		player.open_camp_dialogue(3, n)
+"""
+	t_script.reload()
+	inter.set_script(t_script)
+	camp_root.add_child(inter)
+
+	exclusion_zones.append(Vector3(side_x, tz, 7.0))

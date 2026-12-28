@@ -93,6 +93,7 @@ var weapon_durability_label: Label = null
 var weapon_durability_bar: ProgressBar = null
 var courier_res_panel: PanelContainer = null
 var courier_res_label: Label = null
+var contract_label: Label = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -180,6 +181,7 @@ func _process(delta : float) -> void:
 	_update_time_display()
 	_update_compass(delta)
 	_update_atmosphere_vignette(delta)
+	_update_contract_display()
 	
 func display_play_char_properties() -> void:
 	#player character properties
@@ -444,6 +446,21 @@ func _build_game_hud() -> void:
 	caravan_bar.add_theme_stylebox_override("fill", c_bar_fill)
 	caravan_col.add_child(caravan_bar)
 	add_child(caravan_panel)
+
+	contract_label = Label.new()
+	contract_label.name = "ContractLabel"
+	contract_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	contract_label.offset_left = -240.0
+	contract_label.offset_top = 80.0
+	contract_label.offset_right = 240.0
+	contract_label.offset_bottom = 100.0
+	contract_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	contract_label.add_theme_font_size_override("font_size", 11)
+	contract_label.add_theme_color_override("font_color", Color(0.95, 0.88, 0.65, 0.90))
+	contract_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	contract_label.add_theme_constant_override("shadow_offset_x", 1)
+	contract_label.add_theme_constant_override("shadow_offset_y", 1)
+	add_child(contract_label)
 
 	# --- 3. СИСТЕМА БОЕВОЙ ОБРАТНОЙ СВЯЗИ (ХЭДШОТЫ И ХИТМАРКЕР) ---
 	_build_combat_feedback_ui()
@@ -966,7 +983,9 @@ func _connect_caravan() -> void:
 		caravan.connect("caravan_respawned", _on_caravan_respawned)
 	if caravan.has_signal("caravan_blocked_status"):
 		caravan.connect("caravan_blocked_status", _on_caravan_blocked_status)
-	_on_caravan_health_changed(int(caravan.get("health")), int(caravan.get("MAX_HEALTH")))
+	var max_hp: int = int(caravan.get_max_health()) if caravan.has_method("get_max_health") else int(caravan.get("MAX_HEALTH"))
+	_on_caravan_health_changed(int(caravan.get("health")), max_hp)
+	_update_contract_display()
 
 func _on_caravan_blocked_status(blocked: bool, reason: String) -> void:
 	_is_caravan_blocked = blocked
@@ -981,7 +1000,8 @@ func _on_caravan_blocked_status(blocked: bool, reason: String) -> void:
 		else:
 			var caravan = get_tree().get_first_node_in_group("caravan")
 			if caravan:
-				_on_caravan_health_changed(int(caravan.get("health")), int(caravan.get("MAX_HEALTH")))
+				var max_hp: int = int(caravan.get_max_health()) if caravan.has_method("get_max_health") else int(caravan.get("MAX_HEALTH"))
+				_on_caravan_health_changed(int(caravan.get("health")), max_hp)
 			caravan_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.75, 1.0))
 
 func show_interaction_prompt(prompt_text: String, progress: float = 0.0, show_bar: bool = false) -> void:
@@ -1020,10 +1040,33 @@ func _on_caravan_health_changed(current: int, max_hp: int) -> void:
 	if caravan_bar and caravan_label:
 		caravan_bar.max_value = max_hp
 		caravan_bar.value = current
-		caravan_label.text = "КАРАВАН (ПОВОЗКА И ОСЁЛ): %d / %d" % [current, max_hp]
+		var armor_lv: int = int(caravan_ref.get("armor_level")) if caravan_ref and is_instance_valid(caravan_ref) and caravan_ref.get("armor_level") != null else 0
+		if armor_lv > 0:
+			caravan_label.text = "КАРАВАН [БРОНЯ %d]  %d / %d" % [armor_lv, current, max_hp]
+		else:
+			caravan_label.text = "КАРАВАН (ПОВОЗКА И ОСЁЛ): %d / %d" % [current, max_hp]
 		var fill_style := caravan_bar.get_theme_stylebox("fill") as StyleBoxFlat
 		if fill_style and max_hp > 0:
 			fill_style.bg_color = Color(0.95, 0.76, 0.22, 1.0).lerp(Color(0.95, 0.15, 0.1, 1.0), 1.0 - (float(current) / float(max_hp)))
+
+func _update_contract_display() -> void:
+	if not contract_label or not caravan_ref or not is_instance_valid(caravan_ref):
+		return
+	var ct = caravan_ref.get("active_contract")
+	var spd_mult: float = float(caravan_ref.get_weight_speed_multiplier()) if caravan_ref.has_method("get_weight_speed_multiplier") else 1.0
+	if ct is Dictionary and not ct.is_empty() and not ct.get("completed", false):
+		var dist_m: int = int(round(caravan_ref.get_distance_to_destination())) if caravan_ref.has_method("get_distance_to_destination") else 0
+		contract_label.text = "📦 %s (%d кг · x%.2f) → %s: %d м" % [
+			str(ct.get("title", "Груз")),
+			int(ct.get("weight_kg", 0)),
+			spd_mult,
+			str(ct.get("destination_name", "База")),
+			dist_m
+		]
+		contract_label.add_theme_color_override("font_color", Color(0.96, 0.90, 0.65, 0.92))
+	else:
+		contract_label.text = "📦 ПОРОЖНЯКОМ (x%.2f) · Возьмите груз на базе или у путника" % spd_mult
+		contract_label.add_theme_color_override("font_color", Color(0.65, 0.90, 0.75, 0.88))
 
 func _on_caravan_destroyed() -> void:
 	if caravan_label:

@@ -78,10 +78,12 @@ func _on_caravan_entered_camp(_caravan: Node3D) -> void:
 	if spawner and spawner.has_method("set_camp_peaceful_zone"):
 		spawner.set_camp_peaceful_zone(true)
 
-	# Уведомляем караван об остановке в лагере
+	# Уведомляем караван об остановке в лагере и проверяем доставку груза
 	var caravan := get_tree().get_first_node_in_group("caravan")
 	if caravan and caravan.has_method("set_in_camp"):
 		caravan.set_in_camp(true)
+	if caravan and caravan.has_method("check_contract_delivery"):
+		caravan.check_contract_delivery(true)
 
 	# Уведомление игрокам
 	var players := get_tree().get_nodes_in_group("player")

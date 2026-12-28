@@ -136,13 +136,17 @@ static func create_ammo_pickup(pos: Vector3) -> Node3D:
 	mi.position = Vector3(0.0, 0.16, 0.0)
 
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.24, 0.32, 0.18)
+	mat.albedo_color = Color(0.34, 0.44, 0.26)
 	mat.metallic = 0.85
 	mat.roughness = 0.35
+	var tex_metal := PropModels3D._load_tex("blued_metal.png")
+	if tex_metal:
+		mat.albedo_texture = tex_metal
+		mat.uv1_triplanar = true
 	mi.material_override = mat
 	root.add_child(mi)
 
-	# Желтая маркировочная полоса боеприпасов
+	# Желтая маркировочная полоса боеприпасов и ручка-защёлка
 	var stripe_mesh := BoxMesh.new()
 	stripe_mesh.size = Vector3(0.53, 0.06, 0.33)
 	var mi_str := MeshInstance3D.new()
@@ -150,8 +154,12 @@ static func create_ammo_pickup(pos: Vector3) -> Node3D:
 	mi_str.position = Vector3(0.0, 0.18, 0.0)
 	var mat_str := StandardMaterial3D.new()
 	mat_str.albedo_color = Color(0.95, 0.82, 0.22)
+	var tex_hazard := PropModels3D._load_tex("barrel_hazard.png")
+	if tex_hazard:
+		mat_str.albedo_texture = tex_hazard
+		mat_str.uv1_triplanar = true
 	mat_str.emission_enabled = true
-	mat_str.emission = Color(0.95, 0.82, 0.22) * 0.4
+	mat_str.emission = Color(0.95, 0.82, 0.22) * 0.35
 	mi_str.material_override = mat_str
 	root.add_child(mi_str)
 
@@ -290,9 +298,13 @@ static func create_scrap_parts_pickup(pos: Vector3) -> Node3D:
 	mi.mesh = box_mesh
 	mi.position = Vector3(0.0, 0.14, 0.0)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.32, 0.26, 0.22)
+	mat.albedo_color = Color(0.54, 0.46, 0.40)
 	mat.metallic = 0.88
 	mat.roughness = 0.42
+	var tex_rust := PropModels3D._load_tex("corrugated_rust.png")
+	if tex_rust:
+		mat.albedo_texture = tex_rust
+		mat.uv1_triplanar = true
 	mi.material_override = mat
 	root.add_child(mi)
 
@@ -361,9 +373,13 @@ static func create_weapon_cache_pickup(pos: Vector3) -> Node3D:
 	mi.mesh = case_mesh
 	mi.position = Vector3(0.0, 0.11, 0.0)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.14, 0.20, 0.26)
+	mat.albedo_color = Color(0.32, 0.40, 0.48)
 	mat.metallic = 0.82
 	mat.roughness = 0.35
+	var tex_rivets := PropModels3D._load_tex("plane_rivets.png")
+	if tex_rivets:
+		mat.albedo_texture = tex_rivets
+		mat.uv1_triplanar = true
 	mi.material_override = mat
 	root.add_child(mi)
 
@@ -374,6 +390,10 @@ static func create_weapon_cache_pickup(pos: Vector3) -> Node3D:
 	mi_s.position = Vector3(0.0, 0.14, 0.0)
 	var mat_s := StandardMaterial3D.new()
 	mat_s.albedo_color = Color(0.25, 0.90, 1.0)
+	var tex_circuit := PropModels3D._load_tex("cyber_circuit.png")
+	if tex_circuit:
+		mat_s.albedo_texture = tex_circuit
+		mat_s.uv1_triplanar = true
 	mat_s.emission_enabled = true
 	mat_s.emission = Color(0.25, 0.90, 1.0) * 0.75
 	mi_s.material_override = mat_s
@@ -487,13 +507,16 @@ func collect(player: Node) -> void:
 		2: # DONKEY CARE
 			var caravan = get_tree().get_first_node_in_group("caravan")
 			if caravan and is_instance_valid(caravan) and not caravan.get("is_destroyed"):
-				var cur_hp: int = int(caravan.get("health"))
-				var max_hp: int = int(caravan.get("MAX_HEALTH"))
-				caravan.health = mini(max_hp, cur_hp + 150)
-				if caravan.has_signal("health_changed"):
-					caravan.health_changed.emit(caravan.health, max_hp)
-				if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
-					caravan.sync_caravan_state.rpc(caravan.global_position, caravan.health, caravan.is_blocked, caravan.is_destroyed, caravan.walk_phase)
+				if caravan.has_method("heal_caravan"):
+					caravan.heal_caravan(150)
+				else:
+					var cur_hp: int = int(caravan.get("health"))
+					var max_hp: int = int(caravan.get("MAX_HEALTH"))
+					caravan.health = mini(max_hp, cur_hp + 150)
+					if caravan.has_signal("health_changed"):
+						caravan.health_changed.emit(caravan.health, max_hp)
+					if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
+						caravan.sync_caravan_state.rpc(caravan.global_position, caravan.health, caravan.is_blocked, caravan.is_destroyed, caravan.walk_phase)
 			var ws = get_tree().get_first_node_in_group("wave_spawner")
 			if ws and ws.has_method("reduce_threat"):
 				ws.reduce_threat(25.0)

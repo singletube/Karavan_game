@@ -10,11 +10,19 @@ signal health_changed(current: int, max_hp: int)
 signal caravan_destroyed
 signal caravan_respawned
 signal caravan_blocked_status(blocked: bool, reason: String)
+signal contract_changed(contract: Dictionary)
+signal contract_completed(contract: Dictionary)
+signal upgrades_changed(armor_lv: int, wheels_lv: int)
 
 @export var move_speed: float = BASE_SPEED
 @export var move_direction: Vector3 = Vector3(0.0, 0.0, -1.0) # Идет вперед вглубь пустыни
 
+var max_health: int = MAX_HEALTH
 var health: int = MAX_HEALTH
+var armor_level: int = 0
+var wheels_level: int = 0
+var active_contract: Dictionary = {}
+var delivered_contracts_count: int = 0
 var is_destroyed: bool = false
 var is_blocked: bool = false
 var is_in_camp: bool = false
@@ -45,11 +53,163 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	sync_to_physics = false
-	health = MAX_HEALTH
-	health_changed.emit(health, MAX_HEALTH)
+	max_health = MAX_HEALTH
+	health = max_health
+
+	active_contract = {
+		"title": "Медикаменты и вода",
+		"destination_name": "Аванпост «Соляные Врата»",
+		"target_z": -720.0,
+		"weight_tier": "medium",
+		"weight_kg": 240,
+		"speed_mult": 1.0,
+		"reward_dinars": 120,
+		"reward_parts": 4,
+		"completed": false
+	}
+
+	if model and model.has_method("set_cargo_visual"):
+		model.set_cargo_visual("medium")
+
+	health_changed.emit(health, max_health)
+	contract_changed.emit(active_contract)
 
 	if hit_sound and snd_wood_hit:
 		hit_sound.stream = snd_wood_hit
+
+func get_max_health() -> int:
+	return max_health
+
+func get_weight_speed_multiplier() -> float:
+	if active_contract.is_empty() or active_contract.get("completed", false):
+		return 1.22
+	var base_mult: float = float(active_contract.get("speed_mult", 1.0))
+	if base_mult < 1.0:
+		base_mult = minf(1.0, base_mult + float(wheels_level) * 0.06)
+	return base_mult
+
+func get_effective_speed() -> float:
+	var spd: float = move_speed * (1.0 + float(wheels_level) * 0.12) * get_weight_speed_multiplier()
+	var gmm = get_node_or_null("/root/GodModeManager")
+	if gmm:
+		spd = BASE_SPEED * gmm.caravan_speed_mult * (1.0 + float(wheels_level) * 0.12) * get_weight_speed_multiplier()
+	if is_boosted:
+		spd *= 10.0
+	return spd
+
+func get_distance_to_destination() -> float:
+	if active_contract.is_empty() or active_contract.get("completed", false):
+		return 0.0
+	return maxf(0.0, global_position.z - float(active_contract.get("target_z", -720.0)))
+
+func get_next_camp_z() -> float:
+	var idx: int = int(floor(absf(global_position.z) / 720.0)) + 1
+	return -float(idx) * 720.0
+
+func get_base_name_for_z(tz: float) -> String:
+	var idx: int = maxi(1, int(round(absf(tz) / 720.0)))
+	match idx:
+		1:
+			return "Аванпост «Соляные Врата»"
+		2:
+			return "База «Каньон Шахдад»"
+		3:
+			return "Укрепление «Сектор Зар-9»"
+		4:
+			return "Форпост «Врата Тегерана»"
+		_:
+			return "Дальний Форпост #%d" % idx
+
+func accept_contract(contract: Dictionary) -> void:
+	active_contract = contract.duplicate(true)
+	active_contract["completed"] = false
+	if model and model.has_method("set_cargo_visual"):
+		model.set_cargo_visual(str(active_contract.get("weight_tier", "medium")))
+	contract_changed.emit(active_contract)
+	_broadcast_meta()
+
+func check_contract_delivery(force_in_camp: bool = false) -> void:
+	if active_contract.is_empty() or active_contract.get("completed", false):
+		return
+	var target_z: float = float(active_contract.get("target_z", -720.0))
+	if force_in_camp or global_position.z <= target_z + 24.0:
+		active_contract["completed"] = true
+		delivered_contracts_count += 1
+		var r_dinars: int = int(active_contract.get("reward_dinars", 100))
+		var r_parts: int = int(active_contract.get("reward_parts", 3))
+		var dest_name: String = str(active_contract.get("destination_name", "База"))
+		if is_inside_tree() and (not multiplayer.has_multiplayer_peer() or multiplayer.is_server()):
+			for p in get_tree().get_nodes_in_group("player"):
+				if is_instance_valid(p) and not (p.get("is_dead") == true):
+					if p.has_method("add_dinars"):
+						p.add_dinars(r_dinars)
+					if p.has_method("add_parts"):
+						p.add_parts(r_parts)
+					if p.has_method("notify_hud"):
+						p.notify_hud("📦 ГРУЗ ДОСТАВЛЕН (%s)! +%d ДИН., +%d ЗАПЧ." % [dest_name, r_dinars, r_parts], Color(1.0, 0.88, 0.30))
+		if is_inside_tree() and ResourceLoader.exists("res://assets/audio/wave_win.wav"):
+			var ap := AudioStreamPlayer.new()
+			ap.stream = load("res://assets/audio/wave_win.wav")
+			ap.volume_db = -3.0
+			get_tree().root.add_child(ap)
+			ap.play()
+			ap.finished.connect(ap.queue_free)
+		if model and model.has_method("set_cargo_visual"):
+			model.set_cargo_visual("empty")
+		contract_completed.emit(active_contract)
+		contract_changed.emit(active_contract)
+		_broadcast_meta()
+
+func heal_caravan(amount: int) -> void:
+	health = mini(max_health, health + amount)
+	health_changed.emit(health, max_health)
+	if is_inside_tree() and multiplayer and multiplayer.has_multiplayer_peer() and multiplayer.is_server():
+		sync_caravan_state.rpc(global_position, health, is_blocked, is_destroyed, walk_phase)
+
+func upgrade_armor() -> bool:
+	if armor_level >= 3:
+		return false
+	armor_level += 1
+	max_health += 250
+	health = mini(max_health, health + 250)
+	if model and model.has_method("set_armor_level"):
+		model.set_armor_level(armor_level)
+	health_changed.emit(health, max_health)
+	upgrades_changed.emit(armor_level, wheels_level)
+	_broadcast_meta()
+	return true
+
+func upgrade_wheels() -> bool:
+	if wheels_level >= 3:
+		return false
+	wheels_level += 1
+	if model and model.has_method("set_wheels_level"):
+		model.set_wheels_level(wheels_level)
+	upgrades_changed.emit(armor_level, wheels_level)
+	_broadcast_meta()
+	return true
+
+func _broadcast_meta() -> void:
+	if is_inside_tree() and multiplayer and multiplayer.has_multiplayer_peer() and multiplayer.is_server():
+		sync_caravan_meta.rpc(max_health, armor_level, wheels_level, active_contract)
+
+@rpc("authority", "reliable")
+func sync_caravan_meta(s_max_hp: int, s_armor: int, s_wheels: int, s_contract: Dictionary) -> void:
+	max_health = s_max_hp
+	armor_level = s_armor
+	wheels_level = s_wheels
+	active_contract = s_contract.duplicate(true)
+	if model:
+		if model.has_method("set_armor_level"):
+			model.set_armor_level(armor_level)
+		if model.has_method("set_wheels_level"):
+			model.set_wheels_level(wheels_level)
+		if model.has_method("set_cargo_visual"):
+			var tier: String = "empty" if active_contract.get("completed", false) else str(active_contract.get("weight_tier", "medium"))
+			model.set_cargo_visual(tier)
+	health_changed.emit(health, max_health)
+	upgrades_changed.emit(armor_level, wheels_level)
+	contract_changed.emit(active_contract)
 
 func toggle_boost() -> void:
 	set_boost(not is_boosted)
@@ -120,16 +280,11 @@ func _physics_process(delta: float) -> void:
 			model.update_animation(delta, false, 0.0, walk_phase)
 		return
 
-	var current_move_speed: float = move_speed
-	var gmm = get_node_or_null("/root/GodModeManager")
-	if gmm:
-		current_move_speed = BASE_SPEED * gmm.caravan_speed_mult
-
-	if is_boosted:
-		current_move_speed *= 10.0
+	var current_move_speed: float = get_effective_speed()
 
 	var step := move_direction.normalized() * (current_move_speed * delta)
 	global_position += step
+	check_contract_delivery(false)
 
 	# Следование рельефу песчаных дюн (высота и наклон повозки)
 	var target_y := DesertGenerator.get_height(global_position.x, global_position.z)
@@ -182,7 +337,7 @@ func _physics_process(delta: float) -> void:
 				se.spawn_dust_puff(fr_pos, 0.35)
 
 	if model:
-		model.update_animation(delta, true, move_speed, walk_phase)
+		model.update_animation(delta, true, current_move_speed, walk_phase)
 
 
 func _check_road_obstacles() -> bool:
@@ -230,8 +385,9 @@ func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_positio
 		return
 	_hit_grace_timer = MIN_DAMAGE_INTERVAL
 
-	health = maxi(0, health - amount)
-	health_changed.emit(health, MAX_HEALTH)
+	var dmg: int = maxi(1, int(round(float(amount) * maxf(0.55, 1.0 - float(armor_level) * 0.15))))
+	health = maxi(0, health - dmg)
+	health_changed.emit(health, max_health)
 
 	_spawn_wood_splinters(hit_position if hit_position != Vector3.ZERO else global_position + Vector3(0.0, 1.0, 0.0), hit_direction)
 
@@ -309,14 +465,15 @@ func _on_caravan_destroyed() -> void:
 
 	# 3. Через 3 секунды восстанавливаем караван и респавним игрока в кузове
 	await get_tree().create_timer(3.0).timeout
-	health = MAX_HEALTH
+	health = max_health
 	is_destroyed = false
-	health_changed.emit(health, MAX_HEALTH)
+	health_changed.emit(health, max_health)
 	caravan_respawned.emit()
 
 # --- СЕТЕВАЯ СИНХРОНИЗАЦИЯ КАРАВАНА ---
 func send_full_sync_to_peer(peer_id: int) -> void:
 	rpc_id(peer_id, "sync_full_caravan_state", global_position, health, is_blocked, is_destroyed, walk_phase, is_boosted)
+	rpc_id(peer_id, "sync_caravan_meta", max_health, armor_level, wheels_level, active_contract)
 
 @rpc("authority", "reliable")
 func sync_full_caravan_state(pos: Vector3, hp: int, blocked: bool, destroyed: bool, s_walk_phase: float = 0.0, boosted: bool = false) -> void:
@@ -326,7 +483,7 @@ func sync_full_caravan_state(pos: Vector3, hp: int, blocked: bool, destroyed: bo
 	walk_phase = s_walk_phase
 	health = hp
 	set_boost(boosted)
-	health_changed.emit(health, MAX_HEALTH)
+	health_changed.emit(health, max_health)
 	if is_blocked != blocked:
 		is_blocked = blocked
 		caravan_blocked_status.emit(is_blocked, "ДОРОГА ЗАБЛОКИРОВАНА!" if is_blocked else "")
@@ -342,7 +499,7 @@ func sync_caravan_state(pos: Vector3, hp: int, blocked: bool, destroyed: bool, s
 		walk_phase = s_walk_phase
 	if health != hp:
 		health = hp
-		health_changed.emit(health, MAX_HEALTH)
+		health_changed.emit(health, max_health)
 	if is_blocked != blocked:
 		is_blocked = blocked
 		caravan_blocked_status.emit(is_blocked, "ДОРОГА ЗАБЛОКИРОВАНА!" if is_blocked else "")
