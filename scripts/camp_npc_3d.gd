@@ -12,6 +12,8 @@ class_name CampNPC3D
 
 enum NPCType { TRADER, MECHANIC, COMMANDER, TRAVELER }
 
+const HumanAnimLib = preload("res://scripts/human_anim_library.gd")
+
 const PRESET_NAMES := {
 	NPCType.TRADER: "Trader",
 	NPCType.MECHANIC: "Mechanic",
@@ -35,6 +37,13 @@ var _head_yaw_cur: float = 0.0
 var _head_pitch_cur: float = 0.0
 var _base_rot_y: float = 0.0
 var _collision_body: StaticBody3D = null
+var _idle_playlist: Array[StringName] = []
+var _idle_idx: int = 0
+var _idle_switch_timer: float = 5.0
+var _wave_cooldown: float = 0.0
+var _is_waving: bool = false
+var _wave_timer: float = 0.0
+var _is_talking: bool = false
 
 
 func _ready() -> void:
@@ -49,6 +58,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	anim_phase += delta * 1.8
 	_update_head_look(delta)
+	_update_npc_behavior_anim(delta)
 
 
 func _build_collision() -> void:
@@ -157,17 +167,12 @@ func _build_model() -> void:
 
 	anim_player = model_root.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if anim_player:
-		var use_friendly: bool = (npc_type == NPCType.TRAVELER or npc_type == NPCType.TRADER)
-		var target_anim: String = "Idle_Friendly" if use_friendly else "Idle"
-		var anim_name: StringName = _find_anim_name(anim_player, target_anim)
-		if anim_name == &"":
-			anim_name = _find_anim_name(anim_player, "Idle")
-		if anim_name != &"":
-			var anim_res: Animation = anim_player.get_animation(anim_name)
-			if anim_res:
-				anim_res.loop_mode = Animation.LOOP_LINEAR
-			anim_player.play(anim_name)
-			anim_player.seek(randf() * 3.5, true)
+		if _skeleton:
+			HumanAnimLib.install_on(anim_player, _skeleton)
+		_setup_npc_playlist()
+		if not _idle_playlist.is_empty():
+			anim_player.play(_idle_playlist[0])
+			anim_player.seek(randf() * 2.5, true)
 
 	if npc_type == NPCType.TRAVELER:
 		var lantern_pt := model_root.find_child("LanternPoint", true, false) as Node3D
@@ -178,6 +183,87 @@ func _build_model() -> void:
 			staff_light.omni_range = 8.0
 			lantern_pt.add_child(staff_light)
 
+
+func _setup_npc_playlist() -> void:
+	_idle_playlist.clear()
+	var wanted: Array[String] = []
+	match npc_type:
+		NPCType.TRADER:
+			wanted = ["Idle_Friendly", "Idle_ArmsCrossed", "Idle_InspectWatch"]
+		NPCType.MECHANIC:
+			wanted = ["Idle_Tinker", "Idle_InspectWatch", "Idle"]
+		NPCType.COMMANDER:
+			wanted = ["Idle_Lookout", "Idle_ArmsCrossed", "Idle"]
+		NPCType.TRAVELER:
+			wanted = ["Idle_WarmHands", "Idle_Lookout", "Idle_Friendly"]
+		_:
+			wanted = ["Idle", "Idle_ArmsCrossed"]
+	for w_name in wanted:
+		var found := _find_anim_name(anim_player, w_name)
+		if found != &"":
+			var a_res := anim_player.get_animation(found)
+			if a_res:
+				a_res.loop_mode = Animation.LOOP_LINEAR
+			if not _idle_playlist.has(found):
+				_idle_playlist.append(found)
+	if _idle_playlist.is_empty():
+		var fb := _find_anim_name(anim_player, "Idle")
+		if fb != &"":
+			_idle_playlist.append(fb)
+	_idle_switch_timer = randf_range(4.5, 8.0)
+
+func _update_npc_behavior_anim(delta: float) -> void:
+	if not anim_player or not is_inside_tree():
+		return
+	if _wave_cooldown > 0.0:
+		_wave_cooldown = maxf(0.0, _wave_cooldown - delta)
+
+	if _is_waving:
+		_wave_timer -= delta
+		if _wave_timer <= 0.0:
+			_is_waving = false
+		else:
+			return
+
+	var min_d := INF
+	var dialogue_open := false
+	for p in get_tree().get_nodes_in_group("player"):
+		if p is Node3D and is_instance_valid(p) and not (p.get("is_dead") == true):
+			var d := global_position.distance_to((p as Node3D).global_position)
+			if d < min_d:
+				min_d = d
+			if d < 5.0:
+				var hud_n := p.get_node_or_null("HUD")
+				var dlg := hud_n.get("camp_dialogue_ui") as Control if hud_n else null
+				if dlg and dlg.visible:
+					dialogue_open = true
+
+	if dialogue_open:
+		var talk_anim := _find_anim_name(anim_player, "Gesture_Talk")
+		if talk_anim != &"" and anim_player.current_animation != talk_anim:
+			_is_talking = true
+			anim_player.play(talk_anim, 0.35)
+		return
+	elif _is_talking:
+		_is_talking = false
+		if not _idle_playlist.is_empty():
+			anim_player.play(_idle_playlist[_idle_idx % _idle_playlist.size()], 0.40)
+
+	if min_d < 10.5 and min_d > 3.2 and _wave_cooldown <= 0.0:
+		var wave_anim := _find_anim_name(anim_player, "Gesture_Wave")
+		if wave_anim != &"":
+			_is_waving = true
+			_wave_timer = 1.45
+			_wave_cooldown = 18.0
+			anim_player.play(wave_anim, 0.25)
+			return
+
+	if _idle_playlist.size() > 1:
+		_idle_switch_timer -= delta
+		if _idle_switch_timer <= 0.0:
+			_idle_switch_timer = randf_range(5.0, 8.5)
+			_idle_idx = (_idle_idx + 1) % _idle_playlist.size()
+			anim_player.play(_idle_playlist[_idle_idx], 0.45)
 
 static func _find_anim_name(ap: AnimationPlayer, wanted: String) -> StringName:
 	if ap.has_animation(wanted):

@@ -9,15 +9,32 @@ var force_reload_stop : bool = false
 # Exposed normalized progress (0..1) for procedural multi-phase reload animations
 var reload_progress : float = 0.0
 var part_progress : float = 0.0
+var _played_stage1 : bool = false
+var _played_stage2 : bool = false
+var _played_stage3 : bool = false
 
 var current_weapon : WeaponSlot
 @onready var weapon_manager : Node3D = %WeaponManager
 var _snd_click : AudioStream = preload("res://assets/audio/reload_click.wav")
 
+func is_final_part() -> bool:
+	if not current_weapon or not current_weapon.resources:
+		return true
+	var res := current_weapon.resources
+	var total_parts: int = maxi(1, res.nb_parts_needed)
+	if current_part_index >= total_parts - 1:
+		return true
+	var per_part_ammo: int = maxi(1, res.total_ammo_in_mag_ref / total_parts)
+	var reserve: int = int(weapon_manager.ammo_manager.ammo_dict.get(res.ammo_type, 0)) if weapon_manager and weapon_manager.ammo_manager else 0
+	return reserve < per_part_ammo * 2
+
 func get_current_weapon(current_weapon_ref : WeaponSlot) -> void:
 	current_weapon = current_weapon_ref
 	reload_progress = 0.0
 	part_progress = 0.0
+	_played_stage1 = false
+	_played_stage2 = false
+	_played_stage3 = false
 
 func _process(delta : float) -> void:
 	if current_weapon and current_weapon.resources:
@@ -65,6 +82,12 @@ func reload_start() -> void:
 				start_reload_timer = true
 				reload_progress = 0.0
 				part_progress = 0.0
+				_played_stage1 = false
+				_played_stage2 = false
+				_played_stage3 = false
+				var p_node := weapon_manager.get_parent() if weapon_manager else null
+				if p_node and p_node.get("third_person_model") and p_node.third_person_model.has_method("play_reload"):
+					p_node.third_person_model.play_reload()
 
 func reload_follow(delta : float) -> void:
 	var res := current_weapon.resources
@@ -73,23 +96,24 @@ func reload_follow(delta : float) -> void:
 
 	if play_sound_and_anim:
 		play_sound_and_anim = false
-		if res.reload_sound:
+		if res.reload_sound and current_part_index == 0:
 			weapon_manager.weapon_sound_management(res.reload_sound, res.reload_sound_speed)
 		else:
-			weapon_manager.weapon_sound_management(_snd_click, 1.0 if current_part_index == 0 else 1.15)
+			weapon_manager.weapon_sound_management(_snd_click, 0.92 if current_part_index == 0 else 1.18)
 		weapon_manager.anim_manager.play_animation("ReloadAnim%s" % res.weapon_name, res.reload_anim_speed, true)
 
 	if reload_time > 0.0:
 		reload_time -= delta
 		part_progress = clampf(1.0 - (reload_time / per_part), 0.0, 1.0)
 		reload_progress = clampf((float(current_part_index) + part_progress) / float(total_parts), 0.0, 1.0)
+		_process_stage_cues(res.weapon_name)
 	else:
 		if current_part_index < total_parts:
 			if total_parts == 1:
 				one_part_reload_calculus()
 			else:
 				multi_part_reload_calculus()
-			weapon_manager.weapon_sound_management(_snd_click, 1.25)
+			weapon_manager.weapon_sound_management(_snd_click, 1.30)
 
 			current_part_index += 1
 			if current_part_index < total_parts and not force_reload_stop:
@@ -105,6 +129,41 @@ func reload_follow(delta : float) -> void:
 			start_reload_timer = false
 			reload_progress = 0.0
 			part_progress = 0.0
+
+func _process_stage_cues(w_name: String) -> void:
+	if w_name == "Pistol":
+		if not _played_stage1 and reload_progress >= 0.24:
+			_played_stage1 = true
+			weapon_manager.weapon_sound_management(_snd_click, 0.85)
+			if weapon_manager.has_method("spawn_revolver_spent_shells"):
+				weapon_manager.spawn_revolver_spent_shells()
+		if not _played_stage2 and reload_progress >= 0.60:
+			_played_stage2 = true
+			weapon_manager.weapon_sound_management(_snd_click, 1.22)
+		if not _played_stage3 and reload_progress >= 0.84:
+			_played_stage3 = true
+			weapon_manager.weapon_sound_management(_snd_click, 1.48)
+	elif w_name == "AssaultRifle" or w_name == "SniperRifle":
+		if not _played_stage1 and reload_progress >= 0.22:
+			_played_stage1 = true
+			weapon_manager.weapon_sound_management(_snd_click, 0.82)
+		if not _played_stage2 and reload_progress >= 0.54:
+			_played_stage2 = true
+			weapon_manager.weapon_sound_management(_snd_click, 1.15)
+		if not _played_stage3 and reload_progress >= 0.78:
+			_played_stage3 = true
+			weapon_manager.weapon_sound_management(_snd_click, 1.42)
+	elif w_name == "Shotgun":
+		if is_final_part() and not _played_stage3 and part_progress >= 0.70:
+			_played_stage3 = true
+			weapon_manager.weapon_sound_management(_snd_click, 0.78)
+	elif w_name == "RocketLauncher":
+		if not _played_stage1 and reload_progress >= 0.45:
+			_played_stage1 = true
+			weapon_manager.weapon_sound_management(_snd_click, 0.76)
+		if not _played_stage2 and reload_progress >= 0.78:
+			_played_stage2 = true
+			weapon_manager.weapon_sound_management(_snd_click, 1.10)
 
 func one_part_reload_calculus() -> void:
 	var res := current_weapon.resources

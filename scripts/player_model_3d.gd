@@ -6,6 +6,7 @@ class_name PlayerModel3D
 # =========================================================================
 
 const MODEL_CHARACTER = preload("res://models/humans/human_courier.glb")
+const HumanAnimLib = preload("res://scripts/human_anim_library.gd")
 
 const MODEL_REVOLVER = preload("res://models/weapons/Revolver.glb")
 const MODEL_SHOTGUN  = preload("res://models/weapons/Shotgun.glb")
@@ -28,6 +29,8 @@ var current_weapon_name : String = "Pistol"
 var is_first_person     : bool = false
 var is_kicking          : bool = false
 var kick_timer          : float = 0.0
+var is_reloading_3p     : bool = false
+var reload_3p_timer     : float = 0.0
 
 var _crouch_blend       : float = 0.0
 var _shoot_recoil       : float = 0.0
@@ -87,13 +90,15 @@ func _build_model() -> void:
 	anim_player = char_instance.find_child("AnimationPlayer", true, false) as AnimationPlayer
 
 	if anim_player:
-		for key in ["Idle", "Walk", "Run", "Kick"]:
+		if skeleton:
+			HumanAnimLib.install_on(anim_player, skeleton)
+		for key in ["Idle", "Walk", "Run", "Kick", "Crouch_Idle", "Crouch_Walk", "Reload_3P"]:
 			var found: StringName = _find_anim_name(anim_player, key)
 			if found != &"":
 				_anim_cache[key] = found
 				var anim_res: Animation = anim_player.get_animation(found)
 				if anim_res:
-					anim_res.loop_mode = Animation.LOOP_NONE if key == "Kick" else Animation.LOOP_LINEAR
+					anim_res.loop_mode = Animation.LOOP_NONE if (key == "Kick" or key == "Reload_3P") else Animation.LOOP_LINEAR
 		if _anim_cache.has("Idle"):
 			anim_player.play(_anim_cache["Idle"])
 
@@ -154,7 +159,8 @@ func update_animation(delta: float, moving: bool, velocity_length: float, is_cro
 
 	var target_crouch: float = 1.0 if is_crouching else 0.0
 	_crouch_blend = lerpf(_crouch_blend, target_crouch, minf(delta * 12.0, 1.0))
-	char_instance.position.y = -_crouch_blend * 0.28
+	var has_skel_crouch: bool = _anim_cache.has("Crouch_Idle")
+	char_instance.position.y = 0.0 if has_skel_crouch else (-_crouch_blend * 0.28)
 	char_instance.position.z = 0.18 if is_first_person else 0.0
 
 	if is_kicking:
@@ -166,12 +172,25 @@ func update_animation(delta: float, moving: bool, velocity_length: float, is_cro
 			_play_anim("Kick", 0.08, 1.0)
 			return
 
-	var target_anim: String = "Idle"
+	if is_reloading_3p:
+		reload_3p_timer -= delta
+		if reload_3p_timer <= 0.0:
+			is_reloading_3p = false
+		else:
+			current_anim = "Reload_3P"
+			_play_anim("Reload_3P", 0.10, 1.0)
+			return
+
+	var target_anim: String = "Crouch_Idle" if (is_crouching and has_skel_crouch) else "Idle"
 	var speed_scale: float = 1.0
 	if moving and velocity_length > 0.15:
-		var is_running: bool = velocity_length > 4.5
-		target_anim = "Run" if is_running else "Walk"
-		speed_scale = clampf(velocity_length / 6.2, 0.85, 1.5) if is_running else clampf(velocity_length / 3.2, 0.75, 1.45)
+		if is_crouching and _anim_cache.has("Crouch_Walk"):
+			target_anim = "Crouch_Walk"
+			speed_scale = clampf(velocity_length / 2.6, 0.7, 1.4)
+		else:
+			var is_running: bool = velocity_length > 4.5
+			target_anim = "Run" if is_running else "Walk"
+			speed_scale = clampf(velocity_length / 6.2, 0.85, 1.5) if is_running else clampf(velocity_length / 3.2, 0.75, 1.45)
 
 	current_anim = target_anim
 	_play_anim(target_anim, 0.14, speed_scale)
@@ -193,6 +212,13 @@ func play_kick() -> void:
 	if anim_player and _anim_cache.has("Kick"):
 		anim_player.stop()
 		_play_anim("Kick", 0.05, 1.0)
+
+func play_reload() -> void:
+	is_reloading_3p = true
+	reload_3p_timer = 1.25
+	current_anim = "Reload_3P"
+	if anim_player and _anim_cache.has("Reload_3P"):
+		_play_anim("Reload_3P", 0.10, 1.0)
 
 
 func set_weapon(weapon_name: String) -> void:

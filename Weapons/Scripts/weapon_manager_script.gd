@@ -98,6 +98,17 @@ var _muzzle_lights: Dictionary = {} # WeaponSlot -> OmniLight3D
 var _eject_points: Dictionary = {}  # WeaponSlot -> Node3D
 var _moving_parts: Dictionary = {}  # WeaponSlot -> Node3D
 var _moving_part_base_pos: Dictionary = {} # WeaponSlot -> Vector3
+var _moving_part_base_rot: Dictionary = {} # WeaponSlot -> Vector3
+var _left_arms: Dictionary = {}     # WeaponSlot -> Node3D
+var _left_arm_base_pos: Dictionary = {} # WeaponSlot -> Vector3
+var _left_arm_base_rot: Dictionary = {} # WeaponSlot -> Vector3
+var _right_arms: Dictionary = {}    # WeaponSlot -> Node3D
+var _mag_parts: Dictionary = {}     # WeaponSlot -> Node3D
+var _mag_part_base_pos: Dictionary = {} # WeaponSlot -> Vector3
+var _mag_part_base_rot: Dictionary = {} # WeaponSlot -> Vector3
+var _reload_shells: Dictionary = {} # WeaponSlot -> Node3D
+var _reload_shell_base_pos: Dictionary = {} # WeaponSlot -> Vector3
+var _reload_shell_base_rot: Dictionary = {} # WeaponSlot -> Vector3
 var _right_grips: Dictionary = {}   # WeaponSlot -> Node3D
 var _left_grips: Dictionary = {}    # WeaponSlot -> Node3D
 var _base_fov: float = 90.0
@@ -138,6 +149,36 @@ func get_moving_part(slot: WeaponSlot) -> Node3D:
 
 func get_moving_part_base_pos(slot: WeaponSlot) -> Vector3:
 	return _moving_part_base_pos.get(slot, Vector3.ZERO)
+
+func get_moving_part_base_rot(slot: WeaponSlot) -> Vector3:
+	return _moving_part_base_rot.get(slot, Vector3.ZERO)
+
+func get_left_arm(slot: WeaponSlot) -> Node3D:
+	return _left_arms.get(slot, null) as Node3D
+
+func get_left_arm_base_pos(slot: WeaponSlot) -> Vector3:
+	return _left_arm_base_pos.get(slot, Vector3.ZERO)
+
+func get_left_arm_base_rot(slot: WeaponSlot) -> Vector3:
+	return _left_arm_base_rot.get(slot, Vector3.ZERO)
+
+func get_mag_part(slot: WeaponSlot) -> Node3D:
+	return _mag_parts.get(slot, null) as Node3D
+
+func get_mag_part_base_pos(slot: WeaponSlot) -> Vector3:
+	return _mag_part_base_pos.get(slot, Vector3.ZERO)
+
+func get_mag_part_base_rot(slot: WeaponSlot) -> Vector3:
+	return _mag_part_base_rot.get(slot, Vector3.ZERO)
+
+func get_reload_shell(slot: WeaponSlot) -> Node3D:
+	return _reload_shells.get(slot, null) as Node3D
+
+func get_reload_shell_base_pos(slot: WeaponSlot) -> Vector3:
+	return _reload_shell_base_pos.get(slot, Vector3.ZERO)
+
+func get_reload_shell_base_rot(slot: WeaponSlot) -> Vector3:
+	return _reload_shell_base_rot.get(slot, Vector3.ZERO)
 
 func _set_viewmodel_layers_recursive(node: Node) -> void:
 	if node is MeshInstance3D:
@@ -188,7 +229,19 @@ func _rebuild_slot_with_postapoc_glb(slot: WeaponSlot) -> void:
 		slot.resources.total_ammo_in_mag = mag_shots * pellets
 		if w_name == "Shotgun":
 			slot.resources.nb_parts_needed = mag_shots
-			slot.resources.reload_time_per_part = 0.28
+			slot.resources.reload_time_per_part = 0.36
+		elif w_name == "AssaultRifle":
+			slot.resources.nb_parts_needed = 1
+			slot.resources.reload_time_per_part = 1.85
+		elif w_name == "Pistol":
+			slot.resources.nb_parts_needed = 1
+			slot.resources.reload_time_per_part = 1.95
+		elif w_name == "SniperRifle":
+			slot.resources.nb_parts_needed = 1
+			slot.resources.reload_time_per_part = 2.10
+		elif w_name == "RocketLauncher":
+			slot.resources.nb_parts_needed = 1
+			slot.resources.reload_time_per_part = 2.05
 		else:
 			slot.resources.nb_parts_needed = 1
 
@@ -226,6 +279,10 @@ func _rebuild_slot_with_postapoc_glb(slot: WeaponSlot) -> void:
 		var muzzle_node := inst.find_child("MuzzlePoint", true, false) as Node3D
 		var eject_node := inst.find_child("EjectPoint", true, false) as Node3D
 		var moving_node := inst.find_child("MovingPart", true, false) as Node3D
+		var arm_l_node := inst.find_child("FP_Arm_L", true, false) as Node3D
+		var arm_r_node := inst.find_child("FP_Arm_R", true, false) as Node3D
+		var mag_node := inst.find_child("MagPart", true, false) as Node3D
+		var shell_node := inst.find_child("ReloadShell", true, false) as Node3D
 		var r_grip_node := inst.find_child("RightGripPoint", true, false) as Node3D
 		var l_grip_node := inst.find_child("LeftGripPoint", true, false) as Node3D
 
@@ -244,6 +301,22 @@ func _rebuild_slot_with_postapoc_glb(slot: WeaponSlot) -> void:
 		if moving_node:
 			_moving_parts[slot] = moving_node
 			_moving_part_base_pos[slot] = moving_node.position
+			_moving_part_base_rot[slot] = moving_node.rotation
+		if arm_l_node:
+			_left_arms[slot] = arm_l_node
+			_left_arm_base_pos[slot] = arm_l_node.position
+			_left_arm_base_rot[slot] = arm_l_node.rotation
+		if arm_r_node:
+			_right_arms[slot] = arm_r_node
+		if mag_node:
+			_mag_parts[slot] = mag_node
+			_mag_part_base_pos[slot] = mag_node.position
+			_mag_part_base_rot[slot] = mag_node.rotation
+		if shell_node:
+			_reload_shells[slot] = shell_node
+			_reload_shell_base_pos[slot] = shell_node.position
+			_reload_shell_base_rot[slot] = shell_node.rotation
+			shell_node.visible = false
 		if r_grip_node:
 			_right_grips[slot] = r_grip_node
 		if l_grip_node:
@@ -302,6 +375,45 @@ func flash_muzzle_light() -> void:
 		var tw := create_tween()
 		tw.tween_interval(0.05)
 		tw.tween_callback(func(): if is_instance_valid(ml): ml.visible = false)
+
+func spawn_revolver_spent_shells() -> void:
+	if not current_weapon or not is_inside_tree() or not weapon_container:
+		return
+	var eject_node := _eject_points.get(current_weapon, null) as Node3D
+	var spawn_xform: Transform3D = eject_node.global_transform if (eject_node and is_instance_valid(eject_node)) else current_weapon.model.global_transform
+	for i in range(6):
+		var shell := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.0045
+		cyl.bottom_radius = 0.0050
+		cyl.height = 0.028
+		cyl.radial_segments = 8
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.84, 0.65, 0.24)
+		mat.metallic = 0.90
+		mat.roughness = 0.26
+		cyl.material = mat
+		shell.mesh = cyl
+		shell.layers = 2
+		shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		weapon_container.add_child(shell)
+		shell.global_transform = spawn_xform
+		shell.position += Vector3(randf_range(-0.02, 0.02), randf_range(-0.01, 0.01), randf_range(-0.02, 0.02))
+		var vel := Vector3(randf_range(-0.35, 0.25), randf_range(-0.3, 0.25), randf_range(0.55, 1.05))
+		var spin := Vector3(randf_range(-12.0, 12.0), randf_range(-12.0, 12.0), randf_range(-12.0, 12.0))
+		var elapsed := {"t": 0.0}
+		var tw := create_tween()
+		tw.tween_method(func(dt_norm: float):
+			if not is_instance_valid(shell):
+				return
+			var t: float = dt_norm * 0.45
+			var dt: float = maxf(0.0, t - elapsed["t"])
+			elapsed["t"] = t
+			vel.y -= 8.5 * dt
+			shell.position += vel * dt
+			shell.rotation += spin * dt
+		, 0.0, 1.0, 0.45)
+		tw.tween_callback(func(): if is_instance_valid(shell): shell.queue_free())
 
 func spawn_ejected_shell() -> void:
 	if not current_weapon or not current_weapon.resources:

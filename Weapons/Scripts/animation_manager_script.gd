@@ -30,88 +30,192 @@ func get_current_weapon(current_weapon_ref : WeaponSlot) -> void:
 	_recoil_rot = Vector3.ZERO
 	_moving_part_kick = 0.0
 
-func _compute_reload_pose(w_name: String, rp: float, pp: float) -> Dictionary:
+static func _ease(t: float) -> float:
+	var c := clampf(t, 0.0, 1.0)
+	return c * c * (3.0 - 2.0 * c)
+
+static func _bell(t: float) -> float:
+	return sin(clampf(t, 0.0, 1.0) * PI)
+
+func _compute_reload_pose(w_name: String, rp: float, pp: float, is_final_part: bool = true) -> Dictionary:
 	var pos := Vector3.ZERO
 	var rot := Vector3.ZERO
 	var mp_off := Vector3.ZERO
 	var mp_rot := Vector3.ZERO
+	var arm_l_off := Vector3.ZERO
+	var arm_l_rot := Vector3.ZERO
+	var mag_off := Vector3.ZERO
+	var mag_rot := Vector3.ZERO
+	var mag_vis := true
+	var shell_off := Vector3.ZERO
+	var shell_rot := Vector3.ZERO
+	var shell_vis := false
 
 	match w_name:
 		"AssaultRifle":
-			if rp < 0.18:
-				var k := rp / 0.18
-				pos = Vector3(-0.03, -0.02, 0.02) * k
-				rot = Vector3(0.20, 0.22, 0.48) * k
-			elif rp < 0.42:
-				var k := sin(((rp - 0.18) / 0.24) * PI)
-				pos = Vector3(-0.03, -0.02 - 0.07 * k, 0.03)
-				rot = Vector3(0.20 - 0.25 * k, 0.22, 0.48)
-			elif rp < 0.68:
-				var k := sin(((rp - 0.42) / 0.26) * PI)
-				pos = Vector3(-0.03, -0.03 + 0.045 * k, 0.02)
-				rot = Vector3(0.22 + 0.14 * k, 0.20, 0.45)
-			elif rp < 0.90:
-				var k := sin(((rp - 0.68) / 0.22) * PI)
-				pos = Vector3(-0.015, -0.01, 0.04 * k)
-				rot = Vector3(0.12, 0.08, 0.22 * (1.0 - k))
-				mp_off = Vector3(0.0, 0.0, 0.068 * k)
+			# 0.00-0.16: наклон, 0.16-0.38: левая рука снимает магазин, 0.38-0.66: новый магазин,
+			# 0.66-0.88: взвод затвора левой рукой, 0.88-1.00: возврат
+			if rp < 0.16:
+				var k := _ease(rp / 0.16)
+				pos = Vector3(-0.032, -0.025, 0.022) * k
+				rot = Vector3(0.20, 0.24, 0.48) * k
+				arm_l_off = Vector3(0.02, -0.04, 0.07) * k
+				arm_l_rot = Vector3(-0.18, 0.0, 0.18) * k
+			elif rp < 0.38:
+				var k := _ease((rp - 0.16) / 0.22)
+				pos = Vector3(-0.032, -0.025 - 0.025 * sin(k * PI), 0.022)
+				rot = Vector3(0.20 - 0.08 * sin(k * PI), 0.24, 0.48)
+				arm_l_off = Vector3(0.02, -0.04 - 0.18 * k, 0.07 - 0.03 * k)
+				arm_l_rot = Vector3(-0.18 - 0.20 * k, 0.0, 0.18)
+				mag_off = Vector3(0.0, -0.22 * k, -0.04 * k)
+				mag_rot = Vector3(0.28 * k, 0.0, 0.0)
+				mag_vis = rp < 0.33
+			elif rp < 0.66:
+				var k := _ease((rp - 0.38) / 0.28)
+				var bump := sin(clampf((k - 0.78) / 0.22, 0.0, 1.0) * PI)
+				pos = Vector3(-0.032, -0.025 + 0.030 * bump, 0.022)
+				rot = Vector3(0.20 + 0.10 * bump, 0.24, 0.48)
+				arm_l_off = Vector3(0.02, -0.22 * (1.0 - k) - 0.03, 0.04 + 0.03 * k)
+				arm_l_rot = Vector3(-0.38 * (1.0 - k) - 0.12, 0.0, 0.18)
+				mag_off = Vector3(0.0, -0.20 * (1.0 - k), -0.03 * (1.0 - k))
+				mag_rot = Vector3(0.22 * (1.0 - k), 0.0, 0.0)
+				mag_vis = rp > 0.43
+			elif rp < 0.88:
+				var k := (rp - 0.66) / 0.22
+				var rack := _bell(k)
+				pos = Vector3(-0.024 * (1.0 - k * 0.4), -0.015, 0.032 * rack)
+				rot = Vector3(0.14, 0.12 * (1.0 - k), 0.32 * (1.0 - k * 0.5))
+				arm_l_off = Vector3(0.06 * rack, 0.04 * rack, 0.15 + 0.06 * rack)
+				arm_l_rot = Vector3(-0.15, -0.25 * rack, 0.32 * rack)
+				mp_off = Vector3(0.0, 0.0, 0.072 * rack)
 			else:
-				var k := 1.0 - (rp - 0.90) / 0.10
-				pos = Vector3(-0.01, -0.01, 0.0) * k
-				rot = Vector3(0.08, 0.05, 0.10) * k
+				var k := 1.0 - _ease((rp - 0.88) / 0.12)
+				pos = Vector3(-0.014, -0.015, 0.0) * k
+				rot = Vector3(0.14, 0.0, 0.16) * k
+				arm_l_off = Vector3(0.02, -0.02, 0.04) * k
 		"Pistol":
-			if rp < 0.22:
-				var k := rp / 0.22
-				pos = Vector3(-0.04, -0.02, 0.04) * k
-				rot = Vector3(0.45, 0.25, 0.55) * k
-				mp_off = Vector3(-0.034 * k, 0.0, 0.0)
+			# 0.00-0.20: откидывание барабана влево, 0.20-0.46: ствол вверх + выброс гильз (MagPart),
+			# 0.46-0.78: ствол вниз + спидлоадер левой рукой, 0.78-1.00: захлопывание кистью
+			if rp < 0.20:
+				var k := _ease(rp / 0.20)
+				pos = Vector3(-0.045, -0.025, 0.035) * k
+				rot = Vector3(0.28, 0.28, 0.72) * k
+				mp_off = Vector3(-0.036 * k, 0.0, 0.0)
+				mag_off = mp_off
+				arm_l_off = Vector3(-0.05, 0.06, -0.04) * k
+			elif rp < 0.46:
+				var k := _ease((rp - 0.20) / 0.26)
+				var eject := _bell((rp - 0.26) / 0.20)
+				pos = Vector3(-0.045, -0.010 + 0.030 * eject, 0.040)
+				rot = Vector3(0.28 + 0.58 * sin(k * PI * 0.5), 0.28, 0.72)
+				mp_off = Vector3(-0.036, 0.0, 0.0)
+				mag_off = Vector3(-0.036, 0.0, 0.08 * eject)
+				mag_vis = rp < 0.36
+				arm_l_off = Vector3(-0.04, 0.09, -0.08 + 0.05 * eject)
+				arm_l_rot = Vector3(0.18 * eject, 0.0, 0.22)
 			elif rp < 0.78:
-				var pulse := absf(sin(((rp - 0.22) / 0.56) * PI * 3.0))
-				pos = Vector3(-0.04, -0.02 - 0.025 * pulse, 0.04)
-				rot = Vector3(0.45 + 0.12 * pulse, 0.25, 0.55)
-				mp_off = Vector3(-0.034, 0.0, 0.0)
-				mp_rot = Vector3(0.0, 0.0, rp * TAU * 1.5)
+				var k := _ease((rp - 0.46) / 0.32)
+				var seat := sin(clampf((k - 0.65) / 0.35, 0.0, 1.0) * PI)
+				pos = Vector3(-0.045, -0.020 - 0.020 * seat, 0.040)
+				rot = Vector3(0.55 - 0.80 * k, 0.28, 0.68)
+				mp_off = Vector3(-0.036, 0.0, 0.0)
+				mp_rot = Vector3(0.0, 0.0, k * TAU * 0.6)
+				mag_off = Vector3(-0.036, -0.08 * (1.0 - k), 0.06 * (1.0 - k))
+				mag_rot = mp_rot
+				mag_vis = rp > 0.52
+				arm_l_off = Vector3(-0.04, -0.14 * (1.0 - k) + 0.04, -0.02)
 			else:
-				var k := (rp - 0.78) / 0.22
-				var snap := sin(k * PI)
-				pos = Vector3(-0.04 * (1.0 - k), -0.02 * (1.0 - k), 0.04 * (1.0 - k))
-				rot = Vector3(0.45 * (1.0 - k), 0.25 * (1.0 - k), 0.55 * (1.0 - k) - 0.28 * snap)
-				mp_off = Vector3(-0.034 * (1.0 - k), 0.0, 0.0)
+				var k := _ease((rp - 0.78) / 0.22)
+				var flick := sin(k * PI)
+				pos = Vector3(-0.045 * (1.0 - k), -0.020 * (1.0 - k), 0.040 * (1.0 - k))
+				rot = Vector3(-0.25 * (1.0 - k), 0.28 * (1.0 - k), 0.68 * (1.0 - k) - 0.38 * flick)
+				mp_off = Vector3(-0.036 * (1.0 - k), 0.0, 0.0)
+				mag_off = mp_off
 		"Shotgun":
+			# Поворот окна заряжания + подача красной гильзы ReloadShell левой рукой + помпа на последнем патроне
 			var enter_k := minf(1.0, rp * 4.5)
-			var exit_k := 1.0 if rp < 0.82 else (1.0 - (rp - 0.82) / 0.18)
+			var exit_k := 1.0 if rp < 0.84 else (1.0 - _ease((rp - 0.84) / 0.16))
 			var env := enter_k * exit_k
-			var feed := sin(pp * PI)
-			pos = Vector3(-0.035 * env, -0.035 * env + 0.032 * feed, 0.025 * env)
-			rot = Vector3(0.34 * env + 0.08 * feed, 0.18 * env, 0.44 * env)
-			if rp > 0.80:
-				var rack := sin(((rp - 0.80) / 0.20) * PI)
-				mp_off = Vector3(0.0, 0.0, 0.075 * rack)
-		"SniperRifle":
-			if rp < 0.25:
-				var k := rp / 0.25
-				pos = Vector3(-0.02, -0.03, 0.03) * k
-				rot = Vector3(0.18, 0.20, 0.40) * k
-				mp_off = Vector3(0.0, 0.0, 0.065 * k)
-			elif rp < 0.72:
-				var dip := sin(((rp - 0.25) / 0.47) * PI)
-				pos = Vector3(-0.02, -0.03 - 0.08 * dip, 0.03)
-				rot = Vector3(0.18 - 0.22 * dip, 0.20, 0.40)
-				mp_off = Vector3(0.0, 0.0, 0.065)
+			var feed := _bell(pp / 0.75) if (is_final_part and pp < 0.75) else _bell(pp)
+			pos = Vector3(-0.040 * env, -0.035 * env + 0.030 * feed, 0.028 * env)
+			rot = Vector3(0.36 * env + 0.09 * feed, 0.20 * env, 0.52 * env)
+			if is_final_part and pp >= 0.62:
+				var rack := _bell((pp - 0.62) / 0.38)
+				mp_off = Vector3(0.0, 0.0, 0.082 * rack)
+				arm_l_off = Vector3(0.0, 0.0, 0.082 * rack)
+				shell_vis = false
 			else:
-				var k := 1.0 - (rp - 0.72) / 0.28
-				pos = Vector3(-0.02, -0.03, 0.03) * k
-				rot = Vector3(0.18, 0.20, 0.40) * k
-				mp_off = Vector3(0.0, 0.0, 0.065 * k)
+				arm_l_off = Vector3(-0.02 * env, -0.15 * (1.0 - feed) * env, 0.16 * feed * env)
+				arm_l_rot = Vector3(-0.24 * feed * env, 0.0, 0.18 * env)
+				shell_vis = env > 0.25 and pp < 0.86
+				shell_off = arm_l_off + Vector3(0.0, 0.02 * feed, 0.03 * feed)
+				shell_rot = Vector3(0.25 * feed, 0.0, 0.0)
+		"SniperRifle":
+			# 0.00-0.22: поворот и отвод затвора, 0.22-0.72: смена MagPart левой рукой, 0.72-1.00: досыл и запирание затвора
+			if rp < 0.22:
+				var k := _ease(rp / 0.22)
+				var lift := clampf(k * 2.0, 0.0, 1.0)
+				var pull := clampf((k - 0.35) / 0.65, 0.0, 1.0)
+				pos = Vector3(-0.025, -0.030, 0.030) * k
+				rot = Vector3(0.18, 0.20, 0.42) * k
+				mp_off = Vector3(0.0, 0.0, 0.070 * pull)
+				mp_rot = Vector3(0.0, 0.0, 0.85 * lift)
+			elif rp < 0.72:
+				var local_t := (rp - 0.22) / 0.50
+				var dip := _bell(local_t)
+				pos = Vector3(-0.025, -0.030 - 0.065 * dip, 0.030)
+				rot = Vector3(0.18 - 0.18 * dip, 0.20, 0.42)
+				mp_off = Vector3(0.0, 0.0, 0.070)
+				mp_rot = Vector3(0.0, 0.0, 0.85)
+				if local_t < 0.48:
+					var mk := _ease(local_t / 0.48)
+					mag_off = Vector3(0.0, -0.18 * mk, 0.0)
+					arm_l_off = Vector3(0.0, -0.16 * mk - 0.03, 0.16)
+					mag_vis = local_t < 0.42
+				else:
+					var mk := _ease((local_t - 0.48) / 0.52)
+					mag_off = Vector3(0.0, -0.18 * (1.0 - mk), 0.0)
+					arm_l_off = Vector3(0.0, -0.16 * (1.0 - mk) - 0.03, 0.16)
+					mag_vis = local_t > 0.54
+			else:
+				var k := _ease((rp - 0.72) / 0.28)
+				var push := clampf(k / 0.55, 0.0, 1.0)
+				var lock := clampf((k - 0.55) / 0.45, 0.0, 1.0)
+				pos = Vector3(-0.025, -0.030, 0.030) * (1.0 - k)
+				rot = Vector3(0.18, 0.20, 0.42) * (1.0 - k)
+				mp_off = Vector3(0.0, 0.0, 0.070 * (1.0 - push))
+				mp_rot = Vector3(0.0, 0.0, 0.85 * (1.0 - lock))
+				arm_l_off = Vector3(0.0, -0.03 * (1.0 - k), 0.16 * (1.0 - k))
 		"RocketLauncher":
-			var dip := sin(rp * PI)
-			pos = Vector3(0.02 * dip, -0.11 * dip, 0.05 * dip)
-			rot = Vector3(-0.48 * dip, 0.22 * dip, -0.15 * dip)
-			if rp > 0.35:
-				var load_k := clampf((rp - 0.35) / 0.45, 0.0, 1.0)
-				mp_off = Vector3(0.0, 0.0, -0.22 * (1.0 - load_k))
+			# 0.00-0.30: опускание трубы вперёд, 0.30-0.80: левая рука вводит новую гранату (MovingPart), 0.80-1.00: возврат на плечо
+			var dip := _bell(rp)
+			pos = Vector3(0.03 * dip, -0.11 * dip, 0.05 * dip)
+			rot = Vector3(-0.46 * dip, 0.26 * dip, -0.18 * dip)
+			if rp < 0.30:
+				mp_off = Vector3(0.0, 0.0, -0.28)
+				arm_l_off = Vector3(-0.06, -0.12, -0.05) * _ease(rp / 0.30)
+			elif rp < 0.82:
+				var load_k := _ease((rp - 0.30) / 0.52)
+				mp_off = Vector3(0.0, -0.06 * (1.0 - load_k), -0.32 * (1.0 - load_k))
+				arm_l_off = Vector3(-0.04 * (1.0 - load_k), -0.08 * (1.0 - load_k), -0.18 * (1.0 - load_k))
+			else:
+				var k := 1.0 - _ease((rp - 0.82) / 0.18)
+				pos += Vector3(0.0, 0.015 * k, 0.02 * k)
 
-	return {"pos": pos, "rot": rot, "mp_off": mp_off, "mp_rot": mp_rot}
+	return {
+		"pos": pos,
+		"rot": rot,
+		"mp_off": mp_off,
+		"mp_rot": mp_rot,
+		"arm_l_off": arm_l_off,
+		"arm_l_rot": arm_l_rot,
+		"mag_off": mag_off,
+		"mag_rot": mag_rot,
+		"mag_vis": mag_vis,
+		"shell_off": shell_off,
+		"shell_rot": shell_rot,
+		"shell_vis": shell_vis,
+	}
 
 func _process(delta : float) -> void:
 	if not current_weapon or not current_weapon.model or not current_weapon.resources:
@@ -151,14 +255,31 @@ func _process(delta : float) -> void:
 	var reload_rot := Vector3.ZERO
 	var reload_mp_off := Vector3.ZERO
 	var reload_mp_rot := Vector3.ZERO
+	var reload_arm_l_off := Vector3.ZERO
+	var reload_arm_l_rot := Vector3.ZERO
+	var reload_mag_off := Vector3.ZERO
+	var reload_mag_rot := Vector3.ZERO
+	var reload_mag_vis := true
+	var reload_shell_off := Vector3.ZERO
+	var reload_shell_rot := Vector3.ZERO
+	var reload_shell_vis := false
 	if current_weapon.resources.is_reloading and reload_manager:
 		var rp: float = float(reload_manager.get("reload_progress"))
 		var pp: float = float(reload_manager.get("part_progress"))
-		var r_pose := _compute_reload_pose(w_name, rp, pp)
+		var is_fin: bool = reload_manager.is_final_part() if reload_manager.has_method("is_final_part") else true
+		var r_pose := _compute_reload_pose(w_name, rp, pp, is_fin)
 		reload_pos = r_pose["pos"]
 		reload_rot = r_pose["rot"]
 		reload_mp_off = r_pose["mp_off"]
 		reload_mp_rot = r_pose["mp_rot"]
+		reload_arm_l_off = r_pose["arm_l_off"]
+		reload_arm_l_rot = r_pose["arm_l_rot"]
+		reload_mag_off = r_pose["mag_off"]
+		reload_mag_rot = r_pose["mag_rot"]
+		reload_mag_vis = r_pose["mag_vis"]
+		reload_shell_off = r_pose["shell_off"]
+		reload_shell_rot = r_pose["shell_rot"]
+		reload_shell_vis = r_pose["shell_vis"]
 
 	var sprint_pos := Vector3(-0.06, -0.05, 0.03) * _sprint_blend
 	var sprint_rot := Vector3(-0.18, 0.42, 0.16) * _sprint_blend
@@ -182,22 +303,52 @@ func _process(delta : float) -> void:
 		+ sprint_rot
 	)
 
-	# Animate MovingPart strictly relative to its cached base position!
+	# Animate MovingPart, FP_Arm_L, MagPart, ReloadShell strictly relative to cached base transforms!
 	if weapon_manager:
 		var mp := weapon_manager.get_moving_part(current_weapon)
 		if mp and is_instance_valid(mp):
 			var mp_base: Vector3 = weapon_manager.get_moving_part_base_pos(current_weapon)
+			var mp_base_rot: Vector3 = weapon_manager.get_moving_part_base_rot(current_weapon)
 			if w_name == "Pistol":
 				mp.position = mp_base + reload_mp_off
 				if current_weapon.resources.is_reloading:
-					mp.rotation = reload_mp_rot
+					mp.rotation = mp_base_rot + reload_mp_rot
 				else:
 					mp.rotation.z = lerpf(mp.rotation.z, _revolver_cyl_angle, minf(1.0, delta * 18.0))
 			elif w_name == "Chainsaw":
 				var vib: float = 0.004 if current_weapon.resources.is_shooting else 0.0008
 				mp.position = mp_base + Vector3(sin(Time.get_ticks_msec() * 0.08) * vib, cos(Time.get_ticks_msec() * 0.09) * vib, 0.0)
 			else:
-				mp.position = mp_base + Vector3(0.0, 0.0, _moving_part_kick * 0.055) + reload_mp_off
+				var kick_z: float = _moving_part_kick * 0.055
+				mp.position = mp_base + Vector3(0.0, 0.0, kick_z) + reload_mp_off
+				if w_name == "SniperRifle":
+					mp.rotation = mp_base_rot + reload_mp_rot + Vector3(0.0, 0.0, _moving_part_kick * 0.55)
+				else:
+					mp.rotation = mp_base_rot + reload_mp_rot
+
+		var arm_l := weapon_manager.get_left_arm(current_weapon)
+		if arm_l and is_instance_valid(arm_l):
+			var arm_l_base: Vector3 = weapon_manager.get_left_arm_base_pos(current_weapon)
+			var arm_l_base_r: Vector3 = weapon_manager.get_left_arm_base_rot(current_weapon)
+			var pump_follow: Vector3 = Vector3(0.0, 0.0, _moving_part_kick * 0.055) if (w_name == "Shotgun" and not current_weapon.resources.is_reloading) else Vector3.ZERO
+			arm_l.position = arm_l_base + reload_arm_l_off + pump_follow
+			arm_l.rotation = arm_l_base_r + reload_arm_l_rot
+
+		var mag_p := weapon_manager.get_mag_part(current_weapon)
+		if mag_p and is_instance_valid(mag_p):
+			var mag_base: Vector3 = weapon_manager.get_mag_part_base_pos(current_weapon)
+			var mag_base_r: Vector3 = weapon_manager.get_mag_part_base_rot(current_weapon)
+			mag_p.visible = reload_mag_vis if current_weapon.resources.is_reloading else true
+			mag_p.position = mag_base + reload_mag_off
+			mag_p.rotation = mag_base_r + reload_mag_rot
+
+		var sh_p := weapon_manager.get_reload_shell(current_weapon)
+		if sh_p and is_instance_valid(sh_p):
+			var sh_base: Vector3 = weapon_manager.get_reload_shell_base_pos(current_weapon)
+			var sh_base_r: Vector3 = weapon_manager.get_reload_shell_base_rot(current_weapon)
+			sh_p.visible = reload_shell_vis and current_weapon.resources.is_reloading
+			sh_p.position = sh_base + reload_shell_off
+			sh_p.rotation = sh_base_r + reload_shell_rot
 
 func trigger_shoot_kick(kick_pos: Vector3, kick_rot: Vector3) -> void:
 	_recoil_pos += kick_pos

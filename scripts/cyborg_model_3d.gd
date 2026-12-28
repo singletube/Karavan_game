@@ -42,7 +42,14 @@ var _head_col_shape: CollisionShape3D = null
 # --- Расчленение и рэгдолл ---
 const ZombieRagdollClass = preload("res://scripts/zombie_ragdoll.gd")
 const GoreGibClass = preload("res://scripts/gore_gib.gd")
+const ZombieAnimLib = preload("res://scripts/zombie_anim_library.gd")
 var dismembered_limbs: Dictionary = {}
+var _walk_variant: String = "Walk"
+var _idle_switch_timer: float = 4.2
+var _current_idle_anim: String = "Idle"
+var _last_attack_idx: int = 0
+var _last_hit_zone: String = "torso"
+var _is_injured: bool = false
 var _bone_indices: Dictionary = {}
 var _limb_meshes: Dictionary = {}
 var _limb_is_cyber: Dictionary = {}
@@ -110,6 +117,20 @@ func setup_type(type_name: String) -> void:
 	else:
 		_head_bone_idx = -1
 
+	if anim_player and skeleton:
+		ZombieAnimLib.install_on(anim_player, skeleton)
+		_configure_animation_loops()
+
+	if current_type == "Crawler" or current_type == "Spitter":
+		_walk_variant = "Walk_Hunched"
+	elif current_type == "Walker":
+		var r := randf()
+		_walk_variant = "Walk" if r < 0.55 else ("Walk_Limp" if r < 0.80 else "Walk_Hunched")
+	else:
+		_walk_variant = "Walk"
+	_current_idle_anim = "Idle"
+	_idle_switch_timer = randf_range(3.5, 6.5)
+
 	# Настройка масштаба под анатомию и боевую роль
 	_apply_type_customization()
 
@@ -157,12 +178,12 @@ func _clear_model() -> void:
 func _configure_animation_loops() -> void:
 	if not anim_player:
 		return
-	var looping_anims = ["Idle", "Walk", "Run"]
+	var looping_anims = ["Idle", "Idle_Twitch", "Idle_Scan", "Dormant_Slump", "Walk", "Walk_Limp", "Walk_Hunched", "Run"]
 	for a_name in looping_anims:
 		if anim_player.has_animation(a_name):
 			anim_player.get_animation(a_name).loop_mode = Animation.LOOP_LINEAR
 
-	var single_anims = ["Attack", "Death", "Hit", "Roar"]
+	var single_anims = ["Attack", "Attack_RightSwipe", "Attack_DoubleSlam", "Attack_BiteLunge", "Attack_Spit", "Death", "Hit", "Hit_Left", "Hit_Right", "Roar", "WakeUp_Stand"]
 	for a_name in single_anims:
 		if anim_player.has_animation(a_name):
 			anim_player.get_animation(a_name).loop_mode = Animation.LOOP_NONE
@@ -248,8 +269,54 @@ func _play_anim(p_name: String, blend: float = 0.1, custom_speed: float = 1.0) -
 	anim_player.speed_scale = custom_speed
 
 ## Вызывается из enemy.gd при каждом новом попадании.
-func play_hit_reaction() -> void:
+func play_hit_reaction(hit_zone: String = "torso") -> void:
 	_hit_pending = true
+	_last_hit_zone = hit_zone
+
+func set_injured(val: bool) -> void:
+	_is_injured = val
+
+func _pick_attack_anim() -> String:
+	_last_attack_idx += 1
+	var pool: Array[String] = ["Attack", "Attack_RightSwipe"]
+	match current_type:
+		"Screamer":
+			pool = ["Roar"]
+		"Runner":
+			pool = ["Attack_BiteLunge", "Attack_RightSwipe"]
+		"Crawler":
+			pool = ["Attack_BiteLunge"]
+		"Brute", "Juggernaut":
+			pool = ["Attack_DoubleSlam", "Attack"]
+		"Spitter":
+			pool = ["Attack_Spit"]
+	var chosen: String = pool[_last_attack_idx % pool.size()]
+	if anim_player and anim_player.has_animation(chosen):
+		return chosen
+	return "Roar" if current_type == "Screamer" else "Attack"
+
+func _pick_hit_anim() -> String:
+	var chosen := "Hit"
+	if _last_hit_zone == "arm_l" or _last_hit_zone == "leg_l":
+		chosen = "Hit_Left"
+	elif _last_hit_zone == "arm_r" or _last_hit_zone == "leg_r":
+		chosen = "Hit_Right"
+	else:
+		var opts := ["Hit", "Hit_Left", "Hit_Right"]
+		chosen = opts[randi() % opts.size()]
+	if anim_player and anim_player.has_animation(chosen):
+		return chosen
+	return "Hit"
+
+func _pick_walk_anim() -> String:
+	if current_type == "Runner":
+		return "Run"
+	if _is_injured or dismembered_limbs.get("leg_l", false) or dismembered_limbs.get("leg_r", false):
+		if anim_player and anim_player.has_animation("Walk_Limp"):
+			return "Walk_Limp"
+	if anim_player and anim_player.has_animation(_walk_variant):
+		return _walk_variant
+	return "Walk"
 
 func set_dormant(val: bool) -> void:
 	is_dormant = val
@@ -259,15 +326,19 @@ func set_dormant(val: bool) -> void:
 	for l in core_lights:
 		if is_instance_valid(l):
 			l.light_energy = 0.06 if val else 2.0
-	if val and anim_player and anim_player.has_animation("Idle"):
-		_play_anim("Idle", 0.1, 0.06)
+	if val and anim_player:
+		if anim_player.has_animation("Dormant_Slump"):
+			_play_anim("Dormant_Slump", 0.12, 0.5)
+		elif anim_player.has_animation("Idle"):
+			_play_anim("Idle", 0.1, 0.06)
 
 func play_wake_up() -> void:
 	set_dormant(false)
-	if anim_player and anim_player.has_animation("Roar"):
-		_active_locked_anim = "Roar"
-		_play_anim("Roar", 0.12, 1.35)
-		if anim_player.current_animation == "Roar":
+	var wake_clip := "WakeUp_Stand" if (anim_player and anim_player.has_animation("WakeUp_Stand")) else "Roar"
+	if anim_player and anim_player.has_animation(wake_clip):
+		_active_locked_anim = wake_clip
+		_play_anim(wake_clip, 0.12, 1.25)
+		if anim_player.current_animation == wake_clip:
 			anim_player.seek(0.0, true)
 
 ## Масштаб длины шага с учётом мирового масштаба модели (включая масштаб Enemy).
@@ -578,7 +649,10 @@ func update_animation(_delta: float, moving: bool, move_speed: float, attacking:
 		for l in core_lights:
 			if is_instance_valid(l):
 				l.light_energy = 0.05
-		_play_anim("Idle", 0.15, 0.06)
+		if anim_player.has_animation("Dormant_Slump"):
+			_play_anim("Dormant_Slump", 0.15, 0.5)
+		else:
+			_play_anim("Idle", 0.15, 0.06)
 		return
 
 	# Пульсация ядра у Подрывника (Exploder) перед взрывом
@@ -603,23 +677,24 @@ func update_animation(_delta: float, moving: bool, move_speed: float, attacking:
 	# 2. Получение урона (Hit): запускается только если не заблокирован текущим клипом
 	if is_hurt and _hit_pending and _active_locked_anim == "":
 		_hit_pending = false
-		_active_locked_anim = "Hit"
-		_play_anim("Hit", 0.08, HIT_ANIM_SPEED)
-		if anim_player.current_animation == "Hit":
+		var h_anim := _pick_hit_anim()
+		_active_locked_anim = h_anim
+		_play_anim(h_anim, 0.08, HIT_ANIM_SPEED)
+		if anim_player.current_animation == h_anim:
 			anim_player.seek(0.0, true)
 		return
 	_hit_pending = false
 
 	# 3. Атака (Attack / Roar)
 	if is_attacking or _attack_pending:
-		var atk_anim: String = "Roar" if current_type == "Screamer" else "Attack"
+		var atk_anim: String = _pick_attack_anim()
 		var atk_speed: float = 1.1
 		if current_type == "Runner":
-			atk_speed = 1.8
-		elif current_type == "Brute":
-			atk_speed = 1.35
+			atk_speed = 1.65
+		elif current_type == "Brute" or current_type == "Juggernaut":
+			atk_speed = 1.25
 		elif current_type != "Screamer":
-			atk_speed = 1.6
+			atk_speed = 1.45
 
 		_attack_pending = false
 		_active_locked_anim = atk_anim
@@ -630,12 +705,8 @@ func update_animation(_delta: float, moving: bool, move_speed: float, attacking:
 
 	# 4. Движение: плавно и без дерганий
 	if is_moving:
-		var clip_name: String = "Walk"
-		var natural_speed: float = WALK_NATURAL_SPEED
-		if current_type == "Runner":
-			clip_name = "Run"
-			natural_speed = RUN_NATURAL_SPEED
-
+		var clip_name: String = _pick_walk_anim()
+		var natural_speed: float = RUN_NATURAL_SPEED if clip_name == "Run" else WALK_NATURAL_SPEED
 		var effective_natural_speed: float = natural_speed * _get_stride_scale()
 		var playback_speed: float = clampf(
 			move_speed / maxf(effective_natural_speed, 0.1), 0.35, 2.0
@@ -643,9 +714,16 @@ func update_animation(_delta: float, moving: bool, move_speed: float, attacking:
 		_play_anim(clip_name, 0.20, playback_speed)
 		return
 
-	# 5. Покой (Idle)
-	if anim_player.current_animation != "Idle" or not anim_player.is_playing():
-		_play_anim("Idle", 0.25)
+	# 5. Покой (Idle / Idle_Twitch / Idle_Scan)
+	_idle_switch_timer -= _delta
+	if _idle_switch_timer <= 0.0:
+		_idle_switch_timer = randf_range(3.5, 6.5)
+		var idle_opts := ["Idle", "Idle_Twitch", "Idle_Scan"]
+		var next_idle: String = idle_opts[randi() % idle_opts.size()]
+		if anim_player.has_animation(next_idle):
+			_current_idle_anim = next_idle
+	if anim_player.current_animation != _current_idle_anim or not anim_player.is_playing():
+		_play_anim(_current_idle_anim, 0.28)
 
 func _on_anim_finished(anim_name: StringName) -> void:
 	if anim_name == "Death":
@@ -659,14 +737,14 @@ func _on_anim_finished(anim_name: StringName) -> void:
 		_active_locked_anim = ""
 		if _attack_pending:
 			_attack_pending = false
-			var atk_anim: String = "Roar" if current_type == "Screamer" else "Attack"
+			var atk_anim: String = _pick_attack_anim()
 			var atk_speed: float = 1.1
 			if current_type == "Runner":
-				atk_speed = 1.8
-			elif current_type == "Brute":
-				atk_speed = 1.35
+				atk_speed = 1.65
+			elif current_type == "Brute" or current_type == "Juggernaut":
+				atk_speed = 1.25
 			elif current_type != "Screamer":
-				atk_speed = 1.6
+				atk_speed = 1.45
 			_active_locked_anim = atk_anim
 			_play_anim(atk_anim, 0.1, atk_speed)
 			if anim_player.current_animation == atk_anim:
@@ -674,7 +752,6 @@ func _on_anim_finished(anim_name: StringName) -> void:
 			return
 
 		if is_moving:
-			var clip: String = "Run" if current_type == "Runner" else "Walk"
-			_play_anim(clip, 0.2, 1.0)
+			_play_anim(_pick_walk_anim(), 0.2, 1.0)
 		else:
-			_play_anim("Idle", 0.25, 1.0)
+			_play_anim(_current_idle_anim, 0.25, 1.0)

@@ -924,8 +924,11 @@ func sync_teleport_respawn(new_pos: Vector3) -> void:
 
 func _play_hit_flinch(hit_direction: Vector3, hit_position: Vector3, is_headshot: bool = false) -> void:
 	hurt_timer = 0.25 if is_headshot else 0.16
-	if cyborg_model_3d and cyborg_model_3d.visible and cyborg_model_3d.has_method("play_hit_reaction"):
-		cyborg_model_3d.play_hit_reaction()
+	if cyborg_model_3d and cyborg_model_3d.visible:
+		if cyborg_model_3d.has_method("set_injured"):
+			cyborg_model_3d.set_injured(health < int(max_hp * 0.45))
+		if cyborg_model_3d.has_method("play_hit_reaction"):
+			cyborg_model_3d.play_hit_reaction(_last_hit_zone)
 	if sprite:
 		sprite.frame = FRAME_HURT
 		var hit_tween: Tween = create_tween().set_parallel(true)
