@@ -157,33 +157,43 @@ static func _add_cyl(parent: Node3D, height: float, top_r: float, bot_r: float, 
 	parent.add_child(mi)
 	return mi
 
+static var _dead_tree_scenes: Array[PackedScene] = []
+static var _stone_cairn_scene: PackedScene = null
+
+static func _load_glb_scene(path: String) -> PackedScene:
+	if ResourceLoader.exists(path):
+		return load(path) as PackedScene
+	return null
+
+static func _enable_glb_shadows(node: Node) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for c: Node in node.get_children():
+		_enable_glb_shadows(c)
+
 # =========================================================================
-# 1. 3D МЕРТВОЕ ДЕРЕВО (Ствол + ветвящиеся сучья)
+# 1. 3D МЕРТВОЕ ДЕРЕВО (Скульптурная органика из Blender GLB)
 # =========================================================================
 static func create_dead_tree_3d() -> Node3D:
-	_ensure_materials()
 	var root := Node3D.new()
 	root.name = "DeadTree3D"
 
-	# Корневая база и нижний ствол
-	_add_cyl(root, 2.5, 0.32, 0.45, mat_bark, Vector3(0, 1.25, 0), Vector3(randf_range(-0.06, 0.06), 0, randf_range(-0.06, 0.06)))
-	# Верхний искривленный ствол
-	_add_cyl(root, 2.2, 0.22, 0.32, mat_bark, Vector3(0.12, 3.4, 0.08), Vector3(0.14, randf_range(0, PI), -0.12))
+	if _dead_tree_scenes.is_empty():
+		for p: String in ["res://models/props/dead_tree_1.glb", "res://models/props/dead_tree_2.glb"]:
+			var sc := _load_glb_scene(p)
+			if sc:
+				_dead_tree_scenes.append(sc)
 
-	# 4 ветки в разные стороны под разными углами
-	var branch_angles: Array[float] = [0.2, 1.8, 3.4, 4.9]
-	for ang in branch_angles:
-		var dir_x: float = cos(ang)
-		var dir_z: float = sin(ang)
-		var branch_base := Vector3(dir_x * 0.25 + 0.08, 3.0 + randf_range(-0.3, 0.5), dir_z * 0.25)
+	if not _dead_tree_scenes.is_empty():
+		var chosen := _dead_tree_scenes[randi() % _dead_tree_scenes.size()]
+		var inst := chosen.instantiate() as Node3D
+		if inst:
+			_enable_glb_shadows(inst)
+			root.add_child(inst)
+			return root
 
-		# Основная толстая ветвь
-		var b1 := _add_cyl(root, 1.8, 0.12, 0.20, mat_bark, branch_base + Vector3(dir_x * 0.7, 0.6, dir_z * 0.7), Vector3(dir_z * 0.7, 0, -dir_x * 0.7))
-
-		# Тонкое корявое ответвление
-		var b2_pos := branch_base + Vector3(dir_x * 1.5, 1.2, dir_z * 1.5)
-		_add_cyl(root, 1.2, 0.05, 0.12, mat_bark, b2_pos, Vector3(dir_z * 1.1, 0, -dir_x * 1.1))
-
+	_ensure_materials()
+	_add_cyl(root, 2.5, 0.32, 0.45, mat_bark, Vector3(0, 1.25, 0))
 	return root
 
 # =========================================================================
@@ -312,22 +322,20 @@ static func create_tumbleweed_3d() -> Node3D:
 # Древний каменный ориентир караванщиков в песках
 # =========================================================================
 static func create_stone_cairn_3d() -> Node3D:
-	_ensure_materials()
 	var root := Node3D.new()
 	root.name = "StoneCairn3D"
 
-	# 5 сложенных друг на друга плоских камней
-	_add_box(root, Vector3(1.1, 0.32, 1.0), mat_stone_cairn, Vector3(0.0, 0.16, 0.0), Vector3(0.0, deg_to_rad(12.0), 0.0))
-	_add_box(root, Vector3(0.92, 0.28, 0.88), mat_stone_cairn, Vector3(0.04, 0.46, -0.03), Vector3(0.04, deg_to_rad(-24.0), -0.03))
-	_add_box(root, Vector3(0.72, 0.25, 0.68), mat_stone_cairn, Vector3(-0.03, 0.72, 0.02), Vector3(-0.03, deg_to_rad(35.0), 0.04))
-	_add_box(root, Vector3(0.52, 0.22, 0.50), mat_stone_cairn, Vector3(0.02, 0.95, -0.02), Vector3(0.02, deg_to_rad(-12.0), -0.02))
-	_add_box(root, Vector3(0.34, 0.22, 0.32), mat_stone_cairn, Vector3(-0.01, 1.17, 0.01), Vector3(0.05, deg_to_rad(55.0), 0.03))
+	if _stone_cairn_scene == null:
+		_stone_cairn_scene = _load_glb_scene("res://models/props/stone_cairn.glb")
+	if _stone_cairn_scene:
+		var inst := _stone_cairn_scene.instantiate() as Node3D
+		if inst:
+			_enable_glb_shadows(inst)
+			root.add_child(inst)
+			return root
 
-	# Мелкие опорные камешки вокруг основания
-	for i in range(4):
-		var a: float = float(i) * (TAU / 4.0) + 0.3
-		_add_box(root, Vector3(0.3, 0.18, 0.28), mat_stone_cairn, Vector3(cos(a) * 0.7, 0.09, sin(a) * 0.7), Vector3(0.1, a, -0.1))
-
+	_ensure_materials()
+	_add_box(root, Vector3(1.1, 0.32, 1.0), mat_stone_cairn, Vector3(0.0, 0.16, 0.0))
 	return root
 
 # =========================================================================

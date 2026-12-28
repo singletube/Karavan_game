@@ -19,6 +19,10 @@ NORMAL_TARGETS = {
     "scorched_earth.png": 2.6,
     "tire_tread.png": 2.8,
     "sandbag_burlap.png": 2.2,
+    "skull_bone.png": 2.0,
+    "palm_bark.png": 2.4,
+    "palm_leaf.png": 1.6,
+    "cyber_circuit.png": 1.8,
 }
 
 
@@ -64,8 +68,20 @@ def _height_to_normal(height: np.ndarray, strength: float = 2.5) -> np.ndarray:
     return np.clip(rgba, 0.0, 1.0)
 
 
-def _tileable_fbm(res: int, seed: int = 42) -> np.ndarray:
-    """Fast seamless multi-octave value noise via FFT/periodic harmonics."""
+def _smooth_wrap(arr: np.ndarray, iterations: int = 2) -> np.ndarray:
+    """Seamless 3x3 box-blur smoothing pass for silky desert dunes."""
+    out = arr.copy()
+    for _ in range(iterations):
+        acc = np.zeros_like(out)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                acc += np.roll(np.roll(out, dy, axis=0), dx, axis=1)
+        out = acc / 9.0
+    return out
+
+
+def _tileable_fbm(res: int, seed: int = 42, octaves: int = 3) -> np.ndarray:
+    """Fast seamless low-frequency value noise via periodic harmonics."""
     rng = np.random.default_rng(seed)
     y, x = np.mgrid[0:res, 0:res]
     u = x * (2.0 * math.pi / res)
@@ -73,8 +89,8 @@ def _tileable_fbm(res: int, seed: int = 42) -> np.ndarray:
 
     acc = np.zeros((res, res), dtype=np.float32)
     amp = 0.5
-    for oct_i in range(5):
-        freq = 2 ** (oct_i + 1)
+    for oct_i in range(octaves):
+        freq = 2 ** oct_i
         for _ in range(3):
             kx = int(rng.integers(1, freq + 1))
             ky = int(rng.integers(1, freq + 1))
@@ -90,42 +106,35 @@ def generate_desert_terrain_maps(res: int = 1024) -> None:
     u = x / float(res)
     v = y / float(res)
 
-    fbm1 = _tileable_fbm(res, seed=101)
-    fbm2 = _tileable_fbm(res, seed=202)
-    rng = np.random.default_rng(303)
-    grain = rng.normal(0.0, 0.06, size=(res, res)).astype(np.float32)
+    fbm_low = _tileable_fbm(res, seed=101, octaves=3)
 
-    # Seamless wind ripples (periodic in [0..1])
-    warp = (fbm1 - 0.5) * 0.35
-    rip1 = 0.5 + 0.5 * np.sin((u * 14.0 + v * 3.0 + warp * 4.0) * math.tau)
-    rip2 = 0.5 + 0.5 * np.sin((u * 26.0 - v * 5.0 + warp * 6.0) * math.tau)
-    ripples = rip1 * 0.65 + rip2 * 0.35
+    # Broad, silky wind-groomed sand ripples (no noisy pixel grain or pebble static)
+    warp = (fbm_low - 0.5) * 0.25
+    rip1 = 0.5 + 0.5 * np.sin((u * 5.0 + v * 1.0 + warp * 1.6) * math.tau)
+    rip2 = 0.5 + 0.5 * np.sin((u * 9.0 - v * 2.0 + warp * 2.2) * math.tau)
+    ripples = rip1 * 0.68 + rip2 * 0.32
 
-    # Pebbles / grit mask
-    pebbles = np.clip((fbm2 - 0.72) * 3.5, 0.0, 1.0)
-    height = np.clip(ripples * 0.55 + fbm1 * 0.28 + pebbles * 0.17 + grain * 0.4, 0.0, 1.0)
+    height = _smooth_wrap(np.clip(ripples * 0.65 + fbm_low * 0.35, 0.0, 1.0), iterations=2)
 
-    # Realistic arid desert sand albedo (warm ochre-sand, not cartoonish yellow)
-    c_dark = np.array([0.46, 0.36, 0.26], dtype=np.float32)
-    c_mid  = np.array([0.66, 0.55, 0.41], dtype=np.float32)
-    c_light = np.array([0.79, 0.69, 0.54], dtype=np.float32)
-    c_pebble = np.array([0.36, 0.29, 0.22], dtype=np.float32)
+    # Soft, low-contrast warm sandstone/ochre palette
+    c_dark = np.array([0.64, 0.54, 0.41], dtype=np.float32)
+    c_mid = np.array([0.73, 0.63, 0.49], dtype=np.float32)
+    c_light = np.array([0.80, 0.70, 0.55], dtype=np.float32)
 
-    t1 = np.clip(fbm1 * 0.6 + ripples * 0.4, 0.0, 1.0)[..., None]
+    t1 = np.clip(fbm_low * 0.55 + ripples * 0.45, 0.0, 1.0)[..., None]
     rgb = c_dark * (1.0 - t1) + c_mid * t1
-    t2 = np.clip((ripples - 0.45) * 1.4, 0.0, 1.0)[..., None]
-    rgb = rgb * (1.0 - t2 * 0.55) + c_light * (t2 * 0.55)
-    rgb = rgb * (1.0 - pebbles[..., None] * 0.5) + c_pebble * (pebbles[..., None] * 0.5)
-    rgb = np.clip(rgb + grain[..., None] * 0.25, 0.0, 1.0)
+    t2 = np.clip((ripples - 0.48) * 1.25, 0.0, 1.0)[..., None]
+    rgb = rgb * (1.0 - t2 * 0.28) + c_light * (t2 * 0.28)
+    rgb = np.clip(rgb, 0.0, 1.0)
 
     albedo = np.ones((res, res, 4), dtype=np.float32)
     albedo[..., :3] = rgb
     _save_rgba_png(os.path.join(TERRAIN_DIR, "desert_sand_albedo.png"), albedo, "sRGB")
 
-    normal = _height_to_normal(height, strength=2.6)
+    normal = _height_to_normal(height, strength=0.85)
     _save_rgba_png(os.path.join(TERRAIN_DIR, "desert_sand_normal.png"), normal, "Non-Color")
 
-    rough_val = np.clip(0.88 - ripples * 0.10 + pebbles * 0.08 + grain * 0.15, 0.62, 0.98)
+    rough_val = np.clip(0.84 - ripples * 0.06, 0.74, 0.92)
     rough = np.ones((res, res, 4), dtype=np.float32)
     rough[..., 0] = rough_val
     rough[..., 1] = rough_val

@@ -397,62 +397,34 @@ static func create_oil_drum(variant: String = "rusty") -> Node3D:
 
 	return root
 
+static var _palm_tree_scene: PackedScene = null
+
+static func _enable_shadows_recursive(node: Node) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for c: Node in node.get_children():
+		_enable_shadows_recursive(c)
+
 # =========================================================================
-# 3. ДЕТАЛИЗИРОВАННАЯ ФИНИКОВАЯ ПАЛЬМА (PALM TREE)
+# 3. ДЕТАЛИЗИРОВАННАЯ ФИНИКОВАЯ ПАЛЬМА (BLENDER GLB)
 # =========================================================================
-static func create_palm_tree(height: float = 6.2, lean_angle: float = 0.14) -> Node3D:
-	_ensure_materials()
+static func create_palm_tree(height: float = 6.2, _lean_angle: float = 0.14) -> Node3D:
 	var root := Node3D.new()
-	root.name = "PropPalmTree"
+	root.name = "PalmTree3D"
 
-	# Искривленный наборный ствол из 6 сегментов с текстурой чешуек
-	var current_pos := Vector3.ZERO
-	var current_rot := Vector3.ZERO
-	var seg_count: int = 6
-	var seg_h: float = height / float(seg_count)
+	if _palm_tree_scene == null and ResourceLoader.exists("res://models/props/desert_palm.glb"):
+		_palm_tree_scene = load("res://models/props/desert_palm.glb") as PackedScene
+	if _palm_tree_scene:
+		var inst := _palm_tree_scene.instantiate() as Node3D
+		if inst:
+			var sc: float = clampf(height / 6.2, 0.65, 1.45)
+			inst.scale = Vector3(sc, sc, sc)
+			_enable_shadows_recursive(inst)
+			root.add_child(inst)
+			return root
 
-	for i in range(seg_count):
-		var frac: float = float(i) / float(seg_count)
-		var r_bot: float = lerpf(0.38, 0.22, frac)
-		var r_top: float = lerpf(0.35, 0.18, (float(i + 1) / float(seg_count)))
-
-		var lean_step := Vector3(sin(lean_angle * frac) * 0.08, 0.0, cos(lean_angle * frac) * 0.08)
-		var seg := _cyl(root, seg_h, r_top, r_bot, mat_palm_trunk, current_pos + Vector3(0, seg_h * 0.5, 0) + lean_step, current_rot, 10)
-		
-		# Кольцевой выступ старых срезанных ветвей
-		_cyl(seg, 0.08, r_bot + 0.03, r_bot + 0.03, mat_palm_trunk, Vector3(0, -seg_h * 0.4, 0), Vector3.ZERO, 10)
-
-		current_pos += Vector3(lean_step.x, seg_h, lean_step.z)
-		current_rot.x += 0.04
-
-	# Крона пальмы: 14 пышных поникающих ветвей-вееров (fronds)
-	var crown_pos := current_pos
-	for fi in range(14):
-		var a: float = float(fi) * (TAU / 14.0) + randf_range(-0.1, 0.1)
-		var frond_root := Node3D.new()
-		frond_root.position = crown_pos
-		frond_root.rotation.y = a
-		root.add_child(frond_root)
-
-		# Дугообразно изогнутая черешковая ось ветви
-		var pitch: float = deg_to_rad(randf_range(-25.0, -45.0))
-		var frond_len: float = randf_range(2.6, 3.4)
-
-		# Центральный черешок
-		var stalk := _cyl(frond_root, frond_len, 0.02, 0.05, mat_palm_trunk, Vector3(0, 0, frond_len * 0.5), Vector3(PI * 0.5 + pitch, 0, 0), 6)
-		# 3 сегмента зеленого веера с пониканием к концу
-		for si in range(3):
-			var s_frac: float = float(si + 1) / 3.0
-			var blade_w: float = sin(s_frac * PI) * 0.85 + 0.2
-			var blade := _box(stalk, Vector3(blade_w, 0.03, frond_len * 0.32), mat_palm_frond, Vector3(0, 0, (float(si) - 1.0) * frond_len * 0.3))
-			blade.rotation.x = deg_to_rad(float(si) * 8.0)
-
-	# Гроздь кокосов под кроной
-	for ci in range(5):
-		var ca: float = float(ci) * (TAU / 5.0)
-		var c_pos := crown_pos + Vector3(cos(ca) * 0.25, -0.3, sin(ca) * 0.25)
-		_sph(root, 0.12, mat_coconut, c_pos)
-
+	_ensure_materials()
+	_cyl(root, height, 0.18, 0.36, mat_palm_trunk, Vector3(0.0, height * 0.5, 0.0), Vector3.ZERO, 10)
 	return root
 
 # =========================================================================

@@ -1222,12 +1222,8 @@ func _spawn_debris_particles() -> void:
 	c_script.reload()
 	root.set_script(c_script)
 
-	# Скальные глыбы поперек дороги
-	_add_box(root, Vector3(2.6, 1.5, 2.0), mat_concrete, Vector3(-1.2, 0.75, 0.0), Vector3(deg_to_rad(12.0), deg_to_rad(25.0), deg_to_rad(-6.0)))
-	_add_box(root, Vector3(2.4, 1.3, 1.8), mat_concrete, Vector3(1.3, 0.65, 0.2), Vector3(deg_to_rad(-8.0), deg_to_rad(-30.0), deg_to_rad(10.0)))
-	_add_box(root, Vector3(1.6, 0.9, 1.4), mat_concrete, Vector3(0.1, 0.45, -0.4), Vector3(deg_to_rad(15.0), deg_to_rad(10.0), deg_to_rad(5.0)))
-	# Сломанное бревно / столб
-	_add_cyl(root, 3.8, 0.15, 0.15, mat_beam_wood, Vector3(0.0, 0.85, 0.0), Vector3(deg_to_rad(12.0), deg_to_rad(75.0), deg_to_rad(78.0)))
+	# Натуральный скальный завал из Blender GLB
+	_attach_dungeon_glb(root, "res://models/props/rockfall_cluster.glb", false)
 
 	# Статичная коллизия
 	var body := StaticBody3D.new()

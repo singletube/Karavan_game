@@ -28,12 +28,12 @@ uniform vec3 ash_dark     : source_color = vec3(0.11, 0.10, 0.11);
 uniform vec3 road_color   : source_color = vec3(0.46, 0.37, 0.27);
 
 // Масштаб и параметры
-uniform float texture_scale       : hint_range(0.01, 2.0) = 0.16;
+uniform float texture_scale       : hint_range(0.01, 2.0) = 0.085;
 uniform vec2 uv_offset            = vec2(0.0, 0.0);
-uniform float ripple_strength     : hint_range(0.0, 2.0)  = 0.85;
+uniform float ripple_strength     : hint_range(0.0, 2.0)  = 0.36;
 uniform float roughness_base      : hint_range(0.0, 1.0)  = 0.86;
-uniform float specular_amt        : hint_range(0.0, 1.0)  = 0.20;
-uniform float glint_strength      : hint_range(0.0, 2.0)  = 0.45;
+uniform float specular_amt        : hint_range(0.0, 1.0)  = 0.16;
+uniform float glint_strength      : hint_range(0.0, 2.0)  = 0.14;
 uniform float sandstorm_intensity : hint_range(0.0, 1.0)  = 0.0;
 
 varying vec3 world_pos;
@@ -79,9 +79,12 @@ vec2 rotate_uv(vec2 uv, float ang) {
 
 void fragment() {
 	vec2 base_uv = (world_pos.xz + uv_offset) * texture_scale;
-	// Анти-тайлинг: два масштаба с поворотом на 37 градусов
-	vec2 uv_detail = base_uv * 1.45;
-	vec2 uv_macro  = rotate_uv(base_uv * 0.34, 0.645);
+	// Анти-тайлинг: два спокойных масштаба с поворотом на 37 градусов
+	vec2 uv_detail = base_uv * 0.85;
+	vec2 uv_macro  = rotate_uv(base_uv * 0.26, 0.645);
+
+	float cam_dist = distance(world_pos, CAMERA_POSITION_WORLD);
+	float dist_fade = 1.0 - smoothstep(14.0, 85.0, cam_dist);
 
 	// Органические границы биомов
 	float border_jitter = (fbm(world_pos.xz * 0.012) - 0.5) * 48.0;
@@ -98,7 +101,8 @@ void fragment() {
 
 	vec3 s_nrm_1 = texture(sand_normal_tex, uv_detail).xyz * 2.0 - 1.0;
 	vec3 s_nrm_2 = texture(sand_normal_tex, uv_macro).xyz * 2.0 - 1.0;
-	vec3 sand_nrm = normalize(mix(s_nrm_1, s_nrm_2, 0.35));
+	vec3 sand_nrm = normalize(mix(s_nrm_1, s_nrm_2, 0.38));
+	sand_nrm = normalize(mix(vec3(0.0, 0.0, 1.0), sand_nrm, 0.25 + 0.75 * dist_fade));
 
 	float sand_rough = texture(sand_rough_tex, uv_detail).r;
 
@@ -125,7 +129,7 @@ void fragment() {
 
 	// Смешивание скальной породы по уклону склонов (Slope-based Cliff Blending)
 	float slope = 1.0 - clamp(world_norm.y, 0.0, 1.0);
-	float rock_mask = smoothstep(0.14, 0.36, slope);
+	float rock_mask = smoothstep(0.20, 0.42, slope);
 	vec3 cliff_tint = mix(vec3(0.75, 0.64, 0.52), canyon_light * 1.25, canyon_w);
 	col = mix(col, r_alb * cliff_tint * 1.35, rock_mask * 0.85);
 	n_final = normalize(mix(n_final, r_nrm, rock_mask * 0.85));
@@ -140,10 +144,10 @@ void fragment() {
 	col = mix(col, biome_road * (0.85 + 0.3 * sand_tex_col.r), road_mask * 0.45);
 	col = mix(col, biome_road * 0.78, rut * road_mask * 0.35);
 
-	// Солнечное искрение песчинок (micro-glint)
+	// Солнечное искрение песчинок (micro-glint, только вблизи)
 	float glint_n = hash2(floor(world_pos.xz * 18.0));
-	float glint = smoothstep(0.965, 0.998, glint_n) * glint_strength * (1.0 - ash_w * 0.75) * (1.0 - road_mask * 0.65) * (1.0 - rock_mask * 0.8) * (1.0 - sandstorm_intensity * 0.85);
-	col += vec3(1.0, 0.95, 0.82) * glint * 0.32;
+	float glint = smoothstep(0.985, 0.999, glint_n) * glint_strength * dist_fade * (1.0 - ash_w * 0.75) * (1.0 - road_mask * 0.65) * (1.0 - rock_mask * 0.8) * (1.0 - sandstorm_intensity * 0.85);
+	col += vec3(1.0, 0.95, 0.82) * glint * 0.26;
 
 	// Наземная песчаная позёмка во время бури
 	if (sandstorm_intensity > 0.01) {
@@ -152,7 +156,7 @@ void fragment() {
 		col = mix(col, storm_dust, smoothstep(0.32, 0.85, drift) * sandstorm_intensity * 0.36);
 	}
 
-	float eff_depth = ripple_strength * (1.0 - road_mask * 0.45);
+	float eff_depth = ripple_strength * (0.28 + 0.72 * dist_fade) * (1.0 - road_mask * 0.50);
 	ALBEDO = col;
 	ROUGHNESS = clamp(mix(sand_rough * roughness_base, 0.92, rock_mask) - glint * 0.25, 0.45, 0.98);
 	SPECULAR = specular_amt;

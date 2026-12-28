@@ -17,6 +17,13 @@ const RoadEvents3D = preload("res://scripts/road_events_3d.gd")
 const PropModels3D = preload("res://scripts/prop_models_3d.gd")
 const CampNPC3DClass = preload("res://scripts/camp_npc_3d.gd")
 
+const ROCK_GLB_PATHS: Array[String] = [
+	"res://models/props/desert_rock_1.glb",
+	"res://models/props/desert_rock_2.glb",
+	"res://models/props/desert_rock_3.glb",
+]
+var _rock_scenes_cache: Array[PackedScene] = []
+
 # Уникальный сид мира для полной случайности каждой новой игры (и синхронизации в мультиплеере)
 var world_seed            : int        = 0
 var active_chunks         : Dictionary = {} # Vector2i -> Node3D
@@ -265,10 +272,10 @@ func _init_shared_resources() -> void:
 			sand_material.set_shader_parameter("sand_light",      Color(0.96, 0.84, 0.58))
 			sand_material.set_shader_parameter("sand_mid",        Color(0.82, 0.66, 0.38))
 			sand_material.set_shader_parameter("sand_dark",       Color(0.62, 0.46, 0.22))
-			sand_material.set_shader_parameter("texture_scale",   0.20)
-			sand_material.set_shader_parameter("ripple_strength", 0.65)
-			sand_material.set_shader_parameter("roughness_base",  0.85)
-			sand_material.set_shader_parameter("specular_amt",    0.22)
+			sand_material.set_shader_parameter("texture_scale",   0.085)
+			sand_material.set_shader_parameter("ripple_strength", 0.36)
+			sand_material.set_shader_parameter("roughness_base",  0.86)
+			sand_material.set_shader_parameter("specular_amt",    0.16)
 
 	# Материалы для песчаных скал
 	mat_rock = StandardMaterial3D.new()
@@ -973,33 +980,44 @@ func _create_car(parent: Node3D, pos: Vector3, s: float, rot_y: float) -> void:
 	car_body.add_child(col)
 	parent.add_child(car_body)
 
+func _get_rock_scene(idx: int) -> PackedScene:
+	if _rock_scenes_cache.is_empty():
+		for p: String in ROCK_GLB_PATHS:
+			if ResourceLoader.exists(p):
+				var sc := load(p) as PackedScene
+				if sc:
+					_rock_scenes_cache.append(sc)
+	if _rock_scenes_cache.is_empty():
+		return null
+	return _rock_scenes_cache[idx % _rock_scenes_cache.size()]
+
+func _attach_rock_collisions(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mi.create_convex_collision(true, true)
+	for child: Node in node.get_children():
+		_attach_rock_collisions(child)
+
 func _create_rock(parent: Node3D, pos: Vector3, s: float, rot_y: float, rng: RandomNumberGenerator) -> void:
-	var rock_body := StaticBody3D.new()
-	rock_body.position = pos
-	rock_body.rotation.y = rot_y
-
-	var mi := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	var sz := Vector3(
-		rng.randf_range(3.0, 5.5) * s,
-		rng.randf_range(1.6, 2.8) * s,
-		rng.randf_range(2.5, 4.2) * s
+	var rock_root := Node3D.new()
+	var u_scale: float = rng.randf_range(0.75, 1.35) * s
+	rock_root.position = pos - Vector3(0.0, 0.14 * u_scale, 0.0)
+	rock_root.rotation = Vector3(
+		rng.randf_range(-0.08, 0.08),
+		rot_y,
+		rng.randf_range(-0.08, 0.08)
 	)
-	box.size = sz
-	mi.mesh = box
-	mi.material_override = mat_rock if rng.randf() > 0.4 else mat_rock_dark
-	mi.position.y = sz.y * 0.32
-	mi.rotation = Vector3(rng.randf_range(-0.08, 0.08), 0.0, rng.randf_range(-0.08, 0.08))
+	rock_root.scale = Vector3(u_scale, u_scale, u_scale)
 
-	var col := CollisionShape3D.new()
-	var col_box := BoxShape3D.new()
-	col_box.size = sz
-	col.shape = col_box
-	col.position = mi.position
+	var sc := _get_rock_scene(rng.randi())
+	if sc:
+		var inst := sc.instantiate() as Node3D
+		if inst:
+			rock_root.add_child(inst)
+			_attach_rock_collisions(inst)
 
-	rock_body.add_child(mi)
-	rock_body.add_child(col)
-	parent.add_child(rock_body)
+	parent.add_child(rock_root)
 
 func _create_bones(parent: Node3D, pos: Vector3, s: float, rot_y: float) -> void:
 	var model := DesertScenery3D.create_skull_bones_3d()

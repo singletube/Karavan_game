@@ -465,11 +465,11 @@ func _setup_sand() -> void:
 	sand_material.set_shader_parameter("sand_light",       Color(0.82, 0.72, 0.56))
 	sand_material.set_shader_parameter("sand_mid",         Color(0.68, 0.57, 0.42))
 	sand_material.set_shader_parameter("sand_dark",        Color(0.48, 0.38, 0.27))
-	sand_material.set_shader_parameter("texture_scale",    0.16)
+	sand_material.set_shader_parameter("texture_scale",    0.085)
 	sand_material.set_shader_parameter("uv_offset",        Vector2(randf_range(-1000.0, 1000.0), randf_range(-1000.0, 1000.0)))
-	sand_material.set_shader_parameter("ripple_strength",  0.85)
+	sand_material.set_shader_parameter("ripple_strength",  0.36)
 	sand_material.set_shader_parameter("roughness_base",   0.86)
-	sand_material.set_shader_parameter("specular_amt",     0.20)
+	sand_material.set_shader_parameter("specular_amt",     0.16)
 
 	var _load_t := func(p: String) -> Texture2D:
 		if ResourceLoader.exists(p):
