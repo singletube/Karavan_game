@@ -6,12 +6,25 @@ uniform vec3 sand_light  : source_color = vec3(0.96, 0.84, 0.58);
 uniform vec3 sand_mid    : source_color = vec3(0.82, 0.66, 0.38);
 uniform vec3 sand_dark   : source_color = vec3(0.62, 0.46, 0.22);
 
+// Цвета биомов (Красный каньон и Выжженная кибер-пустошь)
+uniform vec3 canyon_light : source_color = vec3(0.84, 0.48, 0.30);
+uniform vec3 canyon_mid   : source_color = vec3(0.66, 0.34, 0.20);
+uniform vec3 canyon_dark  : source_color = vec3(0.42, 0.19, 0.12);
+
+uniform vec3 ash_light    : source_color = vec3(0.40, 0.38, 0.36);
+uniform vec3 ash_mid      : source_color = vec3(0.25, 0.24, 0.24);
+uniform vec3 ash_dark     : source_color = vec3(0.13, 0.12, 0.13);
+
+uniform vec3 road_color   : source_color = vec3(0.54, 0.42, 0.26);
+
 // Масштаб: 1 единица мира = 1.0 / texture_scale тайлов
-uniform float texture_scale  : hint_range(0.01, 2.0) = 0.25;
-uniform vec2 uv_offset       = vec2(0.0, 0.0);
-uniform float ripple_strength: hint_range(0.0, 2.0)  = 0.55;
-uniform float roughness_base : hint_range(0.0, 1.0)  = 0.90;
-uniform float specular_amt   : hint_range(0.0, 1.0)  = 0.18;
+uniform float texture_scale       : hint_range(0.01, 2.0) = 0.25;
+uniform vec2 uv_offset            = vec2(0.0, 0.0);
+uniform float ripple_strength     : hint_range(0.0, 2.0)  = 0.55;
+uniform float roughness_base      : hint_range(0.0, 1.0)  = 0.90;
+uniform float specular_amt        : hint_range(0.0, 1.0)  = 0.18;
+uniform float glint_strength      : hint_range(0.0, 2.0)  = 0.45;
+uniform float sandstorm_intensity : hint_range(0.0, 1.0)  = 0.0;
 
 // Мировая позиция — пробрасываем из vertex в fragment
 varying vec3 world_pos;
@@ -68,25 +81,68 @@ void fragment() {
 	// UV из мировых координат со случайным смещением сида мира — правильный тайлинг независимо от размера меша
 	vec2 uv = (vec2(world_pos.x, world_pos.z) + uv_offset) * texture_scale;
 
-	// Крупный шум → цвет
+	// Органические границы биомов с низкочастотным шумом
+	float border_jitter = (fbm(world_pos.xz * 0.012) - 0.5) * 48.0;
+	float bz = world_pos.z + border_jitter;
+
+	float canyon_w = (1.0 - smoothstep(-610.0, -500.0, bz)) * smoothstep(-1300.0, -1190.0, bz);
+	float ash_w    = (1.0 - smoothstep(-1310.0, -1190.0, bz)) * smoothstep(-1930.0, -1800.0, bz);
+	float deep_w   = 1.0 - smoothstep(-1980.0, -1800.0, bz);
+
+	// Крупный шум → цвет песка с учётом текущего биома
 	float macro = fbm(uv * 0.14);
 	float r     = ripple(uv);
 
-	vec3 col = mix(sand_dark, sand_mid, smoothstep(0.2, 0.6, macro));
-	col       = mix(col, sand_light, smoothstep(0.35, 0.75, r) * 0.65);
+	vec3 b_light = mix(sand_light, canyon_light, canyon_w);
+	b_light      = mix(b_light, ash_light, ash_w);
+	b_light      = mix(b_light, mix(sand_light * 0.72, ash_light, 0.55), deep_w);
+
+	vec3 b_mid   = mix(sand_mid, canyon_mid, canyon_w);
+	b_mid        = mix(b_mid, ash_mid, ash_w);
+	b_mid        = mix(b_mid, mix(sand_mid * 0.68, ash_mid, 0.6), deep_w);
+
+	vec3 b_dark  = mix(sand_dark, canyon_dark, canyon_w);
+	b_dark       = mix(b_dark, ash_dark, ash_w);
+	b_dark       = mix(b_dark, mix(sand_dark * 0.65, ash_dark, 0.65), deep_w);
+
+	vec3 col = mix(b_dark, b_mid, smoothstep(0.2, 0.6, macro));
+	col      = mix(col, b_light, smoothstep(0.35, 0.75, r) * 0.65);
 
 	// Мелкий гравий / тёмные пятна
 	float spots = smoothstep(0.82, 0.88, fbm(uv * 0.8));
-	col = mix(col, sand_dark * 0.7, spots * 0.35);
+	col = mix(col, b_dark * 0.7, spots * 0.35);
 
-	// Рябь → нормаль
-	vec3 n_ripple = ripple_normal(uv, ripple_strength);
+	// Утрамбованный тракт каравана по центру (X = 0) и колеи от колёс
+	float road_jitter = (fbm(vec2(world_pos.z * 0.045, 1.7)) - 0.5) * 1.1;
+	float rx = abs(world_pos.x + road_jitter);
+	float road_mask = 1.0 - smoothstep(2.4, 5.2, rx);
+	float rut = 1.0 - smoothstep(0.18, 0.52, abs(rx - 1.18));
+	vec3 biome_road = mix(road_color, canyon_dark * 1.05, canyon_w);
+	biome_road = mix(biome_road, ash_dark * 1.15, clamp(ash_w + deep_w * 0.6, 0.0, 1.0));
+	col = mix(col, biome_road, road_mask * 0.42);
+	col = mix(col, biome_road * 0.78, rut * road_mask * 0.38);
+
+	// Солнечное искрение песчинок (micro-glint)
+	float glint_n = hash2(floor(world_pos.xz * 18.0));
+	float glint = smoothstep(0.965, 0.998, glint_n) * glint_strength * (1.0 - ash_w * 0.75) * (1.0 - road_mask * 0.65) * (1.0 - sandstorm_intensity * 0.85);
+	col += vec3(1.0, 0.95, 0.82) * glint * 0.35;
+
+	// Наземная песчаная позёмка во время бури
+	if (sandstorm_intensity > 0.01) {
+		float drift = fbm(world_pos.xz * 0.16 + vec2(TIME * 2.4, TIME * 1.3));
+		vec3 storm_dust = mix(vec3(0.84, 0.64, 0.38), vec3(0.55, 0.38, 0.28), canyon_w);
+		col = mix(col, storm_dust, smoothstep(0.32, 0.85, drift) * sandstorm_intensity * 0.36);
+	}
+
+	// Рябь → нормаль (сглаженная на утрамбованной дороге)
+	float eff_ripple = ripple_strength * (1.0 - road_mask * 0.55);
+	vec3 n_ripple = ripple_normal(uv, eff_ripple);
 	vec3 n_dune   = ripple_normal(uv * 0.08, 0.3);
 	vec3 n_final  = normalize(mix(n_dune, n_ripple, 0.75));
 
 	ALBEDO       = col;
-	ROUGHNESS    = clamp(roughness_base - r * 0.18 + spots * 0.08, 0.55, 1.0);
+	ROUGHNESS    = clamp(roughness_base - r * 0.18 + spots * 0.08 - glint * 0.35, 0.35, 1.0);
 	SPECULAR     = specular_amt;
 	NORMAL_MAP   = n_final * 0.5 + 0.5;
-	NORMAL_MAP_DEPTH = ripple_strength;
+	NORMAL_MAP_DEPTH = eff_ripple;
 }

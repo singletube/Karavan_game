@@ -141,8 +141,20 @@ func hitscan_shot(point_of_collision_hitscan : Vector3) -> void:
 	query.collide_with_areas = true
 	query.collide_with_bodies = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+
+	var is_chainsaw: bool = (current_weapon.resources.weapon_name == "Chainsaw")
+	var is_heavy: bool = (current_weapon.resources.weapon_name == "SniperRifle")
+	var muzzle_pos: Vector3 = origin + direction * 0.7
+	if current_weapon.attack_point and is_instance_valid(current_weapon.attack_point):
+		muzzle_pos = current_weapon.attack_point.global_position
+
 	if hit.is_empty():
+		if not is_chainsaw:
+			SandEffects.spawn_bullet_tracer(muzzle_pos, origin + direction * minf(current_weapon.resources.max_range, 70.0), is_heavy)
 		return
+
+	if not is_chainsaw:
+		SandEffects.spawn_bullet_tracer(muzzle_pos, hit.position, is_heavy)
 
 	var collider: Object = hit.get("collider")
 	var target: Node = _find_damage_target(collider)
@@ -194,6 +206,9 @@ func hitscan_shot(point_of_collision_hitscan : Vector3) -> void:
 		(collider as Node).call("hitscan_hit", current_weapon.resources.damage_per_proj * dropoff / 6.0, direction, hit.position)
 	if not (collider is Node and ((collider as Node).is_in_group("Enemies") or (collider as Node).is_in_group("EnemiesHead"))):
 		weapon_manager.display_bullet_hole(hit.position, hit.normal)
+		if not is_chainsaw:
+			var is_metal := (collider is Node and ((collider as Node).is_in_group("HitableObjects") or (collider as Node).is_in_group("caravan")))
+			SandEffects.spawn_bullet_impact(hit.position, hit.normal, is_metal)
 
 func _spawn_chainsaw_blood(pos: Vector3) -> void:
 	var p := CPUParticles3D.new()

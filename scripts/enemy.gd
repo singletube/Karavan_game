@@ -548,9 +548,6 @@ func _attack_screamer() -> void:
 			if dist <= attack_reach + 3.2:
 				if c.has_method("take_damage"):
 					c.take_damage(attack_dmg)
-			if dist <= attack_reach + 2.0:
-				if c.has_method("take_damage"):
-					c.take_damage(attack_dmg)
 
 func _get_sand_fx() -> Node:
 	if not is_inside_tree():

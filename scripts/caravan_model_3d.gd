@@ -32,6 +32,9 @@ var donkey_lantern_light: OmniLight3D
 var mat_lantern_glass: StandardMaterial3D
 var mat_lantern_flame: StandardMaterial3D
 var anim_timer: float = 0.0
+var _world_setup: Node = null
+var _env_check_timer: float = 0.0
+var _cached_lantern_boost: float = 1.0
 
 func _init() -> void:
 	_init_materials()
@@ -502,9 +505,28 @@ func update_animation(delta: float, is_moving: bool, move_speed: float, walk_pha
 			lantern_pivot.rotation.z = sin(anim_timer * 2.2) * deg_to_rad(4.0)
 			lantern_pivot.rotation.x = cos(anim_timer * 1.8) * deg_to_rad(2.5)
 
+	# Периодически проверяем ночь/бурю, чтобы фонари служили маяком в темноте и пыли
+	_env_check_timer += delta
+	if _env_check_timer >= 0.3:
+		_env_check_timer = 0.0
+		if not _world_setup or not is_instance_valid(_world_setup):
+			if is_inside_tree():
+				_world_setup = get_tree().get_first_node_in_group("world_setup")
+		var night_factor: float = 0.0
+		var storm_factor: float = 0.0
+		if _world_setup:
+			if _world_setup.has_method("is_night") and _world_setup.is_night():
+				night_factor = 1.0
+			if _world_setup.has_method("get_sandstorm_intensity"):
+				storm_factor = float(_world_setup.get_sandstorm_intensity())
+		var boost_t: float = maxf(night_factor, storm_factor)
+		_cached_lantern_boost = lerpf(1.0, 1.85, boost_t)
+
 	# Живое мерцание керосинового пламени фонарей
 	var flame_flicker: float = 1.0 + sin(anim_timer * 18.0) * 0.08 + cos(anim_timer * 34.0) * 0.05
 	if lantern_light:
-		lantern_light.light_energy = 3.6 * flame_flicker
+		lantern_light.light_energy = 3.6 * flame_flicker * _cached_lantern_boost
+		lantern_light.omni_range = lerpf(14.0, 22.0, (_cached_lantern_boost - 1.0) / 0.85)
 	if donkey_lantern_light:
-		donkey_lantern_light.light_energy = 2.4 * flame_flicker
+		donkey_lantern_light.light_energy = 2.4 * flame_flicker * _cached_lantern_boost
+		donkey_lantern_light.omni_range = lerpf(10.0, 16.0, (_cached_lantern_boost - 1.0) / 0.85)

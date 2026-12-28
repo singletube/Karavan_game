@@ -377,12 +377,13 @@ func _build_chunk_floor(chunk: Node3D, coord: Vector2i) -> void:
 	var chunk_origin_x: float = float(coord.x) * chunk_size
 	var chunk_origin_z: float = float(coord.y) * chunk_size
 
-	# Выбор биомного материала пола чанка
+	# Единый бесшовный мульти-биомный шейдер для всех чанков; стандартные материалы — только как резерв
 	var chosen_mat: Material = sand_material
-	if chunk_origin_z <= -550.0 and chunk_origin_z >= -1250.0 and mat_canyon_terrain:
-		chosen_mat = mat_canyon_terrain
-	elif chunk_origin_z < -1250.0 and chunk_origin_z >= -1850.0 and mat_toxic_terrain:
-		chosen_mat = mat_toxic_terrain
+	if chosen_mat == null:
+		if chunk_origin_z <= -550.0 and chunk_origin_z >= -1250.0 and mat_canyon_terrain:
+			chosen_mat = mat_canyon_terrain
+		elif chunk_origin_z < -1250.0 and chunk_origin_z >= -1850.0 and mat_toxic_terrain:
+			chosen_mat = mat_toxic_terrain
 
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)

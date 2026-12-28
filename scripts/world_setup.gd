@@ -5,12 +5,23 @@ extends Node3D
 
 signal phase_changed(new_phase: String)
 signal time_changed(time_norm: float, time_str: String, phase: String)
+signal sandstorm_changed(intensity: float, active: bool)
+signal sandstorm_warning()
 
 # --- Настройки суточного цикла ---
 @export var cycle_duration: float = 240.0   # Полный оборот суток в секундах (4 минуты)
 @export var time_of_day: float = 0.28       # Старт в 06:45 (мягкий утренний свет)
 @export var time_scale: float = 1.0         # Множитель скорости времени
 @export var pause_time: bool = false        # Пауза течения времени
+
+# --- Динамическая погода (песчаные бури) ---
+@export var sandstorm_enabled: bool = true
+var sandstorm_intensity: float = 0.0
+var sandstorm_target: float = 0.0
+var is_sandstorm: bool = false
+var sandstorm_timer: float = 105.0
+var sandstorm_duration: float = 0.0
+var _storm_warned: bool = false
 
 # Ссылки на окружение и светила
 var env: Environment
@@ -38,6 +49,7 @@ func _process(delta: float) -> void:
 		if time_of_day < 0.0:
 			time_of_day += 1.0
 
+	_update_sandstorm(delta)
 	_update_lighting_and_sky()
 
 	var new_phase := get_phase_name()
@@ -57,6 +69,7 @@ func _process(delta: float) -> void:
 
 func send_full_sync_to_peer(peer_id: int) -> void:
 	rpc_id(peer_id, "sync_full_time", time_of_day)
+	rpc_id(peer_id, "sync_sandstorm_state", sandstorm_target, is_sandstorm)
 
 @rpc("authority", "reliable")
 func sync_full_time(server_time: float) -> void:
@@ -68,6 +81,60 @@ func sync_time_of_day(server_time: float) -> void:
 	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
 		# Мягкая синхронизация времени суток
 		time_of_day = server_time
+
+@rpc("authority", "reliable")
+func sync_sandstorm_state(target_val: float, active: bool) -> void:
+	sandstorm_target = target_val
+	is_sandstorm = active
+
+@rpc("authority", "reliable")
+func sync_sandstorm_warning() -> void:
+	sandstorm_warning.emit()
+
+func get_sandstorm_intensity() -> float:
+	return sandstorm_intensity
+
+func is_sandstorm_active() -> bool:
+	return is_sandstorm or sandstorm_intensity > 0.1
+
+func trigger_sandstorm(duration: float = 38.0) -> void:
+	sandstorm_target = 1.0
+	is_sandstorm = true
+	sandstorm_duration = maxf(5.0, duration)
+	_storm_warned = false
+	if is_inside_tree() and multiplayer.has_multiplayer_peer() and multiplayer.is_server():
+		sync_sandstorm_state.rpc(sandstorm_target, is_sandstorm)
+
+func _update_sandstorm(delta: float) -> void:
+	var is_authority := (not multiplayer.has_multiplayer_peer()) or multiplayer.is_server()
+	if is_authority and sandstorm_enabled and not pause_time:
+		var caravan := get_tree().get_first_node_in_group("caravan")
+		var in_camp: bool = (caravan != null and is_instance_valid(caravan) and caravan.get("is_in_camp") == true)
+
+		if is_sandstorm:
+			sandstorm_duration -= delta
+			sandstorm_target = 0.2 if in_camp else 1.0
+			if sandstorm_duration <= 0.0:
+				is_sandstorm = false
+				sandstorm_target = 0.0
+				sandstorm_timer = randf_range(135.0, 195.0)
+				_storm_warned = false
+				if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
+					sync_sandstorm_state.rpc(sandstorm_target, is_sandstorm)
+		elif not in_camp:
+			sandstorm_timer -= delta
+			if sandstorm_timer <= 8.0 and not _storm_warned:
+				_storm_warned = true
+				sandstorm_warning.emit()
+				if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
+					sync_sandstorm_warning.rpc()
+			if sandstorm_timer <= 0.0:
+				trigger_sandstorm(randf_range(34.0, 46.0))
+
+	var prev_i := sandstorm_intensity
+	sandstorm_intensity = move_toward(sandstorm_intensity, sandstorm_target, delta * 0.14)
+	if absf(sandstorm_intensity - prev_i) > 0.001:
+		sandstorm_changed.emit(sandstorm_intensity, is_sandstorm)
 
 # =====================================================================
 # ПУБЛИЧНЫЕ МЕТОДЫ ДЛЯ HUD И ДРУГИХ СИСТЕМ
@@ -116,10 +183,18 @@ func _setup_environment() -> void:
 	env.ambient_light_sky_contribution = 0.55
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
-	# Туман
+	# Туман и объёмная атмосфера (Volumetric Fog)
 	env.fog_enabled = true
 	env.fog_sun_scatter = 0.6
 	env.fog_aerial_perspective = 0.25
+
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.0035
+	env.volumetric_fog_albedo = Color(0.92, 0.76, 0.50)
+	env.volumetric_fog_emission = Color(0.0, 0.0, 0.0)
+	env.volumetric_fog_anisotropy = 0.65
+	env.volumetric_fog_length = 110.0
+	env.volumetric_fog_sky_affect = 0.35
 
 	# Bloom / Glow
 	env.glow_enabled = true
@@ -202,20 +277,28 @@ func _update_lighting_and_sky() -> void:
 	var moon_dir := -sun_dir
 
 	var p := _get_interpolated_palette(time_of_day)
+	var s: float = sandstorm_intensity
+	var day_factor: float = clampf((sun_dir.y + 0.1) / 0.4, 0.0, 1.0)
+	var storm_color: Color = Color(0.14, 0.10, 0.08).lerp(Color(0.84, 0.58, 0.30), day_factor)
 
 	# Настройка неба
-	sky_mat.sky_top_color = p["sky_top"]
-	sky_mat.sky_horizon_color = p["sky_horizon"]
-	sky_mat.ground_bottom_color = p["ground_bottom"]
-	sky_mat.ground_horizon_color = p["ground_horizon"]
-	sky_mat.energy_multiplier = p["sky_energy"]
+	sky_mat.sky_top_color = (p["sky_top"] as Color).lerp(storm_color * 0.75, s * 0.75)
+	sky_mat.sky_horizon_color = (p["sky_horizon"] as Color).lerp(storm_color, s * 0.85)
+	sky_mat.ground_bottom_color = (p["ground_bottom"] as Color).lerp(storm_color * 0.6, s * 0.7)
+	sky_mat.ground_horizon_color = (p["ground_horizon"] as Color).lerp(storm_color, s * 0.85)
+	sky_mat.energy_multiplier = (p["sky_energy"] as float) * lerpf(1.0, 0.72, s)
 
 	# Настройка фонового освещения и тумана
-	env.ambient_light_color = p["ambient_color"]
+	env.ambient_light_color = (p["ambient_color"] as Color).lerp(storm_color, s * 0.6)
 	env.ambient_light_energy = p["ambient_energy"]
-	env.fog_light_color = p["fog_color"]
+	env.fog_light_color = (p["fog_color"] as Color).lerp(storm_color, s * 0.88)
 	env.fog_light_energy = p["fog_energy"]
-	env.fog_density = p["fog_density"]
+	env.fog_density = (p["fog_density"] as float) * lerpf(1.0, 3.8, s)
+	env.volumetric_fog_density = lerpf(0.0035, 0.028, s)
+	env.volumetric_fog_albedo = (p["fog_color"] as Color).lerp(storm_color, 0.5 + 0.5 * s)
+
+	if sand_material:
+		sand_material.set_shader_parameter("sandstorm_intensity", s)
 
 	# Положение и свет Солнца
 	if sun_dir.y > -0.05:
@@ -225,8 +308,8 @@ func _update_lighting_and_sky() -> void:
 		sun.visible = true
 		sun.shadow_enabled = true
 		var elev: float = clampf(sun_dir.y / 0.28, 0.0, 1.0)
-		sun.light_energy = p["sun_max_energy"] * elev
-		sun.light_color = p["sun_color"]
+		sun.light_energy = (p["sun_max_energy"] as float) * elev * lerpf(1.0, 0.38, s)
+		sun.light_color = (p["sun_color"] as Color).lerp(storm_color, s * 0.45)
 	else:
 		sun.visible = false
 		sun.shadow_enabled = false

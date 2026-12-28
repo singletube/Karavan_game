@@ -20,16 +20,24 @@ var tex_sand_puff: Texture2D
 
 # Звуки
 var snd_step: AudioStream
+var snd_wind: AudioStream
 
 # Аудио плееры
 var local_step_player: AudioStreamPlayer = null
+var wind_audio: AudioStreamPlayer = null
 var step_players: Array[AudioStreamPlayer3D] = []
 var step_player_idx: int = 0
 const MAX_STEP_PLAYERS: int = 4
 
-# Частицы летающего песка
+# Частицы летающего песка и бури
 var sand_cloud_particles: CPUParticles3D
+var storm_sand_particles: CPUParticles3D
 var anim_time: float = 0.0
+
+# Общие ресурсы для трассеров и попаданий пуль
+var _tracer_mat: StandardMaterial3D = null
+var _impact_sand_mesh: QuadMesh = null
+var _impact_spark_mesh: SphereMesh = null
 
 # Контейнеры декалей
 var marks_root: Node3D
@@ -56,6 +64,34 @@ func _init_resources() -> void:
 
 	if ResourceLoader.exists("res://assets/audio/step_sand.wav"):
 		snd_step = load("res://assets/audio/step_sand.wav") as AudioStream
+	if ResourceLoader.exists("res://assets/audio/sand_wind_howl.wav"):
+		snd_wind = load("res://assets/audio/sand_wind_howl.wav") as AudioStream
+
+	_tracer_mat = StandardMaterial3D.new()
+	_tracer_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_tracer_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_tracer_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_tracer_mat.albedo_color = Color(1.0, 0.84, 0.42, 0.85)
+	_tracer_mat.no_depth_test = false
+
+	var imp_mat := StandardMaterial3D.new()
+	imp_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	imp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	imp_mat.vertex_color_use_as_albedo = true
+	imp_mat.albedo_texture = tex_sand_puff
+	imp_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	imp_mat.billboard_keep_scale = true
+	_impact_sand_mesh = QuadMesh.new()
+	_impact_sand_mesh.size = Vector2(0.55, 0.55)
+	_impact_sand_mesh.material = imp_mat
+
+	var sp_mat := StandardMaterial3D.new()
+	sp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sp_mat.albedo_color = Color(1.0, 0.82, 0.35, 1.0)
+	_impact_spark_mesh = SphereMesh.new()
+	_impact_spark_mesh.radius = 0.028
+	_impact_spark_mesh.height = 0.056
+	_impact_spark_mesh.material = sp_mat
 
 func _setup_containers() -> void:
 	marks_root = Node3D.new()
@@ -85,6 +121,19 @@ func _setup_step_audio() -> void:
 		sp.attenuation_filter_cutoff_hz = 5000.0
 		add_child(sp)
 		step_players.append(sp)
+
+	if snd_wind:
+		wind_audio = AudioStreamPlayer.new()
+		wind_audio.name = "DesertWindAudio"
+		wind_audio.stream = snd_wind
+		wind_audio.bus = "Master"
+		wind_audio.volume_db = -22.0
+		wind_audio.finished.connect(func():
+			if is_instance_valid(wind_audio) and wind_audio.stream:
+				wind_audio.play()
+		)
+		add_child(wind_audio)
+		wind_audio.play()
 
 func _setup_sand_clouds() -> void:
 	sand_cloud_particles = CPUParticles3D.new()
@@ -136,13 +185,58 @@ func _setup_sand_clouds() -> void:
 
 	add_child(sand_cloud_particles)
 
+	# Дополнительный плотный поток песка для песчаных бурь
+	storm_sand_particles = CPUParticles3D.new()
+	storm_sand_particles.name = "SandstormParticles"
+	storm_sand_particles.amount = 90
+	storm_sand_particles.lifetime = 2.0
+	storm_sand_particles.randomness = 0.45
+	storm_sand_particles.emitting = false
+	storm_sand_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	storm_sand_particles.emission_box_extents = Vector3(28.0, 2.8, 28.0)
+	storm_sand_particles.direction = Vector3(-1.0, -0.05, -0.45).normalized()
+	storm_sand_particles.spread = 14.0
+	storm_sand_particles.initial_velocity_min = 18.0
+	storm_sand_particles.initial_velocity_max = 28.0
+	storm_sand_particles.gravity = Vector3(0.0, -0.5, 0.0)
+	storm_sand_particles.scale_amount_min = 4.5
+	storm_sand_particles.scale_amount_max = 9.0
+	storm_sand_particles.color_ramp = grad
+	storm_sand_particles.mesh = quad
+	add_child(storm_sand_particles)
+
+func _ground_y(pos: Vector3) -> float:
+	if DesertGenerator.instance and is_instance_valid(DesertGenerator.instance):
+		return DesertGenerator.get_height(pos.x, pos.z) + 0.05
+	return pos.y + 0.05
+
+func _get_sandstorm_strength() -> float:
+	if not is_inside_tree():
+		return 0.0
+	var ws := get_tree().get_first_node_in_group("world_setup")
+	if ws and ws.has_method("get_sandstorm_intensity"):
+		return float(ws.get_sandstorm_intensity())
+	return 0.0
+
 func _process(delta: float) -> void:
 	anim_time += delta
+	var storm_s := _get_sandstorm_strength()
 
 	# 1. Позиционирование летающих клубов песка рядом с игроком или караваном
+	var fpos := _get_active_focus_position()
+	var gy := _ground_y(fpos)
 	if sand_cloud_particles:
-		var fpos := _get_active_focus_position()
-		sand_cloud_particles.global_position = Vector3(fpos.x, 1.4, fpos.z)
+		sand_cloud_particles.global_position = Vector3(fpos.x, gy + 1.6, fpos.z)
+		sand_cloud_particles.speed_scale = lerpf(1.0, 2.3, storm_s)
+
+	if storm_sand_particles:
+		storm_sand_particles.global_position = Vector3(fpos.x, gy + 2.0, fpos.z)
+		storm_sand_particles.emitting = (storm_s > 0.15)
+
+	# 2. Динамический звук ветра (громче и выше во время бури)
+	if wind_audio:
+		wind_audio.volume_db = lerpf(-22.0, -5.5, storm_s)
+		wind_audio.pitch_scale = lerpf(0.88, 1.18, storm_s)
 
 	# 3. Плавное затухание декалей со временем
 	_update_decals(delta)
@@ -226,15 +320,15 @@ func add_caravan_wheel_tracks(caravan_pos: Vector3, forward_dir: Vector3) -> voi
 func add_wheel_track(pos: Vector3, forward_dir: Vector3) -> void:
 	var dec := Decal.new()
 	dec.name = "WheelTrackDecal"
-	# Длина 1.1м, ширина 0.40м, глубина проекции 1.2м
-	dec.size = Vector3(0.40, 1.2, 1.1)
+	# Длина 1.1м, ширина 0.40м, глубина проекции 2.0м (для барханов и холмов)
+	dec.size = Vector3(0.40, 2.0, 1.1)
 	dec.texture_albedo = tex_wheel_track
 	dec.distance_fade_enabled = true
 	dec.distance_fade_begin = 45.0
 	dec.distance_fade_length = 20.0
 
 	marks_root.add_child(dec)
-	dec.global_position = Vector3(pos.x, 0.05, pos.z)
+	dec.global_position = Vector3(pos.x, _ground_y(pos), pos.z)
 	_align_decal_forward(dec, forward_dir)
 
 	_register_decal(dec, 36.0)
@@ -245,14 +339,14 @@ func add_wheel_track(pos: Vector3, forward_dir: Vector3) -> void:
 func add_hoofprint(pos: Vector3, forward_dir: Vector3) -> void:
 	var dec := Decal.new()
 	dec.name = "HoofDecal"
-	dec.size = Vector3(0.24, 0.9, 0.24)
+	dec.size = Vector3(0.24, 2.0, 0.24)
 	dec.texture_albedo = tex_footprint_hoof
 	dec.distance_fade_enabled = true
 	dec.distance_fade_begin = 35.0
 	dec.distance_fade_length = 15.0
 
 	marks_root.add_child(dec)
-	dec.global_position = Vector3(pos.x, 0.05, pos.z)
+	dec.global_position = Vector3(pos.x, _ground_y(pos), pos.z)
 	_align_decal_forward(dec, forward_dir)
 
 	_register_decal(dec, 24.0)
@@ -260,14 +354,14 @@ func add_hoofprint(pos: Vector3, forward_dir: Vector3) -> void:
 func add_bootprint(pos: Vector3, forward_dir: Vector3, is_left: bool) -> void:
 	var dec := Decal.new()
 	dec.name = "BootDecal"
-	dec.size = Vector3(0.22, 0.8, 0.36)
+	dec.size = Vector3(0.22, 2.0, 0.36)
 	dec.texture_albedo = tex_footprint_boot
 	dec.distance_fade_enabled = true
 	dec.distance_fade_begin = 35.0
 	dec.distance_fade_length = 15.0
 
 	marks_root.add_child(dec)
-	dec.global_position = Vector3(pos.x, 0.05, pos.z)
+	dec.global_position = Vector3(pos.x, _ground_y(pos), pos.z)
 	_align_decal_forward(dec, forward_dir)
 
 	# Левая стопа зеркалится по горизонтали
@@ -301,14 +395,14 @@ func add_blood_splatter(pos: Vector3, hit_direction: Vector3 = Vector3.ZERO, sca
 	var dec := Decal.new()
 	dec.name = "BloodSplatterDecal"
 	var sz: float = randf_range(0.9, 1.5) * scale_mult
-	dec.size = Vector3(sz, 1.2, sz)
+	dec.size = Vector3(sz, 2.0, sz)
 	dec.texture_albedo = tex_blood_splatter
 	dec.distance_fade_enabled = true
 	dec.distance_fade_begin = 50.0
 	dec.distance_fade_length = 20.0
 
 	marks_root.add_child(dec)
-	dec.global_position = Vector3(pos.x, 0.05, pos.z)
+	dec.global_position = Vector3(pos.x, _ground_y(pos), pos.z)
 	# Случайный угол для органичности брызг
 	dec.rotation.y = randf_range(0.0, TAU)
 
@@ -317,19 +411,19 @@ func add_blood_splatter(pos: Vector3, hit_direction: Vector3 = Vector3.ZERO, sca
 func add_blood_pool(pos: Vector3, max_scale: float = 1.8) -> void:
 	var dec := Decal.new()
 	dec.name = "BloodPoolDecal"
-	dec.size = Vector3(0.2, 1.2, 0.2)
+	dec.size = Vector3(0.2, 2.0, 0.2)
 	dec.texture_albedo = tex_blood_pool
 	dec.distance_fade_enabled = true
 	dec.distance_fade_begin = 50.0
 	dec.distance_fade_length = 20.0
 
 	marks_root.add_child(dec)
-	dec.global_position = Vector3(pos.x, 0.05, pos.z)
+	dec.global_position = Vector3(pos.x, _ground_y(pos), pos.z)
 	dec.rotation.y = randf_range(0.0, TAU)
 
 	# Анимация растекания лужи крови по песку
 	var tw := create_tween()
-	var final_size := Vector3(max_scale, 1.2, max_scale)
+	var final_size := Vector3(max_scale, 2.0, max_scale)
 	tw.tween_property(dec, "size", final_size, randf_range(2.0, 3.2)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 	_register_decal(dec, 60.0)
@@ -390,6 +484,100 @@ func spawn_dust_puff(pos: Vector3, scale_mult: float = 1.0) -> void:
 
 	var timer := get_tree().create_timer(p.lifetime + 0.1)
 	timer.timeout.connect(func(): if is_instance_valid(p): p.queue_free())
+
+# =========================================================================
+# 5. ТРАССЕРЫ ПУЛЬ И ИСКРЫ ПОПАДАНИЙ
+# =========================================================================
+func spawn_bullet_tracer(from_pos: Vector3, to_pos: Vector3, is_heavy: bool = false) -> void:
+	if not marks_root or not is_instance_valid(marks_root):
+		return
+	var diff := to_pos - from_pos
+	var dist := diff.length()
+	if dist < 0.6:
+		return
+
+	var tracer_len: float = minf(dist, 16.0 if is_heavy else 10.0)
+	var thickness: float = 0.032 if is_heavy else 0.018
+
+	var box := BoxMesh.new()
+	box.size = Vector3(thickness, thickness, tracer_len)
+
+	var mi := MeshInstance3D.new()
+	mi.name = "BulletTracer"
+	mi.mesh = box
+	mi.material_override = _tracer_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	marks_root.add_child(mi)
+
+	var dir := diff / dist
+	var start_mid := from_pos + dir * (tracer_len * 0.5)
+	var end_mid := to_pos - dir * (tracer_len * 0.5)
+	mi.global_position = start_mid
+	var up_vec := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT
+	mi.look_at(start_mid + dir, up_vec)
+
+	var dur: float = 0.075 if is_heavy else 0.055
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(mi, "global_position", end_mid, dur)
+	tw.tween_property(mi, "scale", Vector3(0.2, 0.2, 1.0), dur)
+	tw.chain().tween_callback(mi.queue_free)
+
+func spawn_bullet_impact(pos: Vector3, normal: Vector3, is_metal: bool = false) -> void:
+	if not marks_root or not is_instance_valid(marks_root):
+		return
+	var n := normal.normalized() if normal.length_squared() > 0.001 else Vector3.UP
+
+	# Фонтанчик песка / пыли
+	if _impact_sand_mesh:
+		var p_dust := CPUParticles3D.new()
+		p_dust.name = "BulletDustImpact"
+		p_dust.emitting = false
+		p_dust.one_shot = true
+		p_dust.explosiveness = 0.95
+		p_dust.amount = 7
+		p_dust.lifetime = 0.42
+		p_dust.direction = n
+		p_dust.spread = 38.0
+		p_dust.initial_velocity_min = 1.6
+		p_dust.initial_velocity_max = 3.8
+		p_dust.gravity = Vector3(0.0, -7.5, 0.0)
+		p_dust.scale_amount_min = 0.65
+		p_dust.scale_amount_max = 1.25
+		var grad := Gradient.new()
+		grad.colors = PackedColorArray([Color(0.92, 0.78, 0.54, 0.75), Color(0.85, 0.70, 0.46, 0.0)])
+		grad.offsets = PackedFloat32Array([0.0, 1.0])
+		p_dust.color_ramp = grad
+		p_dust.mesh = _impact_sand_mesh
+		marks_root.add_child(p_dust)
+		p_dust.global_position = pos + n * 0.04
+		p_dust.restart()
+		p_dust.emitting = true
+		var t1 := get_tree().create_timer(p_dust.lifetime + 0.1)
+		t1.timeout.connect(func(): if is_instance_valid(p_dust): p_dust.queue_free())
+
+	# Яркие искры от рикошета (особенно на металле и камне)
+	if _impact_spark_mesh:
+		var p_sp := CPUParticles3D.new()
+		p_sp.name = "BulletSparkImpact"
+		p_sp.emitting = false
+		p_sp.one_shot = true
+		p_sp.explosiveness = 1.0
+		p_sp.amount = 10 if is_metal else 5
+		p_sp.lifetime = 0.24
+		p_sp.direction = n
+		p_sp.spread = 55.0
+		p_sp.initial_velocity_min = 3.5
+		p_sp.initial_velocity_max = 7.5
+		p_sp.gravity = Vector3(0.0, -12.0, 0.0)
+		p_sp.scale_amount_min = 0.5
+		p_sp.scale_amount_max = 1.0
+		p_sp.mesh = _impact_spark_mesh
+		marks_root.add_child(p_sp)
+		p_sp.global_position = pos + n * 0.04
+		p_sp.restart()
+		p_sp.emitting = true
+		var t2 := get_tree().create_timer(p_sp.lifetime + 0.1)
+		t2.timeout.connect(func(): if is_instance_valid(p_sp): p_sp.queue_free())
 
 # Вспомогательный метод выравнивания декали по направлению движения
 func _align_decal_forward(dec: Decal, forward_dir: Vector3) -> void:

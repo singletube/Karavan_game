@@ -83,6 +83,11 @@ var compass_pulse_timer: float = 0.0
 var _caravan_last_health: int = -1
 var _caravan_hurt_timer: float = 0.0
 
+# --- Атмосферная виньетка (песчаная буря / критическое здоровье) ---
+var atmosphere_vignette: TextureRect = null
+var _world_setup_ref: Node = null
+var _vignette_pulse: float = 0.0
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("hud")
@@ -108,6 +113,7 @@ func _ready() -> void:
 	update_weapon_stack_display()
 	_connect_wave_spawner()
 	_connect_caravan()
+	_connect_world_setup()
 
 func _style_weapon_properties() -> void:
 	# Скрываем старые debug-метки ("Available weapons :", "Weapon name :", etc.)
@@ -163,6 +169,7 @@ func _process(delta : float) -> void:
 	display_weapon_properties()
 	_update_time_display()
 	_update_compass(delta)
+	_update_atmosphere_vignette(delta)
 	
 func display_play_char_properties() -> void:
 	#player character properties
@@ -240,6 +247,7 @@ var blood_overlay: Control
 var _blood_textures: Array[ImageTexture] = []
 
 func _build_game_hud() -> void:
+	_build_atmosphere_vignette()
 	_init_blood_textures()
 	blood_overlay = Control.new()
 	blood_overlay.name = "ScreenBloodOverlay"
@@ -770,6 +778,72 @@ func display_speed_lines(value : bool) -> void:
 	
 func round_to_3_decimals(value: float) -> float:
 	return round(value * 1000.0) / 1000.0
+
+func _build_atmosphere_vignette() -> void:
+	var size := 128
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var center := Vector2(float(size) * 0.5, float(size) * 0.5)
+	var max_r := float(size) * 0.5
+	for y in range(size):
+		for x in range(size):
+			var d := Vector2(float(x), float(y)).distance_to(center) / max_r
+			var a := clampf((d - 0.52) / 0.48, 0.0, 1.0)
+			a = a * a
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
+	var tex := ImageTexture.create_from_image(img)
+
+	atmosphere_vignette = TextureRect.new()
+	atmosphere_vignette.name = "AtmosphereVignette"
+	atmosphere_vignette.texture = tex
+	atmosphere_vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	atmosphere_vignette.stretch_mode = TextureRect.STRETCH_SCALE
+	atmosphere_vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	atmosphere_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	atmosphere_vignette.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	add_child(atmosphere_vignette)
+
+func _connect_world_setup() -> void:
+	await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	_world_setup_ref = get_tree().get_first_node_in_group("world_setup")
+	if _world_setup_ref and _world_setup_ref.has_signal("sandstorm_warning"):
+		if not _world_setup_ref.is_connected("sandstorm_warning", Callable(self, "_on_sandstorm_warning")):
+			_world_setup_ref.connect("sandstorm_warning", Callable(self, "_on_sandstorm_warning"))
+
+func _on_sandstorm_warning() -> void:
+	if has_method("show_toast"):
+		call("show_toast", "🌪️ НАДВИГАЕТСЯ ПЕСЧАНАЯ БУРЯ! ДЕРЖИТЕСЬ БЛИЖЕ К КАРАВАНУ", Color(1.0, 0.72, 0.28))
+
+func _update_atmosphere_vignette(delta: float) -> void:
+	if not atmosphere_vignette:
+		return
+	if not _world_setup_ref or not is_instance_valid(_world_setup_ref):
+		if is_inside_tree():
+			_world_setup_ref = get_tree().get_first_node_in_group("world_setup")
+
+	var storm_s: float = 0.0
+	if _world_setup_ref and _world_setup_ref.has_method("get_sandstorm_intensity"):
+		storm_s = float(_world_setup_ref.get_sandstorm_intensity())
+
+	var hp: int = int(play_char.get("health")) if play_char else 100
+	var low_hp_alpha: float = 0.0
+	if hp <= 35 and hp > 0:
+		_vignette_pulse += delta * 5.2
+		var hp_ratio := clampf(float(35 - hp) / 35.0, 0.25, 1.0)
+		low_hp_alpha = (0.30 + 0.16 * sin(_vignette_pulse)) * hp_ratio
+
+	var storm_alpha: float = 0.48 * storm_s
+	if low_hp_alpha > 0.05 and storm_alpha > 0.05:
+		var mix_col := Color(0.85, 0.62, 0.30).lerp(Color(0.75, 0.06, 0.04), clampf(low_hp_alpha / (low_hp_alpha + storm_alpha), 0.3, 0.85))
+		mix_col.a = clampf(maxf(low_hp_alpha, storm_alpha) + 0.12, 0.0, 0.72)
+		atmosphere_vignette.modulate = mix_col
+	elif low_hp_alpha > 0.02:
+		atmosphere_vignette.modulate = Color(0.78, 0.05, 0.04, low_hp_alpha)
+	elif storm_alpha > 0.02:
+		atmosphere_vignette.modulate = Color(0.84, 0.60, 0.30, storm_alpha)
+	else:
+		atmosphere_vignette.modulate = Color(1.0, 1.0, 1.0, 0.0)
 
 func _connect_caravan() -> void:
 	await get_tree().process_frame
