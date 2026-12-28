@@ -162,6 +162,8 @@ func check_contract_delivery(force_in_camp: bool = false) -> void:
 
 func heal_caravan(amount: int) -> void:
 	health = mini(max_health, health + amount)
+	if model and model.has_method("set_damage_state"):
+		model.set_damage_state(float(health) / float(maxi(1, max_health)))
 	health_changed.emit(health, max_health)
 	if is_inside_tree() and multiplayer and multiplayer.has_multiplayer_peer() and multiplayer.is_server():
 		sync_caravan_state.rpc(global_position, health, is_blocked, is_destroyed, walk_phase)
@@ -174,6 +176,8 @@ func upgrade_armor() -> bool:
 	health = mini(max_health, health + 250)
 	if model and model.has_method("set_armor_level"):
 		model.set_armor_level(armor_level)
+	if model and model.has_method("set_damage_state"):
+		model.set_damage_state(float(health) / float(maxi(1, max_health)))
 	health_changed.emit(health, max_health)
 	upgrades_changed.emit(armor_level, wheels_level)
 	_broadcast_meta()
@@ -207,6 +211,8 @@ func sync_caravan_meta(s_max_hp: int, s_armor: int, s_wheels: int, s_contract: D
 		if model.has_method("set_cargo_visual"):
 			var tier: String = "empty" if active_contract.get("completed", false) else str(active_contract.get("weight_tier", "medium"))
 			model.set_cargo_visual(tier)
+		if model.has_method("set_damage_state"):
+			model.set_damage_state(float(health) / float(maxi(1, max_health)))
 	health_changed.emit(health, max_health)
 	upgrades_changed.emit(armor_level, wheels_level)
 	contract_changed.emit(active_contract)
@@ -387,6 +393,8 @@ func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_positio
 
 	var dmg: int = maxi(1, int(round(float(amount) * maxf(0.55, 1.0 - float(armor_level) * 0.15))))
 	health = maxi(0, health - dmg)
+	if model and model.has_method("set_damage_state"):
+		model.set_damage_state(float(health) / float(maxi(1, max_health)))
 	health_changed.emit(health, max_health)
 
 	_spawn_wood_splinters(hit_position if hit_position != Vector3.ZERO else global_position + Vector3(0.0, 1.0, 0.0), hit_direction)
@@ -473,6 +481,8 @@ func _on_caravan_destroyed() -> void:
 	await get_tree().create_timer(3.0).timeout
 	health = max_health
 	is_destroyed = false
+	if model and model.has_method("set_damage_state"):
+		model.set_damage_state(1.0)
 	health_changed.emit(health, max_health)
 	caravan_respawned.emit()
 

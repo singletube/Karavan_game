@@ -1248,8 +1248,10 @@ func _spawn_roadside_traveler(chunk: Node3D, _coord: Vector2i, rng: RandomNumber
 	fire_light.light_color = Color(1.0, 0.55, 0.20)
 	fire_light.light_energy = 1.6
 	fire_light.omni_range = 7.0
+	fire_light.distance_fade_enabled = true
 	fire_light.position = Vector3(0.85, 0.5, 0.65)
 	camp_root.add_child(fire_light)
+	RoadEvents3D._add_fire_fx(camp_root, Vector3(0.85, 0.16, 0.65), 0.24)
 
 	var crate_mi := MeshInstance3D.new()
 	var crate_box := BoxMesh.new()

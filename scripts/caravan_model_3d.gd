@@ -43,6 +43,11 @@ var anim_timer: float = 0.0
 var _world_setup: Node = null
 var _env_check_timer: float = 0.0
 var _cached_lantern_boost: float = 1.0
+var _wheel_dust_l: GPUParticles3D = null
+var _wheel_dust_r: GPUParticles3D = null
+var _damage_smoke: GPUParticles3D = null
+var _lantern_fog: FogVolume = null
+var _lantern_fog_mat: FogMaterial = null
 
 func _init() -> void:
 	_init_materials()
@@ -50,6 +55,7 @@ func _init() -> void:
 func _ready() -> void:
 	_build_carriage()
 	_build_donkey()
+	_build_living_fx()
 
 func _init_materials() -> void:
 	var tex_wood := PropModels3D._load_tex("caravan_wood_planks.png")
@@ -515,11 +521,140 @@ func _build_donkey() -> void:
 	_create_cylinder(donkey_tail, 0.04, 0.45, mat_donkey_fur, Vector3(0.0, -0.22, 0.08), Vector3(deg_to_rad(15.0), 0.0, 0.0))
 	_create_box(donkey_tail, Vector3(0.12, 0.18, 0.12), mat_donkey_dark, Vector3(0.0, -0.46, 0.14))
 
+func _build_living_fx() -> void:
+	var se := get_node_or_null("/root/SandEffects") if is_inside_tree() else null
+	var puff_tex: Texture2D = se.get("tex_sand_puff") if se else null
+
+	var dust_grad := Gradient.new()
+	dust_grad.colors = PackedColorArray([Color(0.90, 0.76, 0.50, 0.45), Color(0.84, 0.68, 0.44, 0.0)])
+	dust_grad.offsets = PackedFloat32Array([0.0, 1.0])
+	var dust_ramp := GradientTexture1D.new()
+	dust_ramp.gradient = dust_grad
+
+	var dust_mat := StandardMaterial3D.new()
+	dust_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dust_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dust_mat.vertex_color_use_as_albedo = true
+	if puff_tex:
+		dust_mat.albedo_texture = puff_tex
+	dust_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	dust_mat.billboard_keep_scale = true
+	var dust_quad := QuadMesh.new()
+	dust_quad.size = Vector2(0.85, 0.85)
+	dust_quad.material = dust_mat
+
+	for side_i in range(2):
+		var wp := GPUParticles3D.new()
+		wp.name = "WheelDust_L" if side_i == 0 else "WheelDust_R"
+		wp.amount = 16
+		wp.lifetime = 0.9
+		wp.emitting = false
+		wp.local_coords = false
+		wp.visibility_aabb = AABB(Vector3(-4.0, -2.0, -4.0), Vector3(8.0, 6.0, 8.0))
+		var wp_mat := ParticleProcessMaterial.new()
+		wp_mat.direction = Vector3(0.0, 0.45, 1.0).normalized()
+		wp_mat.spread = 28.0
+		wp_mat.initial_velocity_min = 0.8
+		wp_mat.initial_velocity_max = 2.0
+		wp_mat.gravity = Vector3(0.0, 0.35, 0.0)
+		wp_mat.scale_min = 0.75
+		wp_mat.scale_max = 1.65
+		wp_mat.color_ramp = dust_ramp
+		wp.process_material = wp_mat
+		wp.draw_pass_1 = dust_quad
+		wp.position = Vector3(-1.18 if side_i == 0 else 1.18, 0.08, 1.25)
+		add_child(wp)
+		if side_i == 0:
+			_wheel_dust_l = wp
+		else:
+			_wheel_dust_r = wp
+
+	# Дым повреждений каравана (при HP < 55%)
+	_damage_smoke = GPUParticles3D.new()
+	_damage_smoke.name = "CaravanDamageSmoke"
+	_damage_smoke.amount = 22
+	_damage_smoke.lifetime = 1.6
+	_damage_smoke.emitting = false
+	_damage_smoke.local_coords = false
+	_damage_smoke.visibility_aabb = AABB(Vector3(-5.0, -2.0, -5.0), Vector3(10.0, 10.0, 10.0))
+	var sm_pmat := ParticleProcessMaterial.new()
+	sm_pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	sm_pmat.emission_box_extents = Vector3(0.75, 0.25, 1.1)
+	sm_pmat.direction = Vector3(0.0, 1.0, 0.0)
+	sm_pmat.spread = 22.0
+	sm_pmat.initial_velocity_min = 1.0
+	sm_pmat.initial_velocity_max = 2.2
+	sm_pmat.gravity = Vector3(0.0, 0.6, 0.0)
+	sm_pmat.scale_min = 0.9
+	sm_pmat.scale_max = 2.3
+	var sm_grad := Gradient.new()
+	sm_grad.colors = PackedColorArray([Color(0.08, 0.07, 0.07, 0.78), Color(0.14, 0.13, 0.12, 0.0)])
+	sm_grad.offsets = PackedFloat32Array([0.0, 1.0])
+	var sm_ramp := GradientTexture1D.new()
+	sm_ramp.gradient = sm_grad
+	sm_pmat.color_ramp = sm_ramp
+	_damage_smoke.process_material = sm_pmat
+	var sm_mat := StandardMaterial3D.new()
+	sm_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm_mat.vertex_color_use_as_albedo = true
+	if puff_tex:
+		sm_mat.albedo_texture = puff_tex
+	sm_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	sm_mat.billboard_keep_scale = true
+	var sm_quad := QuadMesh.new()
+	sm_quad.size = Vector2(1.2, 1.2)
+	sm_quad.material = sm_mat
+	_damage_smoke.draw_pass_1 = sm_quad
+	_damage_smoke.position = Vector3(0.0, 1.35, -0.4)
+	add_child(_damage_smoke)
+
+	# Мягкий объёмный ореол вокруг фонаря повозки
+	_lantern_fog = FogVolume.new()
+	_lantern_fog.name = "CaravanLanternFog"
+	_lantern_fog.shape = RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID
+	_lantern_fog.size = Vector3(3.2, 2.6, 3.2)
+	_lantern_fog_mat = FogMaterial.new()
+	_lantern_fog_mat.density = 0.045
+	_lantern_fog_mat.albedo = Color(1.0, 0.78, 0.42)
+	_lantern_fog_mat.emission = Color(0.28, 0.16, 0.04)
+	_lantern_fog_mat.edge_fade = 0.55
+	_lantern_fog.material = _lantern_fog_mat
+	if lantern_pivot and is_instance_valid(lantern_pivot):
+		lantern_pivot.add_child(_lantern_fog)
+	else:
+		_lantern_fog.position = Vector3(0.0, 2.2, -1.8)
+		add_child(_lantern_fog)
+
+	if lantern_light:
+		lantern_light.distance_fade_enabled = true
+	if donkey_lantern_light:
+		donkey_lantern_light.shadow_enabled = false
+		donkey_lantern_light.distance_fade_enabled = true
+
+
+func set_damage_state(hp_ratio: float) -> void:
+	if not _damage_smoke or not is_instance_valid(_damage_smoke):
+		return
+	if hp_ratio < 0.55:
+		_damage_smoke.emitting = true
+		_damage_smoke.amount_ratio = clampf((0.55 - hp_ratio) / 0.45, 0.25, 1.0)
+	else:
+		_damage_smoke.emitting = false
+
+
 # =========================================================================
 # 3. АНИМАЦИЯ ХОДЬБЫ И ДВИЖЕНИЯ
 # =========================================================================
 func update_animation(delta: float, is_moving: bool, move_speed: float, walk_phase: float) -> void:
 	anim_timer += delta
+	var dust_spd := clampf(move_speed / 2.25, 0.7, 2.2)
+	if _wheel_dust_l:
+		_wheel_dust_l.emitting = is_moving
+		_wheel_dust_l.speed_scale = dust_spd
+	if _wheel_dust_r:
+		_wheel_dust_r.emitting = is_moving
+		_wheel_dust_r.speed_scale = dust_spd
 
 	if is_moving:
 		# Вращение колес вперед в направлении движения (-Z) со скоростью каравана (радиус ~0.52)
@@ -594,6 +729,8 @@ func update_animation(delta: float, is_moving: bool, move_speed: float, walk_pha
 	if donkey_lantern_light:
 		donkey_lantern_light.light_energy = 2.4 * flame_flicker * _cached_lantern_boost
 		donkey_lantern_light.omni_range = lerpf(10.0, 16.0, (_cached_lantern_boost - 1.0) / 0.85)
+	if _lantern_fog_mat:
+		_lantern_fog_mat.density = 0.045 * _cached_lantern_boost
 
 # =========================================================================
 # 4. ДИНАМИЧЕСКИЙ ВИЗУАЛ ГРУЗА, БРОНИ И УСИЛЕНИЯ ХОДОВОЙ

@@ -366,31 +366,80 @@ func clear_local(is_detonation: bool) -> void:
 	queue_free()
 
 func _spawn_explosion_fx() -> void:
-	var p := CPUParticles3D.new()
+	var s_fx := get_node_or_null("/root/SandEffects")
+	if s_fx and s_fx.has_method("add_explosion_crater"):
+		s_fx.add_explosion_crater(global_position)
+	var puff_tex: Texture2D = s_fx.get("tex_sand_puff") if s_fx else null
+
+	var p := GPUParticles3D.new()
 	p.emitting = false
 	p.one_shot = true
-	p.explosiveness = 1.0
-	p.amount = 45
-	p.lifetime = 1.2
-	p.direction = Vector3.UP
-	p.spread = 80.0
-	p.initial_velocity_min = 8.0
-	p.initial_velocity_max = 16.0
-	p.gravity = Vector3(0.0, -9.8, 0.0)
+	p.explosiveness = 0.96
+	p.amount = 42
+	p.lifetime = 1.1
+	p.visibility_aabb = AABB(Vector3(-5.0, -3.0, -5.0), Vector3(10.0, 10.0, 10.0))
+	var pmat := ParticleProcessMaterial.new()
+	pmat.direction = Vector3.UP
+	pmat.spread = 82.0
+	pmat.initial_velocity_min = 6.5
+	pmat.initial_velocity_max = 14.5
+	pmat.gravity = Vector3(0.0, -10.5, 0.0)
+	p.process_material = pmat
 
 	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.45, 0.1)
+	mat.albedo_color = Color(1.0, 0.50, 0.12)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.35, 0.05)
+	mat.emission_energy_multiplier = 4.2
 	var sphere := SphereMesh.new()
-	sphere.radius = 0.25
-	sphere.height = 0.5
+	sphere.radius = 0.18
+	sphere.height = 0.36
 	sphere.material = mat
-	p.mesh = sphere
+	p.draw_pass_1 = sphere
 
 	get_parent().add_child(p)
 	p.global_position = global_position + Vector3(0.0, 1.0, 0.0)
 	p.emitting = true
-	p.finished.connect(p.queue_free)
+	get_tree().create_timer(1.4).timeout.connect(func(): if is_instance_valid(p): p.queue_free())
+
+	if puff_tex:
+		var sm := GPUParticles3D.new()
+		sm.emitting = false
+		sm.one_shot = true
+		sm.explosiveness = 0.9
+		sm.amount = 18
+		sm.lifetime = 1.8
+		sm.visibility_aabb = AABB(Vector3(-6.0, -3.0, -6.0), Vector3(12.0, 12.0, 12.0))
+		var sm_pmat := ParticleProcessMaterial.new()
+		sm_pmat.direction = Vector3.UP
+		sm_pmat.spread = 45.0
+		sm_pmat.initial_velocity_min = 2.0
+		sm_pmat.initial_velocity_max = 5.5
+		sm_pmat.gravity = Vector3(0.0, 1.4, 0.0)
+		sm_pmat.scale_min = 1.4
+		sm_pmat.scale_max = 3.2
+		var grad := Gradient.new()
+		grad.colors = PackedColorArray([Color(0.08, 0.07, 0.06, 0.85), Color(0.14, 0.13, 0.12, 0.0)])
+		grad.offsets = PackedFloat32Array([0.0, 1.0])
+		var ramp := GradientTexture1D.new()
+		ramp.gradient = grad
+		sm_pmat.color_ramp = ramp
+		sm.process_material = sm_pmat
+		var sm_mat := StandardMaterial3D.new()
+		sm_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sm_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm_mat.vertex_color_use_as_albedo = true
+		sm_mat.albedo_texture = puff_tex
+		sm_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		sm_mat.billboard_keep_scale = true
+		var qm := QuadMesh.new()
+		qm.size = Vector2(1.5, 1.5)
+		qm.material = sm_mat
+		sm.draw_pass_1 = qm
+		get_parent().add_child(sm)
+		sm.global_position = global_position + Vector3(0.0, 0.9, 0.0)
+		sm.emitting = true
+		get_tree().create_timer(2.1).timeout.connect(func(): if is_instance_valid(sm): sm.queue_free())
 
 func _spawn_debris_particles() -> void:
 	var p := CPUParticles3D.new()
@@ -446,21 +495,26 @@ func _spawn_debris_particles() -> void:
 	_add_box(root, Vector3(0.2, 1.8, 0.2), mat_beam_wood, Vector3(2.2, 0.8, 0.2), Vector3(0.0, 0.0, deg_to_rad(30.0)))
 	_add_box(root, Vector3(0.2, 1.8, 0.2), mat_beam_wood, Vector3(2.2, 0.8, 0.2), Vector3(0.0, 0.0, deg_to_rad(-30.0)))
 
-	# 3. Красные взрывоопасные бочки
-	var b1 := _add_cyl(root, 0.95, 0.32, 0.32, mat_barrel_red, Vector3(-1.1, 0.48, -0.45))
-	_add_cyl(b1, 0.15, 0.33, 0.33, mat_barrel_stripe, Vector3(0.0, 0.12, 0.0))
+	# 3. Высокополигональные взрывоопасные бочки (из Blender GLB)
+	var b1 := PropModels3D.create_oil_drum("red")
+	b1.position = Vector3(-1.1, 0.0, -0.45)
+	root.add_child(b1)
 
-	var b2 := _add_cyl(root, 0.95, 0.32, 0.32, mat_barrel_red, Vector3(1.2, 0.48, -0.45))
-	_add_cyl(b2, 0.15, 0.33, 0.33, mat_barrel_stripe, Vector3(0.0, 0.12, 0.0))
+	var b2 := PropModels3D.create_oil_drum("hazard")
+	b2.position = Vector3(1.2, 0.0, -0.45)
+	root.add_child(b2)
 
-	var b3 := _add_cyl(root, 0.95, 0.32, 0.32, mat_barrel_red, Vector3(0.1, 0.48, -0.55), Vector3(deg_to_rad(12.0), 0.0, 0.0))
-	_add_cyl(b3, 0.15, 0.33, 0.33, mat_barrel_stripe, Vector3(0.0, 0.12, 0.0))
+	var b3 := PropModels3D.create_oil_drum("red")
+	b3.position = Vector3(0.1, 0.0, -0.55)
+	b3.rotation.x = deg_to_rad(12.0)
+	root.add_child(b3)
 
 	# Желтый сигнальный маячок
 	var beacon := OmniLight3D.new()
 	beacon.light_color = Color(1.0, 0.75, 0.15)
 	beacon.light_energy = 2.0
 	beacon.omni_range = 8.0
+	beacon.distance_fade_enabled = true
 	beacon.position = Vector3(0.0, 1.2, 0.0)
 	root.add_child(beacon)
 
@@ -508,6 +562,7 @@ static func create_gas_station() -> Node3D:
 	sign_light.light_color = Color(1.0, 0.72, 0.2)
 	sign_light.light_energy = 2.4
 	sign_light.omni_range = 10.0
+	sign_light.distance_fade_enabled = true
 	sign_light.position = Vector3(0.0, 5.4, 7.8)
 	root.add_child(sign_light)
 
@@ -533,6 +588,7 @@ static func create_gas_station() -> Node3D:
 	totem_light.light_color = Color(1.0, 0.85, 0.3)
 	totem_light.light_energy = 2.0
 	totem_light.omni_range = 8.0
+	totem_light.distance_fade_enabled = true
 	totem_light.position = Vector3(-5.5, 6.8, 7.6)
 	root.add_child(totem_light)
 
@@ -566,9 +622,11 @@ static func create_gas_station() -> Node3D:
 	_add_collidable_box(body, root, Vector3(0.9, 2.1, 1.0), mat_blue_plastic, k_center + Vector3(-2.8, 1.4, 3.2))
 	_add_box(root, Vector3(0.1, 1.3, 0.8), mat_neon_sign, k_center + Vector3(-3.26, 1.5, 3.2))
 
-	# Мусорный контейнер и бочки снаружи магазина
+	# Мусорный контейнер и бочка снаружи магазина
 	_add_collidable_box(body, root, Vector3(1.2, 1.3, 1.8), mat_military_green, k_center + Vector3(-1.8, 0.65, 5.5))
-	_add_collidable_cyl(body, root, 0.95, 0.32, 0.32, mat_barrel_red, k_center + Vector3(0.5, 0.48, 5.5))
+	var gas_drum := PropModels3D.create_oil_drum("red")
+	gas_drum.position = k_center + Vector3(0.5, 0.0, 5.5)
+	root.add_child(gas_drum)
 	# Выброшенные картонные коробки около контейнера
 	_add_box(root, Vector3(0.65, 0.55, 0.65), mat_cardboard, k_center + Vector3(-0.6, 0.62, 5.4), Vector3(0.0, deg_to_rad(18.0), 0.0))
 	_add_box(root, Vector3(0.50, 0.40, 0.50), mat_cardboard, k_center + Vector3(-0.5, 1.05, 5.3), Vector3(0.0, deg_to_rad(-25.0), 0.0))
@@ -609,8 +667,10 @@ static func create_gas_station() -> Node3D:
 	shop_light.light_color = Color(1.0, 0.92, 0.70)
 	shop_light.light_energy = 2.2
 	shop_light.omni_range = 7.5
+	shop_light.distance_fade_enabled = true
 	shop_light.position = k_center + Vector3(0.0, 3.0, 0.0)
 	root.add_child(shop_light)
+	_add_dungeon_fog(root, Vector3(5.6, 3.0, 8.4), k_center + Vector3(0.0, 1.6, 0.0), Color(0.85, 0.74, 0.56), 0.045)
 
 	# Ящик с припасами (Loot Crate) внутри магазина за кассой
 	var crate := _create_loot_crate("ЗАБРАТЬ ПРИПАСЫ И ТОПЛИВО [E]", true)
@@ -713,6 +773,7 @@ static func create_oasis() -> Node3D:
 	lantern_light.light_color = Color(1.0, 0.82, 0.40)
 	lantern_light.light_energy = 2.4
 	lantern_light.omni_range = 6.5
+	lantern_light.distance_fade_enabled = true
 	lantern_light.position = tent_center + Vector3(0.0, 2.0, 0.0)
 	root.add_child(lantern_light)
 
@@ -735,8 +796,10 @@ static func create_oasis() -> Node3D:
 	fire_light.light_color = Color(1.0, 0.55, 0.12)
 	fire_light.light_energy = 2.8
 	fire_light.omni_range = 8.5
+	fire_light.distance_fade_enabled = true
 	fire_light.position = fire_pos + Vector3(0.0, 0.6, 0.0)
 	root.add_child(fire_light)
+	_add_fire_fx(root, fire_pos + Vector3(0.0, 0.16, 0.0), 0.38)
 
 	# Поленница наколотых дров рядом с кострищем
 	for di in range(4):
@@ -1207,12 +1270,14 @@ static func create_ancient_ruins() -> Node3D:
 	root.name = "AncientTempleRuins"
 
 	_attach_dungeon_glb(root, "res://models/dungeons/ancient_temple_ruins.glb", true)
+	_add_dungeon_fog(root, Vector3(11.0, 5.0, 12.0), Vector3(0.0, 2.5, -0.5), Color(0.95, 0.78, 0.48), 0.055, Color(0.06, 0.04, 0.01))
 
 	# Золотое сияние из приоткрытого саркофага
 	var sarc_light := OmniLight3D.new()
 	sarc_light.light_color = Color(1.0, 0.72, 0.22)
 	sarc_light.light_energy = 2.0
 	sarc_light.omni_range = 4.5
+	sarc_light.distance_fade_enabled = true
 	sarc_light.position = Vector3(-3.2, 2.2, -2.2)
 	root.add_child(sarc_light)
 
@@ -1222,6 +1287,7 @@ static func create_ancient_ruins() -> Node3D:
 		wl.light_color = Color(1.0, 0.52, 0.14)
 		wl.light_energy = 2.4
 		wl.omni_range = 7.5
+		wl.distance_fade_enabled = true
 		wl.position = Vector3(tx, 3.5, -3.9)
 		root.add_child(wl)
 
@@ -1236,8 +1302,10 @@ static func create_ancient_ruins() -> Node3D:
 		fl.light_color = Color(1.0, 0.56, 0.16)
 		fl.light_energy = 2.4
 		fl.omni_range = 8.0
+		fl.distance_fade_enabled = true
 		fl.position = Vector3(sx, 2.45, 0.0)
 		root.add_child(fl)
+		_add_fire_fx(root, Vector3(sx, 2.2, 0.0), 0.25)
 
 	# Древний сундук на алтаре
 	var chest := _create_loot_crate("ОТКРЫТЬ ДРЕВНИЙ СУНДУК [E]", false)
@@ -1295,8 +1363,11 @@ static func create_bunker_ruins() -> Node3D:
 	radar_light.light_color = Color(0.15, 0.95, 0.35)
 	radar_light.light_energy = 2.0
 	radar_light.omni_range = 5.0
+	radar_light.distance_fade_enabled = true
 	radar_light.position = Vector3(0.0, 1.2, 1.0)
 	root.add_child(radar_light)
+	_add_electrical_sparks_fx(root, Vector3(0.0, 1.35, 1.0))
+	_add_dungeon_fog(root, Vector3(12.0, 3.8, 12.0), Vector3(0.0, 1.9, -0.5), Color(0.55, 0.62, 0.52), 0.075, Color(0.02, 0.04, 0.02))
 
 	var tech_pile := PropModels3D.create_tech_salvage_pile()
 	tech_pile.position = Vector3(-3.8, 0.0, -3.8)
@@ -1307,6 +1378,7 @@ static func create_bunker_ruins() -> Node3D:
 	red_beacon.light_color = Color(1.0, 0.14, 0.08)
 	red_beacon.light_energy = 3.2
 	red_beacon.omni_range = 10.0
+	red_beacon.distance_fade_enabled = true
 	red_beacon.position = Vector3(0.0, 3.4, -1.5)
 	root.add_child(red_beacon)
 
@@ -1340,8 +1412,12 @@ static func create_plane_wreck_ruins() -> Node3D:
 	cockpit_light.light_color = Color(0.95, 0.35, 0.15)
 	cockpit_light.light_energy = 1.8
 	cockpit_light.omni_range = 6.0
+	cockpit_light.distance_fade_enabled = true
 	cockpit_light.position = Vector3(-0.3, 1.6, 3.6)
 	root.add_child(cockpit_light)
+	_add_dungeon_fog(root, Vector3(8.5, 3.4, 13.0), Vector3(0.0, 1.7, 0.5), Color(0.32, 0.28, 0.24), 0.075)
+	_add_fire_fx(root, Vector3(2.8, 0.25, -1.6), 0.45)
+	_add_electrical_sparks_fx(root, Vector3(-0.3, 1.4, 3.6))
 
 	# Авиационный грузовой контейнер с ценным лутом
 	var crate := _create_loot_crate("ОТКРЫТЬ АВИАЦИОННЫЙ ГРУЗ [E]", true)
@@ -1370,13 +1446,17 @@ static func create_clay_ruins() -> Node3D:
 	hearth_light.light_color = Color(1.0, 0.50, 0.12)
 	hearth_light.light_energy = 2.0
 	hearth_light.omni_range = 6.0
+	hearth_light.distance_fade_enabled = true
 	hearth_light.position = Vector3(3.8, 1.15, -3.8)
 	root.add_child(hearth_light)
+	_add_fire_fx(root, Vector3(3.8, 0.85, -3.8), 0.30)
+	_add_dungeon_fog(root, Vector3(11.0, 3.4, 11.0), Vector3(0.0, 1.7, -0.5), Color(0.84, 0.68, 0.46), 0.045)
 
 	var niche_light := OmniLight3D.new()
 	niche_light.light_color = Color(1.0, 0.65, 0.22)
 	niche_light.light_energy = 1.6
 	niche_light.omni_range = 5.5
+	niche_light.distance_fade_enabled = true
 	niche_light.position = Vector3(-4.8, 1.8, -2.8)
 	root.add_child(niche_light)
 
@@ -1425,6 +1505,7 @@ static func create_crawlspace_shelter_ruins() -> Node3D:
 	tunnel_light.light_color = Color(1.0, 0.68, 0.24)
 	tunnel_light.light_energy = 1.8
 	tunnel_light.omni_range = 4.5
+	tunnel_light.distance_fade_enabled = true
 	tunnel_light.position = Vector3(0.0, 1.15, 1.85)
 	root.add_child(tunnel_light)
 
@@ -1432,8 +1513,10 @@ static func create_crawlspace_shelter_ruins() -> Node3D:
 	lantern_light.light_color = Color(1.0, 0.58, 0.18)
 	lantern_light.light_energy = 3.0
 	lantern_light.omni_range = 9.0
+	lantern_light.distance_fade_enabled = true
 	lantern_light.position = Vector3(0.0, 1.9, -3.5)
 	root.add_child(lantern_light)
+	_add_dungeon_fog(root, Vector3(8.2, 2.6, 5.8), Vector3(0.0, 1.3, -3.5), Color(0.76, 0.66, 0.50), 0.08)
 
 	var crate := _create_loot_crate("ОБЫСКАТЬ СЕКРЕТНЫЙ ТАЙНИК ВЫЖИВШИХ [E]", true)
 	crate.position = Vector3(0.0, 0.35, -3.8)
@@ -1751,6 +1834,7 @@ func on_interact_completed(player: Node) -> void:
 	trader_lamp.light_color = Color(1.0, 0.88, 0.55)
 	trader_lamp.light_energy = 3.2
 	trader_lamp.omni_range = 10.0
+	trader_lamp.distance_fade_enabled = true
 	trader_lamp.position = trader_pos + Vector3(0.0, 2.7, 1.2)
 	root.add_child(trader_lamp)
 	_add_cyl(root, 0.28, 0.12, 0.12, mat_gold_treasure, trader_pos + Vector3(0.0, 2.8, 1.2))
@@ -1850,6 +1934,7 @@ func on_interact_completed(player: Node) -> void:
 	mech_lamp.light_color = Color(0.85, 0.95, 1.0)
 	mech_lamp.light_energy = 2.8
 	mech_lamp.omni_range = 10.0
+	mech_lamp.distance_fade_enabled = true
 	mech_lamp.position = mechanic_pos + Vector3(0.0, 2.8, 1.2)
 	root.add_child(mech_lamp)
 
@@ -1894,6 +1979,7 @@ func on_interact_completed(player: Node) -> void:
 	beacon_light.light_color = Color(1.0, 0.2, 0.15)
 	beacon_light.light_energy = 3.0
 	beacon_light.omni_range = 14.0
+	beacon_light.distance_fade_enabled = true
 	beacon_light.position = mast_pos + Vector3(0.0, 7.6, 0.0)
 	root.add_child(beacon_light)
 
@@ -1921,6 +2007,7 @@ func on_interact_completed(player: Node) -> void:
 	cmd_lamp.light_color = Color(1.0, 0.90, 0.70)
 	cmd_lamp.light_energy = 2.6
 	cmd_lamp.omni_range = 9.0
+	cmd_lamp.distance_fade_enabled = true
 	cmd_lamp.position = commander_pos + Vector3(0.0, 2.2, 0.6)
 	root.add_child(cmd_lamp)
 
@@ -1939,6 +2026,7 @@ func on_interact_completed(player: Node) -> void:
 	lamp1.light_color = Color(1.0, 0.88, 0.65)
 	lamp1.light_energy = 2.4
 	lamp1.omni_range = 18.0
+	lamp1.distance_fade_enabled = true
 	lamp1.position = Vector3(0.0, 4.2, 0.0)
 	root.add_child(lamp1)
 
@@ -1980,8 +2068,121 @@ func on_interact(player: Node) -> void:
 	return holder
 
 # =========================================================================
-# ВСПОМОГАТЕЛЬНЫЕ МЕШ-ФУНКЦИИ
+# ВСПОМОГАТЕЛЬНЫЕ МЕШ-ФУНКЦИИ И АТМОСФЕРНЫЕ ЭФФЕКТЫ
 # =========================================================================
+
+static func _add_dungeon_fog(parent: Node3D, sz: Vector3, pos: Vector3, albedo: Color, density: float, emission: Color = Color.BLACK) -> FogVolume:
+	var fv := FogVolume.new()
+	fv.name = "DungeonFog"
+	fv.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
+	fv.size = sz
+	fv.position = pos
+	var fm := FogMaterial.new()
+	fm.density = density
+	fm.albedo = albedo
+	fm.emission = emission
+	fm.edge_fade = 0.45
+	fv.material = fm
+	parent.add_child(fv)
+	return fv
+
+static func _add_fire_fx(parent: Node3D, pos: Vector3, radius: float = 0.35) -> void:
+	var embers := GPUParticles3D.new()
+	embers.name = "FireEmbers"
+	embers.amount = 14
+	embers.lifetime = 1.4
+	embers.visibility_aabb = AABB(Vector3(-2.5, -0.5, -2.5), Vector3(5.0, 5.5, 5.0))
+	var e_pmat := ParticleProcessMaterial.new()
+	e_pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	e_pmat.emission_sphere_radius = radius
+	e_pmat.direction = Vector3(0.0, 1.0, 0.0)
+	e_pmat.spread = 22.0
+	e_pmat.initial_velocity_min = 0.8
+	e_pmat.initial_velocity_max = 2.2
+	e_pmat.gravity = Vector3(0.0, 0.45, 0.0)
+	embers.process_material = e_pmat
+	var em := SphereMesh.new()
+	em.radius = 0.018
+	em.height = 0.036
+	var e_mat := StandardMaterial3D.new()
+	e_mat.albedo_color = Color(1.0, 0.62, 0.14)
+	e_mat.emission_enabled = true
+	e_mat.emission = Color(1.0, 0.45, 0.08)
+	e_mat.emission_energy_multiplier = 3.5
+	em.material = e_mat
+	embers.draw_pass_1 = em
+	embers.position = pos
+	parent.add_child(embers)
+
+	var puff_tex: Texture2D = null
+	if parent.is_inside_tree():
+		var s_fx := parent.get_node_or_null("/root/SandEffects")
+		if s_fx:
+			puff_tex = s_fx.get("tex_sand_puff")
+	var smoke := GPUParticles3D.new()
+	smoke.name = "FireSmoke"
+	smoke.amount = 10
+	smoke.lifetime = 2.0
+	smoke.visibility_aabb = AABB(Vector3(-3.0, -0.5, -3.0), Vector3(6.0, 6.5, 6.0))
+	var sm_pmat := ParticleProcessMaterial.new()
+	sm_pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	sm_pmat.emission_sphere_radius = radius * 0.8
+	sm_pmat.direction = Vector3(0.0, 1.0, 0.0)
+	sm_pmat.spread = 18.0
+	sm_pmat.initial_velocity_min = 0.6
+	sm_pmat.initial_velocity_max = 1.4
+	sm_pmat.gravity = Vector3(0.0, 0.35, 0.0)
+	sm_pmat.scale_min = 0.7
+	sm_pmat.scale_max = 1.8
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([Color(0.22, 0.20, 0.19, 0.38), Color(0.16, 0.15, 0.15, 0.0)])
+	grad.offsets = PackedFloat32Array([0.0, 1.0])
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = grad
+	sm_pmat.color_ramp = ramp
+	smoke.process_material = sm_pmat
+	var sm_mat := StandardMaterial3D.new()
+	sm_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm_mat.vertex_color_use_as_albedo = true
+	if puff_tex:
+		sm_mat.albedo_texture = puff_tex
+	sm_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	sm_mat.billboard_keep_scale = true
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.85, 0.85)
+	qm.material = sm_mat
+	smoke.draw_pass_1 = qm
+	smoke.position = pos + Vector3(0.0, 0.25, 0.0)
+	parent.add_child(smoke)
+
+static func _add_electrical_sparks_fx(parent: Node3D, pos: Vector3) -> void:
+	var sp := GPUParticles3D.new()
+	sp.name = "ElectricalSparks"
+	sp.amount = 10
+	sp.lifetime = 0.55
+	sp.explosiveness = 0.75
+	sp.randomness = 0.6
+	sp.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
+	var s_pmat := ParticleProcessMaterial.new()
+	s_pmat.direction = Vector3(0.0, 0.6, 0.8).normalized()
+	s_pmat.spread = 65.0
+	s_pmat.initial_velocity_min = 2.0
+	s_pmat.initial_velocity_max = 5.2
+	s_pmat.gravity = Vector3(0.0, -11.0, 0.0)
+	sp.process_material = s_pmat
+	var sm := SphereMesh.new()
+	sm.radius = 0.016
+	sm.height = 0.032
+	var s_mat := StandardMaterial3D.new()
+	s_mat.albedo_color = Color(0.75, 0.92, 1.0)
+	s_mat.emission_enabled = true
+	s_mat.emission = Color(0.65, 0.88, 1.0)
+	s_mat.emission_energy_multiplier = 4.5
+	sm.material = s_mat
+	sp.draw_pass_1 = sm
+	sp.position = pos
+	parent.add_child(sp)
 
 static func _add_box(parent: Node3D, sz: Vector3, mat: Material, pos: Vector3 = Vector3.ZERO, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()

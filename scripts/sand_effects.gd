@@ -30,8 +30,8 @@ var step_player_idx: int = 0
 const MAX_STEP_PLAYERS: int = 4
 
 # Частицы летающего песка и бури
-var sand_cloud_particles: CPUParticles3D
-var storm_sand_particles: CPUParticles3D
+var sand_cloud_particles: GPUParticles3D
+var storm_sand_particles: GPUParticles3D
 var anim_time: float = 0.0
 
 # Общие ресурсы для трассеров и попаданий пуль
@@ -136,29 +136,6 @@ func _setup_step_audio() -> void:
 		wind_audio.play()
 
 func _setup_sand_clouds() -> void:
-	sand_cloud_particles = CPUParticles3D.new()
-	sand_cloud_particles.name = "FlyingSandClouds"
-	sand_cloud_particles.amount = 50
-	sand_cloud_particles.lifetime = 3.6
-	sand_cloud_particles.preprocess = 2.0
-	sand_cloud_particles.randomness = 0.5
-	sand_cloud_particles.explosiveness = 0.0
-
-	sand_cloud_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	# Охват 70х70 метров вокруг камеры/каравана
-	sand_cloud_particles.emission_box_extents = Vector3(36.0, 1.8, 36.0)
-
-	# Направление ветра пустыни — дует по диагонали через барханы
-	sand_cloud_particles.direction = Vector3(-1.0, 0.04, -0.55).normalized()
-	sand_cloud_particles.spread = 18.0
-	sand_cloud_particles.initial_velocity_min = 9.0
-	sand_cloud_particles.initial_velocity_max = 16.0
-	sand_cloud_particles.gravity = Vector3(0.0, -0.3, 0.0)
-
-	sand_cloud_particles.scale_amount_min = 4.0
-	sand_cloud_particles.scale_amount_max = 8.5
-
-	# Цветовая кривая: мягкое появление из прозрачности и растворение
 	var grad := Gradient.new()
 	grad.colors = PackedColorArray([
 		Color(0.92, 0.78, 0.52, 0.0),
@@ -167,9 +144,9 @@ func _setup_sand_clouds() -> void:
 		Color(0.80, 0.62, 0.38, 0.0)
 	])
 	grad.offsets = PackedFloat32Array([0.0, 0.20, 0.75, 1.0])
-	sand_cloud_particles.color_ramp = grad
+	var grad_tex := GradientTexture1D.new()
+	grad_tex.gradient = grad
 
-	# Материал для клубящихся частиц песка
 	var p_mat := StandardMaterial3D.new()
 	p_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	p_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -181,28 +158,53 @@ func _setup_sand_clouds() -> void:
 	var quad := QuadMesh.new()
 	quad.size = Vector2(1.0, 1.0)
 	quad.material = p_mat
-	sand_cloud_particles.mesh = quad
 
+	sand_cloud_particles = GPUParticles3D.new()
+	sand_cloud_particles.name = "FlyingSandClouds"
+	sand_cloud_particles.amount = 48
+	sand_cloud_particles.lifetime = 3.6
+	sand_cloud_particles.preprocess = 2.0
+	sand_cloud_particles.randomness = 0.5
+	sand_cloud_particles.explosiveness = 0.0
+	sand_cloud_particles.visibility_aabb = AABB(Vector3(-45.0, -8.0, -45.0), Vector3(90.0, 16.0, 90.0))
+
+	var c_pmat := ParticleProcessMaterial.new()
+	c_pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	c_pmat.emission_box_extents = Vector3(36.0, 1.8, 36.0)
+	c_pmat.direction = Vector3(-1.0, 0.04, -0.55).normalized()
+	c_pmat.spread = 18.0
+	c_pmat.initial_velocity_min = 9.0
+	c_pmat.initial_velocity_max = 16.0
+	c_pmat.gravity = Vector3(0.0, -0.3, 0.0)
+	c_pmat.scale_min = 4.0
+	c_pmat.scale_max = 8.5
+	c_pmat.color_ramp = grad_tex
+	sand_cloud_particles.process_material = c_pmat
+	sand_cloud_particles.draw_pass_1 = quad
 	add_child(sand_cloud_particles)
 
 	# Дополнительный плотный поток песка для песчаных бурь
-	storm_sand_particles = CPUParticles3D.new()
+	storm_sand_particles = GPUParticles3D.new()
 	storm_sand_particles.name = "SandstormParticles"
-	storm_sand_particles.amount = 90
+	storm_sand_particles.amount = 85
 	storm_sand_particles.lifetime = 2.0
 	storm_sand_particles.randomness = 0.45
 	storm_sand_particles.emitting = false
-	storm_sand_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	storm_sand_particles.emission_box_extents = Vector3(28.0, 2.8, 28.0)
-	storm_sand_particles.direction = Vector3(-1.0, -0.05, -0.45).normalized()
-	storm_sand_particles.spread = 14.0
-	storm_sand_particles.initial_velocity_min = 18.0
-	storm_sand_particles.initial_velocity_max = 28.0
-	storm_sand_particles.gravity = Vector3(0.0, -0.5, 0.0)
-	storm_sand_particles.scale_amount_min = 4.5
-	storm_sand_particles.scale_amount_max = 9.0
-	storm_sand_particles.color_ramp = grad
-	storm_sand_particles.mesh = quad
+	storm_sand_particles.visibility_aabb = AABB(Vector3(-40.0, -8.0, -40.0), Vector3(80.0, 16.0, 80.0))
+
+	var s_pmat := ParticleProcessMaterial.new()
+	s_pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	s_pmat.emission_box_extents = Vector3(28.0, 2.8, 28.0)
+	s_pmat.direction = Vector3(-1.0, -0.05, -0.45).normalized()
+	s_pmat.spread = 14.0
+	s_pmat.initial_velocity_min = 18.0
+	s_pmat.initial_velocity_max = 28.0
+	s_pmat.gravity = Vector3(0.0, -0.5, 0.0)
+	s_pmat.scale_min = 4.5
+	s_pmat.scale_max = 9.0
+	s_pmat.color_ramp = grad_tex
+	storm_sand_particles.process_material = s_pmat
+	storm_sand_particles.draw_pass_1 = quad
 	add_child(storm_sand_particles)
 
 func _ground_y(pos: Vector3) -> float:
@@ -456,28 +458,33 @@ func add_explosion_crater(pos: Vector3) -> void:
 # 4. ОБЛАЧКО ПЫЛИ / ПЕСКА
 # =========================================================================
 func spawn_dust_puff(pos: Vector3, scale_mult: float = 1.0) -> void:
-	var p := CPUParticles3D.new()
+	var p := GPUParticles3D.new()
 	p.name = "SandDustPuff"
 	p.emitting = false
 	p.one_shot = true
 	p.explosiveness = 0.95
 	p.amount = 8
 	p.lifetime = 0.55
-	p.direction = Vector3(randf_range(-0.4, 0.4), 0.8, randf_range(-0.4, 0.4)).normalized()
-	p.spread = 40.0
-	p.initial_velocity_min = 1.0 * scale_mult
-	p.initial_velocity_max = 2.4 * scale_mult
-	p.gravity = Vector3(-1.8, 0.2, -0.9) # Сносится ветром пустыни
-	p.scale_amount_min = 0.8 * scale_mult
-	p.scale_amount_max = 1.6 * scale_mult
+	p.visibility_aabb = AABB(Vector3(-3.0, -3.0, -3.0), Vector3(6.0, 6.0, 6.0))
 
+	var pmat := ParticleProcessMaterial.new()
+	pmat.direction = Vector3(randf_range(-0.4, 0.4), 0.8, randf_range(-0.4, 0.4)).normalized()
+	pmat.spread = 40.0
+	pmat.initial_velocity_min = 1.0 * scale_mult
+	pmat.initial_velocity_max = 2.4 * scale_mult
+	pmat.gravity = Vector3(-1.8, 0.2, -0.9)
+	pmat.scale_min = 0.8 * scale_mult
+	pmat.scale_max = 1.6 * scale_mult
 	var grad := Gradient.new()
 	grad.colors = PackedColorArray([
 		Color(0.90, 0.76, 0.52, 0.55),
 		Color(0.85, 0.70, 0.46, 0.0)
 	])
 	grad.offsets = PackedFloat32Array([0.0, 1.0])
-	p.color_ramp = grad
+	var grad_tex := GradientTexture1D.new()
+	grad_tex.gradient = grad
+	pmat.color_ramp = grad_tex
+	p.process_material = pmat
 
 	var p_mat := StandardMaterial3D.new()
 	p_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -490,14 +497,14 @@ func spawn_dust_puff(pos: Vector3, scale_mult: float = 1.0) -> void:
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.6, 0.6)
 	quad.material = p_mat
-	p.mesh = quad
+	p.draw_pass_1 = quad
 
 	marks_root.add_child(p)
 	p.global_position = pos
 	p.restart()
 	p.emitting = true
 
-	var timer := get_tree().create_timer(p.lifetime + 0.1)
+	var timer := get_tree().create_timer(p.lifetime + 0.15)
 	timer.timeout.connect(func(): if is_instance_valid(p): p.queue_free())
 
 # =========================================================================
@@ -544,54 +551,62 @@ func spawn_bullet_impact(pos: Vector3, normal: Vector3, is_metal: bool = false) 
 
 	# Фонтанчик песка / пыли
 	if _impact_sand_mesh:
-		var p_dust := CPUParticles3D.new()
+		var p_dust := GPUParticles3D.new()
 		p_dust.name = "BulletDustImpact"
 		p_dust.emitting = false
 		p_dust.one_shot = true
 		p_dust.explosiveness = 0.95
 		p_dust.amount = 7
 		p_dust.lifetime = 0.42
-		p_dust.direction = n
-		p_dust.spread = 38.0
-		p_dust.initial_velocity_min = 1.6
-		p_dust.initial_velocity_max = 3.8
-		p_dust.gravity = Vector3(0.0, -7.5, 0.0)
-		p_dust.scale_amount_min = 0.65
-		p_dust.scale_amount_max = 1.25
+		p_dust.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
+		var d_pmat := ParticleProcessMaterial.new()
+		d_pmat.direction = n
+		d_pmat.spread = 38.0
+		d_pmat.initial_velocity_min = 1.6
+		d_pmat.initial_velocity_max = 3.8
+		d_pmat.gravity = Vector3(0.0, -7.5, 0.0)
+		d_pmat.scale_min = 0.65
+		d_pmat.scale_max = 1.25
 		var grad := Gradient.new()
 		grad.colors = PackedColorArray([Color(0.92, 0.78, 0.54, 0.75), Color(0.85, 0.70, 0.46, 0.0)])
 		grad.offsets = PackedFloat32Array([0.0, 1.0])
-		p_dust.color_ramp = grad
-		p_dust.mesh = _impact_sand_mesh
+		var grad_tex := GradientTexture1D.new()
+		grad_tex.gradient = grad
+		d_pmat.color_ramp = grad_tex
+		p_dust.process_material = d_pmat
+		p_dust.draw_pass_1 = _impact_sand_mesh
 		marks_root.add_child(p_dust)
 		p_dust.global_position = pos + n * 0.04
 		p_dust.restart()
 		p_dust.emitting = true
-		var t1 := get_tree().create_timer(p_dust.lifetime + 0.1)
+		var t1 := get_tree().create_timer(p_dust.lifetime + 0.15)
 		t1.timeout.connect(func(): if is_instance_valid(p_dust): p_dust.queue_free())
 
 	# Яркие искры от рикошета (особенно на металле и камне)
 	if _impact_spark_mesh:
-		var p_sp := CPUParticles3D.new()
+		var p_sp := GPUParticles3D.new()
 		p_sp.name = "BulletSparkImpact"
 		p_sp.emitting = false
 		p_sp.one_shot = true
 		p_sp.explosiveness = 1.0
 		p_sp.amount = 10 if is_metal else 5
 		p_sp.lifetime = 0.24
-		p_sp.direction = n
-		p_sp.spread = 55.0
-		p_sp.initial_velocity_min = 3.5
-		p_sp.initial_velocity_max = 7.5
-		p_sp.gravity = Vector3(0.0, -12.0, 0.0)
-		p_sp.scale_amount_min = 0.5
-		p_sp.scale_amount_max = 1.0
-		p_sp.mesh = _impact_spark_mesh
+		p_sp.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
+		var s_pmat := ParticleProcessMaterial.new()
+		s_pmat.direction = n
+		s_pmat.spread = 55.0
+		s_pmat.initial_velocity_min = 3.5
+		s_pmat.initial_velocity_max = 7.5
+		s_pmat.gravity = Vector3(0.0, -12.0, 0.0)
+		s_pmat.scale_min = 0.5
+		s_pmat.scale_max = 1.0
+		p_sp.process_material = s_pmat
+		p_sp.draw_pass_1 = _impact_spark_mesh
 		marks_root.add_child(p_sp)
 		p_sp.global_position = pos + n * 0.04
 		p_sp.restart()
 		p_sp.emitting = true
-		var t2 := get_tree().create_timer(p_sp.lifetime + 0.1)
+		var t2 := get_tree().create_timer(p_sp.lifetime + 0.15)
 		t2.timeout.connect(func(): if is_instance_valid(p_sp): p_sp.queue_free())
 
 # Вспомогательный метод выравнивания декали по направлению движения

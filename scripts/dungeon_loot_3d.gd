@@ -14,8 +14,22 @@ enum LootType {
 	DONKEY_CARE,
 	SCRAP_PARTS,
 	DINARS_CACHE,
-	WEAPON_CACHE
+	WEAPON_CACHE,
+	LORE_DATAPAD
 }
+
+const LORE_ENTRIES: Array[Dictionary] = [
+	{"title": "СВОДКА №14", "text": "Караван-сарай пал на третий день. Киборги не спят — они просто экономят заряд в песке."},
+	{"title": "МАРШРУТ «СОЛЯНЫЕ ВРАТА»", "text": "Не глуши ослика в каньоне Шахдад: вибрация будит зарытых штурмовиков."},
+	{"title": "ПРИКАЗ СЕКТОРА ЗАР-9", "text": "Дроны-черепа наводят орду по тепловому следу. Сбивать при первом визуальном контакте."},
+	{"title": "ДНЕВНИК КУРЬЕРА", "text": "Война с машинами проиграна ещё до нас. Мы лишь возим воду и патроны между уцелевшими стенами."},
+	{"title": "ТЕХНИЧЕСКИЙ БЮЛЛЕТЕНЬ", "text": "Соль пустыни разъедает стволы за сотню выстрелов. Держи запчасти при себе."},
+	{"title": "ПЕРЕХВАТ «ТЕГЕРАН-0»", "text": "Протокол пробуждения: звук выстрела в радиусе 28 метров переводит спящие единицы в боевой режим."},
+	{"title": "ЗАПИСКА МЕХАНИКА ГАССАНА", "text": "Бронелисты на бортах держат удар, но перегружают ось. Усиливайте колёса перед тяжёлым грузом."},
+	{"title": "АРХИВ БУНКЕРА", "text": "Последняя рота заварила шлюз изнутри. Если вы читаете это — забирайте ящики и уходите до заката."},
+	{"title": "КАРТА КОЧЕВНИКОВ", "text": "В оазисах вода чистая, но у костров лучше не задерживаться: буря скрывает подход мертвецов."},
+	{"title": "ШИФРОВКА ГИЛЬДИИ", "text": "За каждый доставленный груз база платит динарами. Берегите осла — без него в пустыне не выжить."},
+]
 
 # -------------------------------------------------------------------------
 # ФАБРИКА СЛУЧАЙНОГО НАБОРА ПРЕДМЕТОВ (ОТ 2 ДО 4 ШТУК В ДАНЖЕ)
@@ -41,8 +55,11 @@ static func spawn_dungeon_loot_set(parent: Node3D, dungeon_type: String) -> Arra
 		LootType.WEAPON_CACHE
 	]
 
-	for i in range(mini(count, spawn_points.size())):
+	var total_slots := mini(count, spawn_points.size())
+	for i in range(total_slots):
 		var l_type: LootType = loot_pool.pick_random()
+		if i == total_slots - 1 and (spawn_points.size() > count or randf() < 0.7):
+			l_type = LootType.LORE_DATAPAD
 		var p_pos: Vector3 = spawn_points[i]
 		var item: Node3D = null
 
@@ -59,6 +76,8 @@ static func spawn_dungeon_loot_set(parent: Node3D, dungeon_type: String) -> Arra
 				item = create_dinars_cache_pickup(p_pos)
 			LootType.WEAPON_CACHE:
 				item = create_weapon_cache_pickup(p_pos)
+			LootType.LORE_DATAPAD:
+				item = create_lore_datapad_pickup(p_pos)
 
 		if item:
 			parent.add_child(item)
@@ -163,11 +182,46 @@ static func create_ammo_pickup(pos: Vector3) -> Node3D:
 	mi_str.material_override = mat_str
 	root.add_child(mi_str)
 
+	# Крышка ящика, ручка и ряд латунных патронов сверху
+	var lid := MeshInstance3D.new()
+	var lid_m := BoxMesh.new()
+	lid_m.size = Vector3(0.55, 0.04, 0.35)
+	lid.mesh = lid_m
+	lid.position = Vector3(0.0, 0.32, 0.0)
+	lid.material_override = mat
+	root.add_child(lid)
+
+	var handle := MeshInstance3D.new()
+	var h_m := BoxMesh.new()
+	h_m.size = Vector3(0.18, 0.03, 0.04)
+	handle.mesh = h_m
+	handle.position = Vector3(0.0, 0.36, 0.0)
+	handle.material_override = mat
+	root.add_child(handle)
+
+	var mat_brass := StandardMaterial3D.new()
+	mat_brass.albedo_color = Color(0.82, 0.65, 0.24)
+	mat_brass.metallic = 0.92
+	mat_brass.roughness = 0.28
+	for bi in range(4):
+		var shell := MeshInstance3D.new()
+		var sm := CylinderMesh.new()
+		sm.top_radius = 0.014
+		sm.bottom_radius = 0.014
+		sm.height = 0.08
+		shell.mesh = sm
+		shell.position = Vector3(-0.09 + float(bi) * 0.06, 0.35, 0.10)
+		shell.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		shell.material_override = mat_brass
+		root.add_child(shell)
+
 	# Мягкий янтарный свет
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.85, 0.3)
 	light.light_energy = 1.4
 	light.omni_range = 2.8
+	light.shadow_enabled = false
+	light.distance_fade_enabled = true
 	light.position = Vector3(0.0, 0.35, 0.0)
 	root.add_child(light)
 
@@ -219,11 +273,22 @@ static func create_medkit_pickup(pos: Vector3) -> Node3D:
 	root.add_child(mi_ch)
 	root.add_child(mi_cv)
 
+	# Ручка медицинского кейса
+	var handle := MeshInstance3D.new()
+	var hm := BoxMesh.new()
+	hm.size = Vector3(0.18, 0.05, 0.06)
+	handle.mesh = hm
+	handle.position = Vector3(0.0, 0.36, 0.0)
+	handle.material_override = mat
+	root.add_child(handle)
+
 	# Зелено-изумрудный луч медицинской помощи
 	var light := OmniLight3D.new()
 	light.light_color = Color(0.2, 1.0, 0.4)
 	light.light_energy = 1.6
 	light.omni_range = 2.8
+	light.shadow_enabled = false
+	light.distance_fade_enabled = true
 	light.position = Vector3(0.0, 0.35, 0.0)
 	root.add_child(light)
 
@@ -294,6 +359,8 @@ static func create_donkey_care_pickup(pos: Vector3) -> Node3D:
 	light.light_color = Color(1.0, 0.80, 0.35)
 	light.light_energy = 1.8
 	light.omni_range = 3.2
+	light.shadow_enabled = false
+	light.distance_fade_enabled = true
 	light.position = Vector3(0.0, 0.40, 0.0)
 	root.add_child(light)
 
@@ -336,10 +403,22 @@ static func create_scrap_parts_pickup(pos: Vector3) -> Node3D:
 	mi_g.material_override = mat_g
 	root.add_child(mi_g)
 
+	# Гаечный ключ поверх ящика запчастей
+	var wrench := MeshInstance3D.new()
+	var wm := BoxMesh.new()
+	wm.size = Vector3(0.30, 0.03, 0.05)
+	wrench.mesh = wm
+	wrench.position = Vector3(0.04, 0.30, 0.08)
+	wrench.rotation_degrees = Vector3(0.0, 28.0, 0.0)
+	wrench.material_override = mat
+	root.add_child(wrench)
+
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.58, 0.18)
 	light.light_energy = 1.6
 	light.omni_range = 2.8
+	light.shadow_enabled = false
+	light.distance_fade_enabled = true
 	light.position = Vector3(0.0, 0.38, 0.0)
 	root.add_child(light)
 
@@ -369,10 +448,31 @@ static func create_dinars_cache_pickup(pos: Vector3) -> Node3D:
 	mi.material_override = mat
 	root.add_child(mi)
 
+	# Латунный замок и стопка динар на крышке
+	var clasp := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(0.08, 0.06, 0.04)
+	clasp.mesh = cm
+	clasp.position = Vector3(0.0, 0.14, 0.14)
+	clasp.material_override = mat
+	root.add_child(clasp)
+
+	var coins := MeshInstance3D.new()
+	var com := CylinderMesh.new()
+	com.top_radius = 0.045
+	com.bottom_radius = 0.045
+	com.height = 0.05
+	coins.mesh = com
+	coins.position = Vector3(0.08, 0.22, 0.0)
+	coins.material_override = mat
+	root.add_child(coins)
+
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.85, 0.25)
 	light.light_energy = 1.8
 	light.omni_range = 3.0
+	light.shadow_enabled = false
+	light.distance_fade_enabled = true
 	light.position = Vector3(0.0, 0.34, 0.0)
 	root.add_child(light)
 
@@ -444,7 +544,70 @@ static func create_weapon_cache_pickup(pos: Vector3) -> Node3D:
 	light.light_color = Color(0.25, 0.90, 1.0)
 	light.light_energy = 1.9
 	light.omni_range = 3.2
+	light.shadow_enabled = false
+	light.distance_fade_enabled = true
 	light.position = Vector3(0.0, 0.48, 0.0)
+	root.add_child(light)
+
+	return root
+
+# =========================================================================
+# 7. ПОЛЕВОЙ ПЛАНШЕТ С ЛОР-АРХИВОМ (LORE DATAPAD PICKUP)
+# =========================================================================
+static func create_lore_datapad_pickup(pos: Vector3) -> Node3D:
+	var entry: Dictionary = LORE_ENTRIES.pick_random()
+	var l_title: String = str(entry.get("title", "АРХИВ"))
+	var l_text: String = str(entry.get("text", "Запись повреждена."))
+	var root := _create_pickup_base("LoreDatapadPickup", pos, LootType.LORE_DATAPAD, "[E] Прочитать запись «%s» (+25 🪙)" % l_title)
+	root.set_meta("lore_title", l_title)
+	root.set_meta("lore_text", l_text)
+
+	# Защищённый стальной корпус с резиновыми бамперами
+	var mat_body := StandardMaterial3D.new()
+	mat_body.albedo_color = Color(0.20, 0.22, 0.25)
+	mat_body.metallic = 0.78
+	mat_body.roughness = 0.46
+	var body_mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.32, 0.04, 0.22)
+	body_mi.mesh = bm
+	body_mi.position = Vector3(0.0, 0.14, 0.0)
+	body_mi.rotation_degrees = Vector3(14.0, 0.0, 0.0)
+	body_mi.material_override = mat_body
+	root.add_child(body_mi)
+
+	# Светящийся CRT-экран (HDR Bloom)
+	var mat_scr := StandardMaterial3D.new()
+	mat_scr.albedo_color = Color(0.25, 0.95, 0.88)
+	mat_scr.emission_enabled = true
+	mat_scr.emission = Color(0.22, 0.95, 0.88)
+	mat_scr.emission_energy_multiplier = 2.6
+	var scr_mi := MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(0.24, 0.015, 0.15)
+	scr_mi.mesh = sm
+	scr_mi.position = Vector3(0.0, 0.02, 0.0)
+	scr_mi.material_override = mat_scr
+	body_mi.add_child(scr_mi)
+
+	# Антенна связи
+	var ant_mi := MeshInstance3D.new()
+	var am := CylinderMesh.new()
+	am.top_radius = 0.008
+	am.bottom_radius = 0.012
+	am.height = 0.14
+	ant_mi.mesh = am
+	ant_mi.position = Vector3(0.12, 0.06, -0.09)
+	ant_mi.material_override = mat_body
+	body_mi.add_child(ant_mi)
+
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.25, 0.95, 0.90)
+	light.light_energy = 1.6
+	light.omni_range = 2.8
+	light.shadow_enabled = false
+	light.distance_fade_enabled = true
+	light.position = Vector3(0.0, 0.34, 0.0)
 	root.add_child(light)
 
 	return root
@@ -607,22 +770,44 @@ func collect(player: Node) -> void:
 					else:
 						player.notify_hud("🔫 МОДИФИЦИРОВАННЫЙ %s (УР. %d)! +1 💣" % [w_title, new_lv], Color(0.35, 0.92, 1.0))
 
-	# Спавн золотистых искр подбора
-	var p := CPUParticles3D.new()
+		6: # LORE_DATAPAD
+			var l_title: String = str(get_meta("lore_title", "АРХИВ"))
+			var l_text: String = str(get_meta("lore_text", "Запись повреждена."))
+			if player and player.has_method("add_dinars"):
+				player.add_dinars(25)
+			if player and player.has_method("notify_hud"):
+				player.notify_hud("📡 [%s] %s (+25 🪙)" % [l_title, l_text], Color(0.35, 0.95, 0.92))
+
+	# Спавн золотистых искр подбора (GPUParticles3D)
+	var p := GPUParticles3D.new()
 	p.emitting = false
 	p.one_shot = true
 	p.explosiveness = 0.95
 	p.amount = 18
 	p.lifetime = 0.45
-	p.direction = Vector3.UP
-	p.spread = 180.0
-	p.initial_velocity_min = 1.5
-	p.initial_velocity_max = 3.2
-	p.color = Color(1.0, 0.85, 0.3)
+	p.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
+	var pmat := ParticleProcessMaterial.new()
+	pmat.direction = Vector3.UP
+	pmat.spread = 180.0
+	pmat.initial_velocity_min = 1.5
+	pmat.initial_velocity_max = 3.2
+	pmat.gravity = Vector3(0.0, -4.0, 0.0)
+	p.process_material = pmat
+	var pm := SphereMesh.new()
+	pm.radius = 0.024
+	pm.height = 0.048
+	var p_mat := StandardMaterial3D.new()
+	p_mat.albedo_color = Color(1.0, 0.85, 0.3)
+	p_mat.emission_enabled = true
+	p_mat.emission = Color(1.0, 0.78, 0.22)
+	p_mat.emission_energy_multiplier = 2.8
+	pm.material = p_mat
+	p.draw_pass_1 = pm
 	get_parent().add_child(p)
 	p.global_position = global_position + Vector3(0.0, 0.3, 0.0)
 	p.restart()
-	p.finished.connect(p.queue_free)
+	p.emitting = true
+	get_tree().create_timer(0.6).timeout.connect(func(): if is_instance_valid(p): p.queue_free())
 
 	# Скрыть подсказку взаимодействия
 	var hud := get_tree().get_first_node_in_group("hud")
