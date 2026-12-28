@@ -4,7 +4,7 @@ extends CharacterBody3D
 signal enemy_died
 
 # --- Тип зомби ---
-@export_enum("Walker", "Runner", "Brute", "Crawler", "Spitter", "Screamer", "Exploder") var zombie_type : String = "Walker":
+@export_enum("Walker", "Runner", "Brute", "Crawler", "Spitter", "Screamer", "Exploder", "Juggernaut", "Rifleman", "Lasergunner") var zombie_type : String = "Walker":
 	set(val):
 		zombie_type = val
 		if is_node_ready():
@@ -70,8 +70,11 @@ static var _hitstop_active : bool    = false
 var walk_frame_i    := 0
 var is_dead         := false
 var is_dormant      : bool = false
+var is_buried       : bool = false
 var wake_up_timer   : float = 0.0
 var _dormant_scan_timer: float = 0.0
+var _laser_telegraph_mesh: MeshInstance3D = null
+var _burst_active   : bool = false
 var player          : Node3D = null
 
 # --- Сетевая интерполяция для клиентов ---
@@ -178,6 +181,22 @@ func _init_zombie_type() -> void:
 			attack_cooldown = 1.9
 			attack_reach = 2.8
 			scale = Vector3(1.68, 1.68, 1.68)
+
+		"Rifleman":
+			move_speed = 2.95
+			max_hp = 85
+			attack_dmg = 7
+			attack_cooldown = 2.35
+			attack_reach = 22.0
+			scale = Vector3(1.0, 1.0, 1.0)
+
+		"Lasergunner":
+			move_speed = 2.55
+			max_hp = 135
+			attack_dmg = 22
+			attack_cooldown = 3.2
+			attack_reach = 28.0
+			scale = Vector3(1.08, 1.08, 1.08)
 
 		_: # Walker (Штурмовой Киборг)
 			move_speed = 3.2
@@ -380,6 +399,10 @@ func _get_attack_cooldown(is_caravan: bool) -> float:
 				return 999.0
 			"Juggernaut":
 				return 2.8
+			"Rifleman":
+				return 2.6
+			"Lasergunner":
+				return 3.4
 			_: # Walker
 				return 1.8
 	return attack_cooldown
@@ -558,8 +581,167 @@ func _do_attack() -> void:
 			_attack_exploder()
 		"Juggernaut":
 			_attack_juggernaut()
+		"Rifleman":
+			_attack_rifleman()
+		"Lasergunner":
+			_attack_lasergunner()
 		_:
 			_attack_melee()
+
+func _get_muzzle_origin() -> Vector3:
+	if cyborg_model_3d and cyborg_model_3d.has_method("get_weapon_muzzle_pos"):
+		return cyborg_model_3d.get_weapon_muzzle_pos()
+	return global_position + Vector3(0.0, 1.35, 0.0)
+
+func _spawn_beam_vfx(p_from: Vector3, p_to: Vector3, radius: float, col: Color, energy: float, life: float) -> MeshInstance3D:
+	if not is_inside_tree() or not get_parent():
+		return null
+	var diff: Vector3 = p_to - p_from
+	var dist: float = diff.length()
+	if dist < 0.05:
+		return null
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius
+	cyl.height = dist
+	cyl.radial_segments = 6
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = Color(col.r, col.g, col.b)
+	mat.emission_energy_multiplier = energy
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cyl.material = mat
+	var mi := MeshInstance3D.new()
+	mi.mesh = cyl
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_parent().add_child(mi)
+	var mid: Vector3 = (p_from + p_to) * 0.5
+	var dir_n: Vector3 = diff.normalized()
+	var basis_y := _basis_from_dir(dir_n)
+	mi.global_transform = Transform3D(basis_y, mid)
+	if life > 0.0:
+		get_tree().create_timer(life).timeout.connect(func(): if is_instance_valid(mi): mi.queue_free())
+	return mi
+
+func _attack_rifleman() -> void:
+	if _burst_active or not player or not is_instance_valid(player):
+		return
+	_burst_active = true
+	_run_rifle_burst()
+
+func _run_rifle_burst() -> void:
+	for shot_idx in range(3):
+		if is_dead or not is_inside_tree() or not player or not is_instance_valid(player):
+			break
+		var target_pos: Vector3 = player.global_position + Vector3(0.0, 1.15, 0.0)
+		var origin: Vector3 = _get_muzzle_origin()
+		var dir: Vector3 = (target_pos - origin).normalized()
+		# Небольшой разброс очереди
+		dir = (dir + Vector3(randf_range(-0.045, 0.045), randf_range(-0.03, 0.03), randf_range(-0.045, 0.045))).normalized()
+		if cyborg_model_3d and cyborg_model_3d.has_method("flash_weapon_muzzle"):
+			cyborg_model_3d.flash_weapon_muzzle(Color(1.0, 0.65, 0.18), 4.2, 0.06)
+		if hit_sound:
+			hit_sound.stream = snd_screamer
+			hit_sound.pitch_scale = randf_range(1.65, 1.95)
+			hit_sound.volume_db = -8.0
+			hit_sound.play()
+
+		var space := get_world_3d().direct_space_state
+		var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * 32.0)
+		query.exclude = [get_rid()]
+		var res := space.intersect_ray(query)
+		var end_pt: Vector3 = origin + dir * 30.0
+		if not res.is_empty():
+			end_pt = res["position"]
+			var collider: Object = res.get("collider")
+			if collider and is_instance_valid(collider):
+				if (collider.is_in_group("player") or collider.is_in_group("caravan")) and collider.has_method("take_damage"):
+					collider.take_damage(attack_dmg, dir, origin)
+		_spawn_beam_vfx(origin, end_pt, 0.014, Color(1.0, 0.72, 0.25, 0.85), 3.6, 0.055)
+		if shot_idx < 2:
+			await get_tree().create_timer(0.13).timeout
+	_burst_active = false
+
+func _attack_lasergunner() -> void:
+	if not player or not is_instance_valid(player):
+		return
+	var target_pos: Vector3 = player.global_position + Vector3(0.0, 1.15, 0.0)
+	var origin: Vector3 = _get_muzzle_origin()
+	var aim_dir: Vector3 = (target_pos - origin).normalized()
+	if _laser_telegraph_mesh and is_instance_valid(_laser_telegraph_mesh):
+		_laser_telegraph_mesh.queue_free()
+	_laser_telegraph_mesh = _spawn_beam_vfx(origin, origin + aim_dir * 34.0, 0.012, Color(0.18, 0.88, 1.0, 0.45), 2.5, 0.0)
+	_fire_laser_after_telegraph(target_pos)
+
+func _fire_laser_after_telegraph(aim_point: Vector3) -> void:
+	await get_tree().create_timer(0.55).timeout
+	if _laser_telegraph_mesh and is_instance_valid(_laser_telegraph_mesh):
+		_laser_telegraph_mesh.queue_free()
+		_laser_telegraph_mesh = null
+	if is_dead or not is_inside_tree():
+		return
+	var origin: Vector3 = _get_muzzle_origin()
+	var dir: Vector3 = (aim_point - origin).normalized()
+	if cyborg_model_3d and cyborg_model_3d.has_method("flash_weapon_muzzle"):
+		cyborg_model_3d.flash_weapon_muzzle(Color(0.12, 0.88, 1.0), 6.2, 0.14)
+	if hit_sound:
+		hit_sound.stream = snd_screamer
+		hit_sound.pitch_scale = 1.45
+		hit_sound.volume_db = -4.0
+		hit_sound.play()
+
+	var space := get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * 38.0)
+	query.exclude = [get_rid()]
+	var res := space.intersect_ray(query)
+	var end_pt: Vector3 = origin + dir * 36.0
+	if not res.is_empty():
+		end_pt = res["position"]
+		var collider: Object = res.get("collider")
+		if collider and is_instance_valid(collider):
+			if (collider.is_in_group("player") or collider.is_in_group("caravan")) and collider.has_method("take_damage"):
+				collider.take_damage(attack_dmg, dir, origin)
+		_spawn_laser_impact(end_pt)
+	_spawn_beam_vfx(origin, end_pt, 0.042, Color(0.20, 0.92, 1.0, 0.95), 7.5, 0.15)
+
+static var _laser_imp_pmat: ParticleProcessMaterial = null
+static var _laser_imp_mesh: SphereMesh = null
+
+func _spawn_laser_impact(pos: Vector3) -> void:
+	if not is_inside_tree() or not get_parent():
+		return
+	if _laser_imp_pmat == null:
+		_laser_imp_pmat = ParticleProcessMaterial.new()
+		_laser_imp_pmat.direction = Vector3.UP
+		_laser_imp_pmat.spread = 80.0
+		_laser_imp_pmat.initial_velocity_min = 3.0
+		_laser_imp_pmat.initial_velocity_max = 7.0
+		_laser_imp_pmat.gravity = Vector3(0.0, -9.8, 0.0)
+	if _laser_imp_mesh == null:
+		var lmat := StandardMaterial3D.new()
+		lmat.albedo_color = Color(0.35, 0.95, 1.0)
+		lmat.emission_enabled = true
+		lmat.emission = Color(0.15, 0.85, 1.0)
+		lmat.emission_energy_multiplier = 5.0
+		_laser_imp_mesh = SphereMesh.new()
+		_laser_imp_mesh.radius = 0.035
+		_laser_imp_mesh.height = 0.07
+		_laser_imp_mesh.material = lmat
+	var gp := GPUParticles3D.new()
+	gp.one_shot = true
+	gp.explosiveness = 0.95
+	gp.amount = 10
+	gp.lifetime = 0.30
+	gp.visibility_aabb = AABB(Vector3(-2.0, -2.0, -2.0), Vector3(4.0, 4.0, 4.0))
+	gp.process_material = _laser_imp_pmat
+	gp.draw_pass_1 = _laser_imp_mesh
+	get_parent().add_child(gp)
+	gp.global_position = pos
+	gp.restart()
+	gp.emitting = true
+	get_tree().create_timer(0.45).timeout.connect(func(): if is_instance_valid(gp): gp.queue_free())
 
 static var _jugg_slam_pmat: ParticleProcessMaterial = null
 static var _jugg_slam_mesh: SphereMesh = null
@@ -736,6 +918,8 @@ func is_headshot_hit(hit_pos: Vector3) -> bool:
 
 func set_dormant(val: bool) -> void:
 	is_dormant = val
+	if not val:
+		is_buried = false
 	if val:
 		state = EnemyState.DORMANT
 		velocity = Vector3.ZERO
@@ -747,12 +931,57 @@ func set_dormant(val: bool) -> void:
 		if cyborg_model_3d and cyborg_model_3d.has_method("set_dormant"):
 			cyborg_model_3d.set_dormant(false)
 
-func wake_up(alert_allies: bool = true) -> void:
-	if is_dead or not is_dormant:
+func set_buried(val: bool) -> void:
+	set_dormant(val)
+	is_buried = val
+	if cyborg_model_3d and cyborg_model_3d.has_method("set_buried"):
+		cyborg_model_3d.set_buried(val)
+
+static var _sand_erupt_pmat: ParticleProcessMaterial = null
+static var _sand_erupt_mesh: SphereMesh = null
+
+func _spawn_sand_eruption() -> void:
+	if not is_inside_tree() or not get_parent():
 		return
+	if _sand_erupt_pmat == null:
+		_sand_erupt_pmat = ParticleProcessMaterial.new()
+		_sand_erupt_pmat.direction = Vector3.UP
+		_sand_erupt_pmat.spread = 55.0
+		_sand_erupt_pmat.initial_velocity_min = 3.2
+		_sand_erupt_pmat.initial_velocity_max = 7.4
+		_sand_erupt_pmat.gravity = Vector3(0.0, -11.5, 0.0)
+	if _sand_erupt_mesh == null:
+		var smat := StandardMaterial3D.new()
+		smat.albedo_color = Color(0.76, 0.61, 0.42, 0.9)
+		smat.roughness = 0.95
+		_sand_erupt_mesh = SphereMesh.new()
+		_sand_erupt_mesh.radius = 0.09
+		_sand_erupt_mesh.height = 0.14
+		_sand_erupt_mesh.material = smat
+	var gp := GPUParticles3D.new()
+	gp.one_shot = true
+	gp.explosiveness = 0.92
+	gp.amount = 24
+	gp.lifetime = 0.65
+	gp.visibility_aabb = AABB(Vector3(-3.0, -1.0, -3.0), Vector3(6.0, 5.0, 6.0))
+	gp.process_material = _sand_erupt_pmat
+	gp.draw_pass_1 = _sand_erupt_mesh
+	get_parent().add_child(gp)
+	gp.global_position = global_position + Vector3(0.0, 0.2, 0.0)
+	gp.restart()
+	gp.emitting = true
+	get_tree().create_timer(0.8).timeout.connect(func(): if is_instance_valid(gp): gp.queue_free())
+
+func wake_up(alert_allies: bool = true) -> void:
+	if is_dead or (not is_dormant and not is_buried):
+		return
+	var was_buried: bool = is_buried
 	is_dormant = false
+	is_buried = false
 	state = EnemyState.CHASE
-	wake_up_timer = 0.65
+	wake_up_timer = 0.85 if was_buried else 0.65
+	if was_buried:
+		_spawn_sand_eruption()
 	if cyborg_model_3d and cyborg_model_3d.has_method("play_wake_up"):
 		cyborg_model_3d.play_wake_up()
 	if hit_sound:
@@ -761,7 +990,7 @@ func wake_up(alert_allies: bool = true) -> void:
 		hit_sound.play()
 	if alert_allies and is_inside_tree():
 		for e in get_tree().get_nodes_in_group("enemy"):
-			if e != self and is_instance_valid(e) and e.get("is_dormant") == true:
+			if e != self and is_instance_valid(e) and (e.get("is_dormant") == true or e.get("is_buried") == true):
 				if (e as Node3D).global_position.distance_to(global_position) <= 10.5 and e.has_method("wake_up"):
 					e.wake_up(false)
 	if is_inside_tree() and multiplayer and multiplayer.has_multiplayer_peer() and multiplayer.is_server():
@@ -769,10 +998,14 @@ func wake_up(alert_allies: bool = true) -> void:
 
 @rpc("authority", "reliable")
 func sync_wake_up() -> void:
-	if is_dormant:
+	if is_dormant or is_buried:
+		var was_buried: bool = is_buried
 		is_dormant = false
+		is_buried = false
 		state = EnemyState.CHASE
-		wake_up_timer = 0.65
+		wake_up_timer = 0.85 if was_buried else 0.65
+		if was_buried:
+			_spawn_sand_eruption()
 		if cyborg_model_3d and cyborg_model_3d.has_method("play_wake_up"):
 			cyborg_model_3d.play_wake_up()
 
@@ -1151,9 +1384,13 @@ func _die() -> void:
 	if is_dead:
 		return
 	is_dead = true
+	is_buried = false
 	state = EnemyState.DEAD
 	velocity = Vector3.ZERO
 	shape.disabled = true
+	if _laser_telegraph_mesh and is_instance_valid(_laser_telegraph_mesh):
+		_laser_telegraph_mesh.queue_free()
+		_laser_telegraph_mesh = null
 
 	var is_overkill: bool = (health <= -30 or _last_hit_damage >= 55 or zombie_type == "Exploder")
 	if cyborg_model_3d and cyborg_model_3d.visible:

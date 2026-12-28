@@ -256,22 +256,27 @@ func _pick_enemy_for_tier() -> String:
 			# На 1 этапе преимущественно Walker (80%) и 20% Runner
 			return "Runner" if roll < 0.20 else "Walker"
 		2:
-			# Со 2 этапа подключаются Runner, ползуны (Crawler) и редкие Brute
-			if roll < 0.15: return "Crawler"
-			elif roll < 0.45: return "Runner"
-			elif roll < 0.55: return "Brute"
+			# Со 2 этапа подключаются Runner, ползуны (Crawler), стрелки (Rifleman) и редкие Brute
+			if roll < 0.14: return "Crawler"
+			elif roll < 0.40: return "Runner"
+			elif roll < 0.56: return "Rifleman"
+			elif roll < 0.66: return "Brute"
 			else: return "Walker"
 		3:
-			if roll < 0.20: return "Spitter"
-			elif roll < 0.40: return "Brute"
-			elif roll < 0.65: return "Runner"
-			elif roll < 0.85: return "Crawler"
+			if roll < 0.16: return "Spitter"
+			elif roll < 0.34: return "Rifleman"
+			elif roll < 0.46: return "Lasergunner"
+			elif roll < 0.62: return "Brute"
+			elif roll < 0.82: return "Runner"
+			elif roll < 0.92: return "Crawler"
 			else: return "Screamer"
 		_:
-			if roll < 0.20: return "Screamer"
-			elif roll < 0.40: return "Exploder"
-			elif roll < 0.60: return "Brute"
-			elif roll < 0.80: return "Spitter"
+			if roll < 0.16: return "Screamer"
+			elif roll < 0.32: return "Exploder"
+			elif roll < 0.48: return "Rifleman"
+			elif roll < 0.62: return "Lasergunner"
+			elif roll < 0.78: return "Brute"
+			elif roll < 0.90: return "Spitter"
 			else: return "Runner"
 
 # Регулярный спавн столкновений прямо ВПЕРЕДИ по курсу движения каравана
@@ -294,7 +299,9 @@ func _spawn_march_encounter(caravan: Node3D, boosted: bool) -> void:
 		var ey := DesertGenerator.get_height(ex, ez) + 0.8
 
 		var z_type := _pick_enemy_for_tier()
-		_spawn_single_enemy(z_type, Vector3(ex, ey, ez), "", randf() < 0.60)
+		var is_dorm: bool = randf() < 0.60
+		var is_buried: bool = is_dorm and (z_type in ["Walker", "Runner", "Rifleman", "Spitter", "Screamer"]) and randf() < 0.55
+		_spawn_single_enemy(z_type, Vector3(ex, ey, ez), "", is_dorm, is_buried)
 
 # Очистка зомби, отставших далеко позади каравана (караван ушел вперед по -Z)
 func _spawn_juggernaut_boss(caravan: Node3D) -> void:
@@ -368,11 +375,23 @@ func _spawn_scout_ambush() -> void:
 	var spawn_y: float = DesertGenerator.get_height(base_pos.x + side_x, spawn_z) + 0.8
 	_spawn_single_enemy(z_type, Vector3(base_pos.x + side_x, spawn_y, spawn_z))
 
+func _wake_buried_nearby(center: Vector3, radius: float = 60.0) -> void:
+	if not enemies_container:
+		return
+	for child in enemies_container.get_children():
+		if child is Node3D and is_instance_valid(child) and not (child.get("is_dead") == true):
+			if (child.get("is_buried") == true or child.get("is_dormant") == true):
+				if (child as Node3D).global_position.distance_to(center) <= radius and child.has_method("wake_up"):
+					child.wake_up(false)
+
 # -------------------------------------------------------------------------
 # ФЛАНГОВАЯ ЗАСАДА (FLANK AMBUSH)
 # -------------------------------------------------------------------------
 func _trigger_flank_ambush() -> void:
 	_dismiss_skull_drones()
+	var caravan := _get_caravan()
+	if caravan and is_instance_valid(caravan):
+		_wake_buried_nearby(caravan.global_position, 55.0)
 	current_phase = ThreatPhase.AMBUSH
 	wave_active = true
 	wave_active_timer = 0.0
@@ -408,6 +427,8 @@ func _trigger_full_assault() -> void:
 
 	var caravan := _get_caravan()
 	var dist: float = absf(caravan.global_position.z) if (caravan and is_instance_valid(caravan)) else 0.0
+	if caravan and is_instance_valid(caravan):
+		_wake_buried_nearby(caravan.global_position, 65.0)
 
 	var enemies: Array[String] = _build_assault_roster(difficulty_tier, dist)
 	enemies_to_spawn = enemies
@@ -436,25 +457,32 @@ func _build_assault_roster(tier: int, dist_z: float) -> Array[String]:
 			for i in range(3): list.append("Walker")
 			list.append("Runner")
 		2: # 360 - 720m (перед лагерем #1): Налет стаи
-			for i in range(6): list.append("Walker")
+			for i in range(5): list.append("Walker")
 			for i in range(4): list.append("Runner")
 			for i in range(2): list.append("Crawler")
-		3: # 720 - 1080m (Красный каньон): Осада с артиллерией
-			for i in range(6): list.append("Walker")
+			list.append("Rifleman")
+		3: # 720 - 1080m (Красный каньон): Осада с артиллерией и стрелками
+			for i in range(5): list.append("Walker")
 			for i in range(4): list.append("Runner")
-			for i in range(3): list.append("Crawler")
+			for i in range(2): list.append("Crawler")
+			for i in range(2): list.append("Rifleman")
+			list.append("Lasergunner")
 			list.append("Spitter")
 			list.append("Brute")
 		4: # 1080 - 1440m (Глубины каньона / перед лагерем #2): Тяжелый штурм
-			for i in range(8): list.append("Walker")
+			for i in range(6): list.append("Walker")
 			for i in range(5): list.append("Runner")
 			for i in range(3): list.append("Crawler")
+			for i in range(2): list.append("Rifleman")
+			for i in range(2): list.append("Lasergunner")
 			for i in range(2): list.append("Spitter")
 			list.append("Brute")
 		5: # 1440 - 1800m (Токсичная пустошь): Кибер-нашествие
-			for i in range(8): list.append("Walker")
-			for i in range(6): list.append("Runner")
-			for i in range(4): list.append("Crawler")
+			for i in range(6): list.append("Walker")
+			for i in range(5): list.append("Runner")
+			for i in range(3): list.append("Crawler")
+			for i in range(3): list.append("Rifleman")
+			for i in range(2): list.append("Lasergunner")
 			for i in range(2): list.append("Spitter")
 			for i in range(2): list.append("Screamer")
 			list.append("Brute")
@@ -462,9 +490,11 @@ func _build_assault_roster(tier: int, dist_z: float) -> Array[String]:
 		_: # 1800m+: Бесконечная нарастающая сложность
 			var mult: float = 1.0 + float(tier - 5) * 0.35
 			var counts := {
-				"Walker": int(round(8 * mult)),
-				"Runner": int(round(6 * mult)),
-				"Crawler": int(round(4 * mult)),
+				"Walker": int(round(6 * mult)),
+				"Runner": int(round(5 * mult)),
+				"Crawler": int(round(3 * mult)),
+				"Rifleman": int(round(3 * mult)),
+				"Lasergunner": int(round(2 * mult)),
 				"Spitter": int(round(2 * mult)),
 				"Screamer": int(round(2 * mult)),
 				"Brute": int(round(1 * mult)),
@@ -597,7 +627,7 @@ func sync_enemies_batch(batch: Array) -> void:
 		if e_node and is_instance_valid(e_node) and e_node.has_method("net_sync"):
 			e_node.net_sync(item[1], item[2], item[3], item[4], item[5], item[6] if item.size() > 6 else false)
 
-func _spawn_single_enemy(z_type: String, pos: Vector3, custom_name: String = "", start_dormant: bool = false) -> void:
+func _spawn_single_enemy(z_type: String, pos: Vector3, custom_name: String = "", start_dormant: bool = false, start_buried: bool = false) -> void:
 	var enemy: CharacterBody3D = ENEMY_SCENE.instantiate() as CharacterBody3D
 	if not enemy:
 		return
@@ -614,7 +644,9 @@ func _spawn_single_enemy(z_type: String, pos: Vector3, custom_name: String = "",
 
 	enemies_container.add_child(enemy)
 	enemy.global_position = spawn_pos
-	if start_dormant and enemy.has_method("set_dormant"):
+	if start_buried and enemy.has_method("set_buried"):
+		enemy.set_buried(true)
+	elif start_dormant and enemy.has_method("set_dormant"):
 		enemy.set_dormant(true)
 	enemies_alive += 1
 
@@ -622,10 +654,10 @@ func _spawn_single_enemy(z_type: String, pos: Vector3, custom_name: String = "",
 		enemy.enemy_died.connect(_on_enemy_died.bind(enemy))
 
 	if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
-		sync_spawn_enemy.rpc(enemy.name, z_type, spawn_pos, start_dormant)
+		sync_spawn_enemy.rpc(enemy.name, z_type, spawn_pos, start_dormant, start_buried)
 
 @rpc("authority", "reliable")
-func sync_spawn_enemy(e_name: String, z_type: String, spawn_pos: Vector3, start_dormant: bool = false) -> void:
+func sync_spawn_enemy(e_name: String, z_type: String, spawn_pos: Vector3, start_dormant: bool = false, start_buried: bool = false) -> void:
 	if enemies_container == null:
 		_setup_container()
 	if enemies_container.has_node(e_name):
@@ -638,7 +670,9 @@ func sync_spawn_enemy(e_name: String, z_type: String, spawn_pos: Vector3, start_
 	enemy.global_position = spawn_pos
 	enemies_container.add_child(enemy)
 	enemy.global_position = spawn_pos
-	if start_dormant and enemy.has_method("set_dormant"):
+	if start_buried and enemy.has_method("set_buried"):
+		enemy.set_buried(true)
+	elif start_dormant and enemy.has_method("set_dormant"):
 		enemy.set_dormant(true)
 	enemies_alive += 1
 	if enemy.has_signal("enemy_died"):

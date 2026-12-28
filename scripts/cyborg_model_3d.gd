@@ -55,6 +55,26 @@ var _limb_meshes: Dictionary = {}
 var _limb_is_cyber: Dictionary = {}
 var _ragdoll_active: bool = false
 var _ragdoll_ctrl: ZombieRagdoll = null
+var _active_config: Dictionary = {}
+
+# Короткое замыкание глазных имплантов (~42% зомби с глазами)
+var _eye_short_circuit: bool = false
+var _short_circuit_timer: float = 0.0
+var _short_circuit_spark_cd: float = 1.5
+static var _eye_spark_pmat: ParticleProcessMaterial = null
+static var _eye_spark_mesh: BoxMesh = null
+
+# Огнестрельное / лазерное оружие в правой руке (Rifleman / Lasergunner)
+var _weapon_mount: Node3D = null
+var _weapon_muzzle: Marker3D = null
+var _muzzle_light: OmniLight3D = null
+var _muzzle_flash_timer: float = 0.0
+
+# Полузакопанное состояние в песке
+var is_buried: bool = false
+var _sand_mound: MeshInstance3D = null
+var _emerge_tween: Tween = null
+static var _sand_mound_mat: StandardMaterial3D = null
 
 # Базовый цвет свечения для данного киборга
 var glow_color: Color = Color(1.0, 0.08, 0.02)
@@ -73,13 +93,90 @@ const HIT_ANIM_SPEED := 2.0
 func _ready() -> void:
 	pass
 
+func _process(delta: float) -> void:
+	if _muzzle_flash_timer > 0.0:
+		_muzzle_flash_timer -= delta
+		if _muzzle_flash_timer <= 0.0 and _muzzle_light and is_instance_valid(_muzzle_light):
+			_muzzle_light.light_energy = 0.0
+
+	if not _eye_short_circuit or eye_lights.is_empty():
+		return
+	if is_dead or has_died or _ragdoll_active or is_decapitated:
+		return
+
+	_short_circuit_timer += delta
+	var base_e: float = 0.08 if is_dormant else (0.72 if is_buried else 2.4)
+	var s1: float = sin(_short_circuit_timer * 19.3)
+	var s2: float = sin(_short_circuit_timer * 47.7 + 1.3)
+	var glitch: float = 1.0
+	if s1 * s2 > 0.42:
+		glitch = 0.02 # Кратковременное отключение
+	elif s1 + s2 > 1.35:
+		glitch = 1.85 # Вспышка перегрузки
+
+	for l in eye_lights:
+		if is_instance_valid(l):
+			l.light_energy = base_e * glitch
+
+	if not is_dormant and not is_buried and glitch > 1.5:
+		_short_circuit_spark_cd -= delta
+		if _short_circuit_spark_cd <= 0.0:
+			_short_circuit_spark_cd = randf_range(1.6, 3.8)
+			_spawn_eye_spark()
+
+func _spawn_eye_spark() -> void:
+	if eye_lights.is_empty() or not is_inside_tree():
+		return
+	var l: OmniLight3D = eye_lights[randi() % eye_lights.size()]
+	if not is_instance_valid(l) or not l.is_inside_tree():
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam and cam.global_position.distance_squared_to(l.global_position) > 784.0:
+		return
+	var parent_world := get_parent()
+	if parent_world and parent_world.get_parent():
+		parent_world = parent_world.get_parent()
+	if not parent_world or not is_instance_valid(parent_world):
+		return
+
+	if _eye_spark_pmat == null:
+		_eye_spark_pmat = ParticleProcessMaterial.new()
+		_eye_spark_pmat.direction = Vector3(0.0, 0.4, -1.0)
+		_eye_spark_pmat.spread = 65.0
+		_eye_spark_pmat.initial_velocity_min = 1.6
+		_eye_spark_pmat.initial_velocity_max = 4.2
+		_eye_spark_pmat.gravity = Vector3(0.0, -9.8, 0.0)
+	if _eye_spark_mesh == null:
+		var smat := StandardMaterial3D.new()
+		smat.albedo_color = Color(0.75, 0.92, 1.0)
+		smat.emission_enabled = true
+		smat.emission = Color(0.55, 0.85, 1.0)
+		smat.emission_energy_multiplier = 4.2
+		_eye_spark_mesh = BoxMesh.new()
+		_eye_spark_mesh.size = Vector3(0.022, 0.022, 0.045)
+		_eye_spark_mesh.material = smat
+
+	var gp := GPUParticles3D.new()
+	gp.one_shot = true
+	gp.explosiveness = 0.95
+	gp.amount = 5
+	gp.lifetime = 0.25
+	gp.visibility_aabb = AABB(Vector3(-1.5, -1.5, -1.5), Vector3(3.0, 3.0, 3.0))
+	gp.process_material = _eye_spark_pmat
+	gp.draw_pass_1 = _eye_spark_mesh
+	parent_world.add_child(gp)
+	gp.global_position = l.global_position
+	gp.restart()
+	gp.emitting = true
+	get_tree().create_timer(0.35).timeout.connect(func(): if is_instance_valid(gp): gp.queue_free())
+
 func setup_type(type_name: String) -> void:
 	current_type = type_name
 	_clear_model()
 
-	# Получаем конфигурацию под конкретный игровой тип (с вариацией для ходоков)
-	var seed_val: int = randi() if current_type == "Walker" else 0
-	var cfg: Dictionary = ZombieCyborgCustomizer.get_config_for_type(current_type, seed_val)
+	# Получаем конфигурацию под конкретный игровой тип (рандомные вариации для всех типов)
+	var cfg: Dictionary = ZombieCyborgCustomizer.get_config_for_type(current_type, randi())
+	_active_config = cfg
 	if cfg.has("colors") and cfg["colors"].has("glow_color"):
 		glow_color = cfg["colors"]["glow_color"]
 
@@ -123,20 +220,21 @@ func setup_type(type_name: String) -> void:
 
 	if current_type == "Crawler" or current_type == "Spitter":
 		_walk_variant = "Walk_Hunched"
-	elif current_type == "Walker":
+	elif current_type == "Walker" or current_type == "Rifleman" or current_type == "Lasergunner":
 		var r := randf()
-		_walk_variant = "Walk" if r < 0.55 else ("Walk_Limp" if r < 0.80 else "Walk_Hunched")
+		_walk_variant = "Walk" if r < 0.42 else ("Walk_Limp" if r < 0.65 else ("Walk_Stagger" if r < 0.85 else "Walk_Hunched"))
 	else:
-		_walk_variant = "Walk"
+		_walk_variant = "Walk" if randf() < 0.72 else "Walk_Stagger"
 	_current_idle_anim = "Idle"
 	_idle_switch_timer = randf_range(3.5, 6.5)
 
 	# Настройка масштаба под анатомию и боевую роль
 	_apply_type_customization()
 
-	# Динамические источники света на глазах и реакторе
+	# Динамические источники света ТОЛЬКО на активных глазных имплантах + оружие в руке
 	if skeleton:
 		_setup_lights(cfg)
+		_setup_held_weapon(current_type)
 
 	# Запуск анимации покоя
 	if anim_player and anim_player.has_animation("Idle"):
@@ -174,16 +272,28 @@ func _clear_model() -> void:
 	_limb_is_cyber.clear()
 	_ragdoll_active = false
 	_ragdoll_ctrl = null
+	_active_config.clear()
+	_eye_short_circuit = false
+	_short_circuit_timer = 0.0
+	_weapon_mount = null
+	_weapon_muzzle = null
+	_muzzle_light = null
+	_muzzle_flash_timer = 0.0
+	is_buried = false
+	if _emerge_tween and is_instance_valid(_emerge_tween):
+		_emerge_tween.kill()
+	_emerge_tween = null
+	_sand_mound = null
 
 func _configure_animation_loops() -> void:
 	if not anim_player:
 		return
-	var looping_anims = ["Idle", "Idle_Twitch", "Idle_Scan", "Dormant_Slump", "Walk", "Walk_Limp", "Walk_Hunched", "Run"]
+	var looping_anims = ["Idle", "Idle_Twitch", "Idle_Scan", "Dormant_Slump", "Buried_Idle", "Walk", "Walk_Limp", "Walk_Hunched", "Walk_Stagger", "Run", "Run_Berserk"]
 	for a_name in looping_anims:
 		if anim_player.has_animation(a_name):
 			anim_player.get_animation(a_name).loop_mode = Animation.LOOP_LINEAR
 
-	var single_anims = ["Attack", "Attack_RightSwipe", "Attack_DoubleSlam", "Attack_BiteLunge", "Attack_Spit", "Death", "Hit", "Hit_Left", "Hit_Right", "Roar", "WakeUp_Stand"]
+	var single_anims = ["Attack", "Attack_RightSwipe", "Attack_DoubleSlam", "Attack_BiteLunge", "Attack_Spit", "Attack_RifleFire", "Attack_LaserFire", "Attack_Backhand", "Death", "Hit", "Hit_Left", "Hit_Right", "Roar", "WakeUp_Stand", "Emerge_From_Sand"]
 	for a_name in single_anims:
 		if anim_player.has_animation(a_name):
 			anim_player.get_animation(a_name).loop_mode = Animation.LOOP_NONE
@@ -211,50 +321,116 @@ func _get_or_create_bone_att(bone_name: String) -> BoneAttachment3D:
 	return att
 
 func _setup_lights(cfg: Dictionary) -> void:
-	# 1. Свет оптического глаза / визора на голове (кость "Head")
+	# Свет идёт ТОЛЬКО из активных глазных имплантов на голове (0, 1 или 2 фонаря).
 	var head_att := _get_or_create_bone_att("Head")
-	if head_att:
-		var eye_light := OmniLight3D.new()
-		eye_light.name = "CyberEyeLight"
-		eye_light.light_color = glow_color
-		eye_light.light_energy = 2.4
-		eye_light.omni_range = 4.2
-		eye_light.omni_attenuation = 1.2
-		eye_light.shadow_enabled = false
-		# Позиция оптического глаза относительно кости Head (Z вперед, Y вверх)
-		eye_light.position = Vector3(0.035, 0.08, -0.09)
-		head_att.add_child(eye_light)
-		eye_lights.append(eye_light)
+	if not head_att:
+		return
 
-		# Точный хитбокс головы, привязанный к кости Head (совпадает с 3D-черепом в любой анимации)
-		head_hitbox = Area3D.new()
-		head_hitbox.name = "HeadHitbox"
-		head_hitbox.add_to_group("EnemiesHead")
-		head_hitbox.collision_layer = 2
-		head_hitbox.collision_mask = 0
-		_head_col_shape = CollisionShape3D.new()
-		var h_box := BoxShape3D.new()
-		h_box.size = Vector3(0.36, 0.36, 0.36)
-		_head_col_shape.shape = h_box
-		_head_col_shape.position = Vector3(0.0, 0.08, 0.0)
-		head_hitbox.add_child(_head_col_shape)
-		head_att.add_child(head_hitbox)
-
-	# 2. Свет грудного реакторного ядра (кость "Chest")
 	var active_slots: Array = cfg.get("slots", [])
-	if active_slots.has("Slot_Torso_ChestCore_R") or active_slots.has("Slot_Torso_HeavyArmor"):
-		var chest_att := _get_or_create_bone_att("Chest")
-		if chest_att:
-			var core_light := OmniLight3D.new()
-			core_light.name = "CyberCoreLight"
-			core_light.light_color = glow_color
-			core_light.light_energy = 2.0
-			core_light.omni_range = 3.5
-			core_light.omni_attenuation = 1.3
-			core_light.shadow_enabled = false
-			core_light.position = Vector3(-0.065, 0.02, -0.095)
-			chest_att.add_child(core_light)
-			core_lights.append(core_light)
+	var has_visor: bool = active_slots.has("Slot_Head_Visor_Full")
+	var has_l_eye: bool = has_visor or active_slots.has("Slot_Head_CranialPlate_L")
+	var has_r_eye: bool = has_visor or active_slots.has("Slot_Head_CranialPlate_R")
+
+	if has_l_eye:
+		var eye_l := OmniLight3D.new()
+		eye_l.name = "CyberEyeLight_L"
+		eye_l.light_color = glow_color
+		eye_l.light_energy = 2.4
+		eye_l.omni_range = 3.8
+		eye_l.omni_attenuation = 1.25
+		eye_l.shadow_enabled = false
+		eye_l.distance_fade_enabled = true
+		eye_l.distance_fade_begin = 28.0
+		eye_l.distance_fade_length = 8.0
+		eye_l.position = Vector3(-0.036, 0.08, -0.095)
+		head_att.add_child(eye_l)
+		eye_lights.append(eye_l)
+
+	if has_r_eye:
+		var eye_r := OmniLight3D.new()
+		eye_r.name = "CyberEyeLight_R"
+		eye_r.light_color = glow_color
+		eye_r.light_energy = 2.4
+		eye_r.omni_range = 3.8
+		eye_r.omni_attenuation = 1.25
+		eye_r.shadow_enabled = false
+		eye_r.distance_fade_enabled = true
+		eye_r.distance_fade_begin = 28.0
+		eye_r.distance_fade_length = 8.0
+		eye_r.position = Vector3(0.036, 0.08, -0.095)
+		head_att.add_child(eye_r)
+		eye_lights.append(eye_r)
+
+	_eye_short_circuit = (not eye_lights.is_empty()) and (randf() < 0.42)
+	_short_circuit_timer = randf_range(0.0, 10.0)
+
+	# Точный хитбокс головы, привязанный к кости Head (совпадает с 3D-черепом в любой анимации)
+	head_hitbox = Area3D.new()
+	head_hitbox.name = "HeadHitbox"
+	head_hitbox.add_to_group("EnemiesHead")
+	head_hitbox.collision_layer = 2
+	head_hitbox.collision_mask = 0
+	_head_col_shape = CollisionShape3D.new()
+	var h_box := BoxShape3D.new()
+	h_box.size = Vector3(0.36, 0.36, 0.36)
+	_head_col_shape.shape = h_box
+	_head_col_shape.position = Vector3(0.0, 0.08, 0.0)
+	head_hitbox.add_child(_head_col_shape)
+	head_att.add_child(head_hitbox)
+
+func _setup_held_weapon(type_name: String) -> void:
+	if type_name != "Rifleman" and type_name != "Lasergunner":
+		return
+	var hand_att := _get_or_create_bone_att("Hand.R")
+	if not hand_att:
+		return
+
+	var glb_path: String = "res://models/weapons/AssaultRifle.glb" if type_name == "Rifleman" else "res://models/weapons/LaserGun.glb"
+	var res := load(glb_path)
+	if not (res is PackedScene):
+		return
+
+	_weapon_mount = Node3D.new()
+	_weapon_mount.name = "HeldWeaponMount"
+	hand_att.add_child(_weapon_mount)
+
+	var weapon_inst := (res as PackedScene).instantiate() as Node3D
+	if not weapon_inst:
+		return
+	_weapon_mount.add_child(weapon_inst)
+
+	if type_name == "Rifleman":
+		weapon_inst.scale = Vector3.ONE * 0.34
+		weapon_inst.position = Vector3(0.02, 0.05, -0.04)
+		weapon_inst.rotation_degrees = Vector3(82.0, 90.0, 0.0)
+	else:
+		weapon_inst.scale = Vector3.ONE * 0.92
+		weapon_inst.position = Vector3(0.02, 0.06, -0.04)
+		weapon_inst.rotation_degrees = Vector3(82.0, 0.0, 0.0)
+
+	_weapon_muzzle = Marker3D.new()
+	_weapon_muzzle.name = "MuzzleMarker"
+	_weapon_muzzle.position = Vector3(0.0, 0.055, -0.54) if type_name == "Lasergunner" else Vector3(0.0, 0.14, -1.35)
+	weapon_inst.add_child(_weapon_muzzle)
+
+	_muzzle_light = OmniLight3D.new()
+	_muzzle_light.name = "WeaponMuzzleLight"
+	_muzzle_light.light_color = Color(0.18, 0.88, 1.0) if type_name == "Lasergunner" else Color(1.0, 0.65, 0.22)
+	_muzzle_light.light_energy = 0.0
+	_muzzle_light.omni_range = 4.5
+	_muzzle_light.shadow_enabled = false
+	_weapon_muzzle.add_child(_muzzle_light)
+
+func get_weapon_muzzle_pos() -> Vector3:
+	if _weapon_muzzle and is_instance_valid(_weapon_muzzle) and _weapon_muzzle.is_inside_tree():
+		return _weapon_muzzle.global_position
+	return global_position + Vector3(0.0, 1.35, 0.0)
+
+func flash_weapon_muzzle(color: Color, energy: float = 4.5, duration: float = 0.08) -> void:
+	if _muzzle_light and is_instance_valid(_muzzle_light):
+		_muzzle_light.light_color = color
+		_muzzle_light.light_energy = energy
+		_muzzle_flash_timer = duration
 
 # =========================================================================
 # УПРАВЛЕНИЕ АНИМАЦИЯМИ (ВЫЗЫВАЕТСЯ ИЗ ENEMY.GD)
@@ -278,18 +454,22 @@ func set_injured(val: bool) -> void:
 
 func _pick_attack_anim() -> String:
 	_last_attack_idx += 1
-	var pool: Array[String] = ["Attack", "Attack_RightSwipe"]
+	var pool: Array[String] = ["Attack", "Attack_RightSwipe", "Attack_Backhand"]
 	match current_type:
 		"Screamer":
 			pool = ["Roar"]
 		"Runner":
-			pool = ["Attack_BiteLunge", "Attack_RightSwipe"]
+			pool = ["Attack_BiteLunge", "Attack_RightSwipe", "Attack_Backhand"]
 		"Crawler":
 			pool = ["Attack_BiteLunge"]
 		"Brute", "Juggernaut":
-			pool = ["Attack_DoubleSlam", "Attack"]
+			pool = ["Attack_DoubleSlam", "Attack", "Attack_Backhand"]
 		"Spitter":
 			pool = ["Attack_Spit"]
+		"Rifleman":
+			pool = ["Attack_RifleFire"]
+		"Lasergunner":
+			pool = ["Attack_LaserFire"]
 	var chosen: String = pool[_last_attack_idx % pool.size()]
 	if anim_player and anim_player.has_animation(chosen):
 		return chosen
@@ -310,6 +490,8 @@ func _pick_hit_anim() -> String:
 
 func _pick_walk_anim() -> String:
 	if current_type == "Runner":
+		if anim_player and anim_player.has_animation("Run_Berserk") and _walk_variant == "Walk_Stagger":
+			return "Run_Berserk"
 		return "Run"
 	if _is_injured or dismembered_limbs.get("leg_l", false) or dismembered_limbs.get("leg_r", false):
 		if anim_player and anim_player.has_animation("Walk_Limp"):
@@ -318,21 +500,83 @@ func _pick_walk_anim() -> String:
 		return _walk_variant
 	return "Walk"
 
+func set_buried(val: bool) -> void:
+	is_buried = val
+	if _model_instance and is_instance_valid(_model_instance):
+		_model_instance.position.y = -0.92 if val else 0.0
+	if val:
+		if not _sand_mound or not is_instance_valid(_sand_mound):
+			_create_sand_mound()
+		for l in eye_lights:
+			if is_instance_valid(l):
+				l.light_energy = 0.72
+		if anim_player and anim_player.has_animation("Buried_Idle"):
+			_play_anim("Buried_Idle", 0.12, 0.85)
+	else:
+		if _sand_mound and is_instance_valid(_sand_mound):
+			_sand_mound.queue_free()
+			_sand_mound = null
+
+func _create_sand_mound() -> void:
+	if _sand_mound_mat == null:
+		_sand_mound_mat = StandardMaterial3D.new()
+		_sand_mound_mat.albedo_color = Color(0.76, 0.61, 0.42)
+		_sand_mound_mat.roughness = 0.94
+		_sand_mound_mat.metallic = 0.0
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.55
+	cyl.bottom_radius = 1.05
+	cyl.height = 0.30
+	cyl.radial_segments = 12
+	cyl.rings = 1
+	_sand_mound = MeshInstance3D.new()
+	_sand_mound.name = "BuriedSandMound"
+	_sand_mound.mesh = cyl
+	_sand_mound.material_override = _sand_mound_mat
+	_sand_mound.position = Vector3(0.0, 0.08, 0.0)
+	add_child(_sand_mound)
+
+func play_emerge_from_sand() -> void:
+	is_buried = false
+	is_dormant = false
+	if _emerge_tween and is_instance_valid(_emerge_tween):
+		_emerge_tween.kill()
+	if _model_instance and is_instance_valid(_model_instance):
+		_emerge_tween = create_tween()
+		_emerge_tween.tween_property(_model_instance, "position:y", 0.0, 0.82).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if _sand_mound and is_instance_valid(_sand_mound):
+		var mound_ref := _sand_mound
+		_sand_mound = null
+		var mt := create_tween()
+		mt.tween_property(mound_ref, "scale", Vector3(1.35, 0.12, 1.35), 0.75)
+		mt.tween_callback(mound_ref.queue_free)
+	for l in eye_lights:
+		if is_instance_valid(l):
+			l.light_energy = 2.4
+	var emerge_clip := "Emerge_From_Sand" if (anim_player and anim_player.has_animation("Emerge_From_Sand")) else "WakeUp_Stand"
+	if anim_player and anim_player.has_animation(emerge_clip):
+		_active_locked_anim = emerge_clip
+		_play_anim(emerge_clip, 0.08, 1.05)
+		if anim_player.current_animation == emerge_clip:
+			anim_player.seek(0.0, true)
+
 func set_dormant(val: bool) -> void:
 	is_dormant = val
 	for l in eye_lights:
 		if is_instance_valid(l):
 			l.light_energy = 0.06 if val else 2.4
-	for l in core_lights:
-		if is_instance_valid(l):
-			l.light_energy = 0.06 if val else 2.0
 	if val and anim_player:
-		if anim_player.has_animation("Dormant_Slump"):
+		if is_buried and anim_player.has_animation("Buried_Idle"):
+			_play_anim("Buried_Idle", 0.12, 0.85)
+		elif anim_player.has_animation("Dormant_Slump"):
 			_play_anim("Dormant_Slump", 0.12, 0.5)
 		elif anim_player.has_animation("Idle"):
 			_play_anim("Idle", 0.1, 0.06)
 
 func play_wake_up() -> void:
+	if is_buried:
+		play_emerge_from_sand()
+		return
 	set_dormant(false)
 	var wake_clip := "WakeUp_Stand" if (anim_player and anim_player.has_animation("WakeUp_Stand")) else "Roar"
 	if anim_player and anim_player.has_animation(wake_clip):
@@ -638,18 +882,18 @@ func update_animation(_delta: float, moving: bool, move_speed: float, attacking:
 	if has_died:
 		return
 
-	# 1.2. Спящий (разряженный) киборг: почти застывшая поза и тусклое тление сенсоров
-	if dormant:
+	# 1.2. Спящий (разряженный или полузакопанный) киборг
+	if dormant or is_buried:
 		_active_locked_anim = ""
 		_dormant_flicker_t += _delta
 		var pulse_e: float = 0.28 if fmod(_dormant_flicker_t, 3.5) < 0.12 else 0.04
-		for l in eye_lights:
-			if is_instance_valid(l):
-				l.light_energy = pulse_e
-		for l in core_lights:
-			if is_instance_valid(l):
-				l.light_energy = 0.05
-		if anim_player.has_animation("Dormant_Slump"):
+		if not _eye_short_circuit:
+			for l in eye_lights:
+				if is_instance_valid(l):
+					l.light_energy = (0.72 if is_buried else pulse_e)
+		if is_buried and anim_player.has_animation("Buried_Idle"):
+			_play_anim("Buried_Idle", 0.15, 0.85)
+		elif anim_player.has_animation("Dormant_Slump"):
 			_play_anim("Dormant_Slump", 0.15, 0.5)
 		else:
 			_play_anim("Idle", 0.15, 0.06)
@@ -706,7 +950,7 @@ func update_animation(_delta: float, moving: bool, move_speed: float, attacking:
 	# 4. Движение: плавно и без дерганий
 	if is_moving:
 		var clip_name: String = _pick_walk_anim()
-		var natural_speed: float = RUN_NATURAL_SPEED if clip_name == "Run" else WALK_NATURAL_SPEED
+		var natural_speed: float = RUN_NATURAL_SPEED if (clip_name == "Run" or clip_name == "Run_Berserk") else WALK_NATURAL_SPEED
 		var effective_natural_speed: float = natural_speed * _get_stride_scale()
 		var playback_speed: float = clampf(
 			move_speed / maxf(effective_natural_speed, 0.1), 0.35, 2.0

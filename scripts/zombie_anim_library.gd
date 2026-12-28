@@ -135,6 +135,7 @@ static func _build_all_cached(anim_player: AnimationPlayer, skeleton: Skeleton3D
 	var skel_path := _get_skel_path(anim_player, skeleton)
 	var idle_anim := anim_player.get_animation("Idle") if anim_player.has_animation("Idle") else null
 	var walk_anim := anim_player.get_animation("Walk") if anim_player.has_animation("Walk") else null
+	var run_anim := anim_player.get_animation("Run") if anim_player.has_animation("Run") else walk_anim
 	var atk_anim := anim_player.get_animation("Attack") if anim_player.has_animation("Attack") else idle_anim
 	var hit_anim := anim_player.get_animation("Hit") if anim_player.has_animation("Hit") else idle_anim
 
@@ -243,4 +244,92 @@ static func _build_all_cached(anim_player: AnimationPlayer, skeleton: Skeleton3D
 		{"t": 0.0, "rot": {}},
 		{"t": 0.18, "rot": {"Spine": Vector3(-12, -18, 16), "Chest": Vector3(-16, -22, 18), "Head": Vector3(-20, -26, 18), "UpperArm.R": Vector3(-32, -24, 28)}},
 		{"t": 0.55, "rot": {}},
+	])
+
+	# 12. Buried_Idle (2.2s loop) — полузакопанный спящий в песке киборг
+	var buried_pose := {
+		"Spine": Vector3(22, 0, 0),
+		"Chest": Vector3(18, 0, 2),
+		"Neck": Vector3(14, 0, 0),
+		"Head": Vector3(24, -4, 8),
+		"UpperArm.L": Vector3(-38, 14, -22),
+		"Forearm.L": Vector3(-26, 0, 0),
+		"UpperArm.R": Vector3(-36, -14, 22),
+		"Forearm.R": Vector3(-26, 0, 0),
+	}
+	_cached_anims["Buried_Idle"] = _build_offset_clip(skeleton, skel_path, idle_anim, 2.2, Animation.LOOP_LINEAR, [
+		{"t": 0.0, "rot": buried_pose},
+		{"t": 1.1, "rot": {
+			"Spine": Vector3(24, 2, 2), "Chest": Vector3(20, 2, 4), "Neck": Vector3(16, 0, 0),
+			"Head": Vector3(27, 6, 10), "UpperArm.L": Vector3(-42, 16, -24), "Forearm.L": Vector3(-28, 0, 0),
+			"UpperArm.R": Vector3(-38, -16, 24), "Forearm.R": Vector3(-28, 0, 0),
+		}},
+		{"t": 2.2, "rot": buried_pose},
+	])
+
+	# 13. Emerge_From_Sand (1.05s one-shot) — яростный подъём из-под песка
+	_cached_anims["Emerge_From_Sand"] = _build_offset_clip(skeleton, skel_path, idle_anim, 1.05, Animation.LOOP_NONE, [
+		{"t": 0.0, "rot": buried_pose, "pos": {"Hips": Vector3(0.0, -0.08, 0.0)}},
+		{"t": 0.34, "rot": {"Spine": Vector3(10, -8, 0), "Chest": Vector3(12, -10, 0), "Head": Vector3(-12, 0, -8), "UpperArm.L": Vector3(-68, 26, -34), "Forearm.L": Vector3(-14, 0, 0), "UpperArm.R": Vector3(-64, -26, 34), "Forearm.R": Vector3(-14, 0, 0)}},
+		{"t": 0.68, "rot": {"Spine": Vector3(-18, 0, 0), "Chest": Vector3(-20, 0, 0), "Head": Vector3(-30, 0, 0), "Jaw": Vector3(32, 0, 0), "UpperArm.L": Vector3(-42, 30, -36), "UpperArm.R": Vector3(-42, -30, 36)}},
+		{"t": 1.05, "rot": {}},
+	])
+
+	# 14. Attack_RifleFire (0.72s one-shot) — стрельба очередью из автомата с отдачей
+	var aim_rifle := {
+		"Spine": Vector3(6, -16, 0),
+		"Chest": Vector3(4, -22, 0),
+		"Head": Vector3(-4, 18, 0),
+		"UpperArm.R": Vector3(-76, 10, -8),
+		"Forearm.R": Vector3(-22, 0, 0),
+		"UpperArm.L": Vector3(-48, -32, 16),
+		"Forearm.L": Vector3(-64, 0, 0),
+	}
+	_cached_anims["Attack_RifleFire"] = _build_offset_clip(skeleton, skel_path, idle_anim, 0.72, Animation.LOOP_NONE, [
+		{"t": 0.0, "rot": aim_rifle},
+		{"t": 0.14, "rot": {"Spine": Vector3(2, -16, 0), "Chest": Vector3(-2, -22, 0), "Head": Vector3(-8, 18, 0), "UpperArm.R": Vector3(-86, 10, -8), "Forearm.R": Vector3(-26, 0, 0), "UpperArm.L": Vector3(-54, -32, 16), "Forearm.L": Vector3(-66, 0, 0)}},
+		{"t": 0.28, "rot": aim_rifle},
+		{"t": 0.40, "rot": {"Spine": Vector3(1, -16, 0), "Chest": Vector3(-3, -22, 0), "Head": Vector3(-8, 18, 0), "UpperArm.R": Vector3(-88, 10, -8), "Forearm.R": Vector3(-28, 0, 0), "UpperArm.L": Vector3(-55, -32, 16), "Forearm.L": Vector3(-66, 0, 0)}},
+		{"t": 0.56, "rot": {"Spine": Vector3(2, -16, 0), "Chest": Vector3(-2, -22, 0), "Head": Vector3(-8, 18, 0), "UpperArm.R": Vector3(-86, 10, -8), "Forearm.R": Vector3(-25, 0, 0), "UpperArm.L": Vector3(-52, -32, 16), "Forearm.L": Vector3(-64, 0, 0)}},
+		{"t": 0.72, "rot": aim_rifle},
+	])
+
+	# 15. Attack_LaserFire (1.05s one-shot) — прицеливание и мощный импульсный выстрел лазером
+	var aim_laser := {
+		"Spine": Vector3(8, -18, 0),
+		"Chest": Vector3(6, -24, 0),
+		"Head": Vector3(-4, 20, 0),
+		"UpperArm.R": Vector3(-78, 12, -10),
+		"Forearm.R": Vector3(-20, 0, 0),
+		"UpperArm.L": Vector3(-44, -26, 18),
+		"Forearm.L": Vector3(-58, 0, 0),
+	}
+	_cached_anims["Attack_LaserFire"] = _build_offset_clip(skeleton, skel_path, idle_anim, 1.05, Animation.LOOP_NONE, [
+		{"t": 0.0, "rot": aim_laser},
+		{"t": 0.52, "rot": aim_laser},
+		{"t": 0.66, "rot": {"Spine": Vector3(-8, -16, 0), "Chest": Vector3(-12, -20, 0), "Head": Vector3(-14, 18, 0), "UpperArm.R": Vector3(-96, 12, -10), "Forearm.R": Vector3(-34, 0, 0), "UpperArm.L": Vector3(-58, -26, 18), "Forearm.L": Vector3(-68, 0, 0)}},
+		{"t": 1.05, "rot": aim_laser},
+	])
+
+	# 16. Walk_Stagger (loop) — шаткая перекошенная походка повреждённого киборга
+	_cached_anims["Walk_Stagger"] = _build_offset_clip(skeleton, skel_path, walk_anim, w_len, Animation.LOOP_LINEAR, [
+		{"t": 0.0, "rot": {"Spine": Vector3(12, 8, -12), "Chest": Vector3(14, 10, -14), "Head": Vector3(10, -14, 18), "UpperArm.L": Vector3(12, 0, 14), "UpperArm.R": Vector3(-26, 0, -12)}},
+		{"t": w_len * 0.5, "rot": {"Spine": Vector3(18, -10, 12), "Chest": Vector3(18, -12, 14), "Head": Vector3(14, 14, -16), "UpperArm.L": Vector3(-22, 0, 16), "UpperArm.R": Vector3(10, 0, -14)}, "pos": {"Hips": Vector3(0.0, -0.05, 0.0)}},
+		{"t": w_len, "rot": {"Spine": Vector3(12, 8, -12), "Chest": Vector3(14, 10, -14), "Head": Vector3(10, -14, 18), "UpperArm.L": Vector3(12, 0, 14), "UpperArm.R": Vector3(-26, 0, -12)}},
+	])
+
+	# 17. Run_Berserk (loop) — бешеный рывок с разинутой пастью и размахом рук
+	var r_len := run_anim.length if run_anim else 0.85
+	_cached_anims["Run_Berserk"] = _build_offset_clip(skeleton, skel_path, run_anim if run_anim else walk_anim, r_len, Animation.LOOP_LINEAR, [
+		{"t": 0.0, "rot": {"Spine": Vector3(24, 0, 0), "Chest": Vector3(20, 8, 0), "Head": Vector3(-26, 0, 0), "Jaw": Vector3(28, 0, 0), "UpperArm.L": Vector3(-42, 22, -26), "UpperArm.R": Vector3(-16, -24, 24)}},
+		{"t": r_len * 0.5, "rot": {"Spine": Vector3(26, 0, 0), "Chest": Vector3(22, -8, 0), "Head": Vector3(-28, 0, 0), "Jaw": Vector3(32, 0, 0), "UpperArm.L": Vector3(-16, 24, -24), "UpperArm.R": Vector3(-42, -22, 26)}},
+		{"t": r_len, "rot": {"Spine": Vector3(24, 0, 0), "Chest": Vector3(20, 8, 0), "Head": Vector3(-26, 0, 0), "Jaw": Vector3(28, 0, 0), "UpperArm.L": Vector3(-42, 22, -26), "UpperArm.R": Vector3(-16, -24, 24)}},
+	])
+
+	# 18. Attack_Backhand (0.78s one-shot) — размашистый удар наотмашь
+	_cached_anims["Attack_Backhand"] = _build_offset_clip(skeleton, skel_path, idle_anim, 0.78, Animation.LOOP_NONE, [
+		{"t": 0.0, "rot": {}},
+		{"t": 0.22, "rot": {"Spine": Vector3(6, 24, 0), "Chest": Vector3(8, 30, 0), "UpperArm.L": Vector3(-52, 42, 24), "Forearm.L": Vector3(-44, 0, 0), "Jaw": Vector3(18, 0, 0)}},
+		{"t": 0.44, "rot": {"Spine": Vector3(16, -30, 0), "Chest": Vector3(18, -36, 0), "UpperArm.L": Vector3(-66, -40, -34), "Forearm.L": Vector3(-14, 0, 0), "Head": Vector3(-8, -18, 0), "Jaw": Vector3(26, 0, 0)}},
+		{"t": 0.78, "rot": {}},
 	])
