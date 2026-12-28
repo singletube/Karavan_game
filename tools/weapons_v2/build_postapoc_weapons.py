@@ -137,14 +137,14 @@ def build_revolver() -> str:
 
     wc.add_courier_arms(
         mats,
-        right_grip_g=(0.0, -0.042, 0.032),
+        right_grip_g=(0.0, -0.032, 0.028),
         right_grip_dir_g=(0.0, -0.92, 0.38),
         right_palm_normal_g=(-0.40, 0.15, -0.90),
-        right_elbow_g=(0.13, -0.15, 0.34),
-        left_grip_g=(-0.012, -0.062, 0.055),
+        right_elbow_g=(0.14, -0.14, 0.34),
+        left_grip_g=(-0.018, -0.050, 0.042),
         left_grip_dir_g=(0.25, -0.85, 0.45),
         left_palm_normal_g=(0.55, 0.45, -0.70),
-        left_elbow_g=(-0.14, -0.17, 0.32),
+        left_elbow_g=(-0.15, -0.15, 0.32),
         right_radius=0.019,
         left_radius=0.024,
     )

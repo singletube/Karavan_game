@@ -110,7 +110,7 @@ func _ready() -> void:
 func _build_third_person_model() -> void:
 	third_person_model = PlayerModel3D.new()
 	third_person_model.name = "ThirdPersonModel"
-	third_person_model.position = Vector3(0.0, -1.0, 0.04)
+	third_person_model.position = Vector3(0.0, -1.0, 0.0)
 	add_child(third_person_model)
 
 	var default_model: Node = get_node_or_null("Model")

@@ -334,52 +334,61 @@ def _build_hand_and_arm(
     # Wrist sits behind and slightly outward from grip center
     wrist_g = gc - pn * (grip_radius + 0.022) + Vector((side * 0.018, -0.010, 0.045))
     elbow = Vector(elbow_g)
+    arm_back_dir = (elbow - wrist_g).normalized()
+    elbow_ext = elbow + arm_back_dir * 0.14
 
-    # 1. Duster sleeve from elbow to wrist*0.72
-    sleeve_end = elbow.lerp(wrist_g, 0.78)
-    sleeve_mid = elbow.lerp(wrist_g, 0.38) + Vector((side * 0.008, -0.006, 0.0))
+    # 1. Duster sleeve from extended elbow to wrist*0.76 (no cut-off stump during recoil/reload)
+    sleeve_end = elbow.lerp(wrist_g, 0.76)
+    sleeve_mid = elbow.lerp(wrist_g, 0.36) + Vector((side * 0.008, -0.006, 0.0))
     add_tube_path(
         bm_duster,
-        [tuple(elbow), tuple(sleeve_mid), tuple(sleeve_end)],
-        [0.056, 0.052, 0.046],
+        [tuple(elbow_ext), tuple(elbow), tuple(sleeve_mid), tuple(sleeve_end)],
+        [0.062, 0.058, 0.053, 0.047],
         segs=14,
     )
-    # Rolled sleeve cuff
-    cuff_a = sleeve_end - (wrist_g - elbow).normalized() * 0.018
-    add_cyl(bm_duster, 0.049, 0.049, 14, tuple(cuff_a), tuple(sleeve_end), cap_ends=True)
+    # Sleeve fabric fold rings + rolled cuff
+    for fold_t, fold_r in ((0.48, 0.054), (0.64, 0.050)):
+        fp = elbow.lerp(wrist_g, fold_t)
+        add_cyl(bm_duster, fold_r, fold_r * 1.04, 14, tuple(fp - arm_back_dir * 0.010), tuple(fp + arm_back_dir * 0.010), cap_ends=True)
+    cuff_a = sleeve_end + arm_back_dir * 0.020
+    add_cyl(bm_duster, 0.051, 0.050, 14, tuple(cuff_a), tuple(sleeve_end), cap_ends=True)
 
-    # 2. Wrapped wrist cloth bandages
-    band_start = elbow.lerp(wrist_g, 0.74)
+    # 2. Wrapped wrist cloth bandages + stitched leather glove cuff
+    band_start = elbow.lerp(wrist_g, 0.72)
     band_end = wrist_g + (wrist_g - elbow).normalized() * 0.012
-    add_tape_wrap(bm_bandage, tuple(band_start), tuple(band_end), r_base=0.036, turns=4, segs=12)
+    add_tape_wrap(bm_bandage, tuple(band_start), tuple(band_end), r_base=0.037, turns=5, segs=12)
+    glove_cuff_a = band_end - (wrist_g - elbow).normalized() * 0.022
+    add_cyl(bm_glove, 0.039, 0.041, 12, tuple(glove_cuff_a), tuple(band_end), cap_ends=True)
 
-    # 3. Sculpted gloved palm & back of hand
+    # 3. Sculpted gloved palm, broad anatomical back-of-hand & knuckle ridge
     palm_c = gc - pn * (grip_radius + 0.014) + Vector((side * 0.008, 0.0, 0.010))
-    add_sphere(bm_glove, tuple(palm_c), (0.026, 0.030, 0.036), segs=12, rings=8)
-    # Knuckle ridge
+    add_sphere(bm_glove, tuple(palm_c), (0.030, 0.032, 0.038), segs=12, rings=8)
     knuckle_base = gc - pn * (grip_radius + 0.006) + Vector((side * 0.004, 0.012, -0.014))
-    add_sphere(bm_glove, tuple(knuckle_base), (0.022, 0.016, 0.026), segs=10, rings=6)
+    add_sphere(bm_glove, tuple(knuckle_base), (0.025, 0.018, 0.028), segs=10, rings=6)
 
-    # 4. Articulated fingers wrapping around the grip
+    # 4. Articulated fingers wrapping around the grip + distinct knuckle guards
     # Local basis on grip: gd (along grip), pn (into grip), lat (around)
     lat = gd.cross(pn).normalized()
     for f_idx in range(4):
         off = (f_idx - 1.5) * finger_spread
         f_root = knuckle_base + gd * off
+        add_sphere(bm_glove, tuple(f_root), (0.0105, 0.0095, 0.0105), segs=8, rings=6)
         # Proximal phalanx (gloved)
         p1 = f_root + pn * (grip_radius * 1.15) - lat * (side * grip_radius * 0.75)
-        add_tube_path(bm_glove, [tuple(f_root), tuple(p1)], [0.0095, 0.0085], segs=8)
+        add_tube_path(bm_glove, [tuple(f_root), tuple(p1)], [0.0098, 0.0088], segs=8)
         # Middle & distal phalanx (exposed skin in fingerless glove)
         p2 = p1 + pn * (grip_radius * 0.70) + lat * (side * grip_radius * 0.65)
         p3 = p2 - pn * (grip_radius * 0.65) + lat * (side * grip_radius * 0.85)
-        add_tube_path(bm_skin, [tuple(p1), tuple(p2), tuple(p3)], [0.0082, 0.0074, 0.0062], segs=8)
+        add_tube_path(bm_skin, [tuple(p1), tuple(p2), tuple(p3)], [0.0084, 0.0076, 0.0064], segs=8)
 
-    # 5. Thumb wrapping opposite side
+    # 5. Thumb saddle & thumb wrapping opposite side
+    t_saddle = palm_c + gd * (finger_spread * 1.2) + Vector((0.0, 0.006, 0.002))
+    add_sphere(bm_glove, tuple(t_saddle), (0.016, 0.015, 0.018), segs=8, rings=6)
     t_root = palm_c + gd * (finger_spread * 1.6) + Vector((0.0, 0.012, -0.008))
     t_mid = t_root + pn * (grip_radius * 0.85) + lat * (side * grip_radius * 0.95)
     t_tip = t_mid + pn * (grip_radius * 0.55) - lat * (side * grip_radius * 0.45)
-    add_tube_path(bm_glove, [tuple(t_root), tuple(t_mid)], [0.011, 0.0095], segs=8)
-    add_tube_path(bm_skin, [tuple(t_mid), tuple(t_tip)], [0.0092, 0.0075], segs=8)
+    add_tube_path(bm_glove, [tuple(t_root), tuple(t_mid)], [0.0115, 0.0098], segs=8)
+    add_tube_path(bm_skin, [tuple(t_mid), tuple(t_tip)], [0.0094, 0.0076], segs=8)
 
     objs = [
         finalize_part(f"{prefix}_Duster", bm_duster, mats["duster"], smooth=True, uv_tile=0.35, blood_spots=blood_spots),

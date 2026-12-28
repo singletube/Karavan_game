@@ -52,24 +52,18 @@ var kick_timer         : float = 0.0
 
 var _crouch_blend      : float = 0.0
 var _shoot_recoil      : float = 0.0
-var _spine_bone_idx    : int = -1
 var _anim_cache        : Dictionary = {}
 
-const FP_HIDDEN_NODES: Array[String] = [
+const FP_SHADOW_ONLY_NODES: Array[String] = [
 	"Body_Head",
-	"Body_Torso",
 	"Body_Arm_L",
 	"Body_Arm_R",
-	"Slot_Cloth_BaseShirt",
 	"Slot_Hat_Cowboy",
 	"Slot_Head_Shemagh",
 	"Slot_Head_Beret",
 	"Slot_Head_WeldingMask",
 	"Slot_Face_Bandana",
 	"Slot_Face_Beard",
-	"Slot_Torso_TacticalVest",
-	"Slot_Torso_LeatherApron",
-	"Slot_Torso_NomadPoncho",
 	"Slot_Back_Rucksack",
 	"Slot_Back_Rifle",
 	"Slot_Back_Radio",
@@ -113,13 +107,12 @@ func _build_model() -> void:
 		char_instance = MODEL_CHARACTER.instantiate()
 	char_instance.name = "CourierCharacter"
 	char_instance.scale = Vector3.ONE
+	# В glTF/Blender персонаж смотрит вдоль +Z; поворачиваем на 180°, чтобы перед модели совпадал с -Z PlayerModel3D
+	char_instance.rotation.y = PI
 	add_child(char_instance)
 
 	skeleton = char_instance.find_child("Skeleton3D", true, false) as Skeleton3D
 	anim_player = char_instance.find_child("AnimationPlayer", true, false) as AnimationPlayer
-
-	if skeleton:
-		_spine_bone_idx = skeleton.find_bone("Spine")
 
 	if anim_player:
 		for key in ["Idle", "Walk", "Run", "Kick"]:
@@ -203,6 +196,7 @@ func update_animation(delta: float, moving: bool, velocity_length: float, is_cro
 	var target_crouch: float = 1.0 if is_crouching else 0.0
 	_crouch_blend = lerpf(_crouch_blend, target_crouch, minf(delta * 12.0, 1.0))
 	char_instance.position.y = -_crouch_blend * 0.28
+	char_instance.position.z = 0.20 if is_first_person else 0.0
 
 	if is_kicking:
 		kick_timer -= delta
@@ -211,8 +205,6 @@ func update_animation(delta: float, moving: bool, velocity_length: float, is_cro
 		else:
 			current_anim = "Kick"
 			_play_anim("Kick", 0.08, 1.0)
-			if is_first_person:
-				_apply_first_person_bone_mask()
 			return
 
 	var target_anim: String = "Idle"
@@ -224,9 +216,6 @@ func update_animation(delta: float, moving: bool, velocity_length: float, is_cro
 
 	current_anim = target_anim
 	_play_anim(target_anim, 0.14, speed_scale)
-
-	if is_first_person:
-		_apply_first_person_bone_mask()
 
 
 func _play_anim(anim_key: String, blend_sec: float, speed_scale: float) -> void:
@@ -343,10 +332,20 @@ func set_first_person_mode(enabled: bool) -> void:
 	is_first_person = enabled
 	if char_instance:
 		char_instance.visible = true
-		for node_name in FP_HIDDEN_NODES:
+		char_instance.position.z = 0.20 if enabled else 0.0
+		for node_name in FP_SHADOW_ONLY_NODES:
 			var n: Node = char_instance.find_child(node_name, true, false)
-			if n and n is Node3D:
-				(n as Node3D).visible = not enabled
+			if n and n is GeometryInstance3D:
+				(n as GeometryInstance3D).cast_shadow = (
+					GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+					if enabled
+					else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				)
+		for body_part_name in ["Body_Torso", "Slot_Cloth_BaseShirt", "Slot_Torso_DusterCoat", "Slot_Belt_Holster"]:
+			var bp: Node = char_instance.find_child(body_part_name, true, false)
+			if bp and bp is GeometryInstance3D:
+				(bp as GeometryInstance3D).visible = true
+				(bp as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 	_apply_first_person_bone_mask()
 
@@ -357,9 +356,10 @@ func set_first_person_mode(enabled: bool) -> void:
 
 
 func _apply_first_person_bone_mask() -> void:
-	if skeleton and _spine_bone_idx >= 0:
-		var s: Vector3 = Vector3(0.001, 0.001, 0.001) if is_first_person else Vector3.ONE
-		skeleton.set_bone_pose_scale(_spine_bone_idx, s)
+	if skeleton:
+		var spine_idx: int = skeleton.find_bone("Spine")
+		if spine_idx >= 0:
+			skeleton.set_bone_pose_scale(spine_idx, Vector3.ONE)
 
 
 static func _find_anim_name(ap: AnimationPlayer, wanted: String) -> StringName:
