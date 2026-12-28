@@ -362,14 +362,14 @@ func _spawn_chunk(coord: Vector2i) -> void:
 	add_child(chunk)
 	active_chunks[coord] = chunk
 
-	# 1. Секция пола чанка (бесшовный 3D рельеф песчаных дюн с физической коллизией)
-	_build_chunk_floor(chunk, coord)
-
-	# 2. Процедурные декорации чанка с детерминированным генератором
+	# 1. Сначала размещаем постройки и регистрируем spawned_pois, чтобы рельеф выровнялся ДО генерации пола и коллайдера
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _get_chunk_seed(coord.x, coord.y)
 
 	_populate_chunk_scenery(chunk, coord, rng)
+
+	# 2. Секция пола чанка (плотная сетка 44x44 с физической коллизией уже по выровненному рельефу)
+	_build_chunk_floor(chunk, coord)
 
 func _build_chunk_floor(chunk: Node3D, coord: Vector2i) -> void:
 	var body := StaticBody3D.new()
@@ -391,7 +391,7 @@ func _build_chunk_floor(chunk: Node3D, coord: Vector2i) -> void:
 	if chosen_mat:
 		st.set_material(chosen_mat)
 
-	var steps: int = 16
+	var steps: int = 44
 	var step_sz: float = chunk_size / float(steps)
 	var half: float = chunk_size * 0.5
 

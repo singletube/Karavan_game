@@ -209,7 +209,7 @@ func hitscan_shot(point_of_collision_hitscan : Vector3) -> void:
 	var target: Node = _find_damage_target(collider)
 	if target != null:
 		var damage_scale := 1.0
-		if collider is Node and (collider as Node).is_in_group("EnemiesHead"):
+		if collider is Node and (collider as Node).is_in_group("EnemiesHead") and not target.is_in_group("enemy"):
 			damage_scale = current_weapon.resources.headshot_damage_mult
 		var distance_ratio := clampf(origin.distance_to(hit.position) / maxf(current_weapon.resources.max_range, 1.0), 0.0, 1.0)
 		var damage_curve: Curve = current_weapon.resources.damage_dropoff

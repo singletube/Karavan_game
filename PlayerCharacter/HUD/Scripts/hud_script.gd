@@ -131,50 +131,61 @@ func _ready() -> void:
 	_connect_caravan()
 	_connect_world_setup()
 
+func _make_tactical_style(accent_col: Color, accent_left: bool = true) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.05, 0.055, 0.06, 0.82)
+	s.border_color = accent_col
+	s.set_border_width_all(1)
+	if accent_left:
+		s.border_width_left = 3
+	else:
+		s.border_width_right = 3
+	s.set_corner_radius_all(1)
+	s.content_margin_left = 12.0
+	s.content_margin_right = 12.0
+	s.content_margin_top = 6.0
+	s.content_margin_bottom = 6.0
+	return s
+
 func _style_weapon_properties() -> void:
-	# Скрываем старые debug-метки ("Available weapons :", "Weapon name :", etc.)
+	# Скрываем старые debug-метки
 	var left_col := weapon_properties.get_node_or_null("PanelContainer/HBoxContainer/VBoxContainer")
 	if left_col:
 		left_col.hide()
 
-	# Полностью убираем серую рамку и фоновую коробку — делаем стильный парящий минималистичный HUD
 	var transparent_style := StyleBoxEmpty.new()
 	weapon_properties.add_theme_stylebox_override("panel", transparent_style)
 	var pc := weapon_properties.get_node_or_null("PanelContainer") as PanelContainer
 	if pc:
-		pc.add_theme_stylebox_override("panel", transparent_style)
+		pc.add_theme_stylebox_override("panel", _make_tactical_style(Color(0.92, 0.58, 0.16, 0.95), false))
 
 	weapon_properties.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	weapon_properties.offset_left = -220.0
-	weapon_properties.offset_top = -85.0
+	weapon_properties.offset_left = -255.0
+	weapon_properties.offset_top = -94.0
 	weapon_properties.offset_right = -24.0
-	weapon_properties.offset_bottom = -20.0
+	weapon_properties.offset_bottom = -22.0
 
-	# Название оружия: аккуратный золотистый трекинг без рамок
-	weapon_name_label_text.add_theme_font_size_override("font_size", 13)
-	weapon_name_label_text.add_theme_color_override("font_color", Color(1.0, 0.85, 0.45, 0.95))
-	weapon_name_label_text.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	weapon_name_label_text.add_theme_font_size_override("font_size", 12)
+	weapon_name_label_text.add_theme_color_override("font_color", Color(0.95, 0.68, 0.25, 0.95))
+	weapon_name_label_text.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
 	weapon_name_label_text.add_theme_constant_override("shadow_offset_x", 1)
 	weapon_name_label_text.add_theme_constant_override("shadow_offset_y", 1)
 	weapon_name_label_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
-	# Патроны в магазине: крупный, четкий, чистый белый шрифт (как в современных AAA-шутерах)
-	nb_ammo_in_mag_label_text.add_theme_font_size_override("font_size", 34)
-	nb_ammo_in_mag_label_text.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.98))
+	nb_ammo_in_mag_label_text.add_theme_font_size_override("font_size", 32)
+	nb_ammo_in_mag_label_text.add_theme_color_override("font_color", Color(0.96, 0.96, 0.94, 0.98))
 	nb_ammo_in_mag_label_text.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
 	nb_ammo_in_mag_label_text.add_theme_constant_override("shadow_offset_x", 2)
 	nb_ammo_in_mag_label_text.add_theme_constant_override("shadow_offset_y", 2)
 	nb_ammo_in_mag_label_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
-	# Патроны в резерве: полупрозрачный приглушенный тон
-	nb_ammo_total_label_text.add_theme_font_size_override("font_size", 16)
-	nb_ammo_total_label_text.add_theme_color_override("font_color", Color(0.70, 0.70, 0.70, 0.65))
-	nb_ammo_total_label_text.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.8))
+	nb_ammo_total_label_text.add_theme_font_size_override("font_size", 15)
+	nb_ammo_total_label_text.add_theme_color_override("font_color", Color(0.68, 0.72, 0.75, 0.85))
+	nb_ammo_total_label_text.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
 	nb_ammo_total_label_text.add_theme_constant_override("shadow_offset_x", 1)
 	nb_ammo_total_label_text.add_theme_constant_override("shadow_offset_y", 1)
 	nb_ammo_total_label_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
-	# Подсказка по выбору оружия — скрываем, чтобы не захламлять правый угол
 	weapon_stack_label_text.hide()
 	
 func _process(delta : float) -> void:
@@ -284,22 +295,10 @@ func _build_game_hud() -> void:
 	health_box.name = "HealthPanel"
 	health_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	health_box.offset_left = 24.0
-	health_box.offset_top = -80.0
-	health_box.offset_right = 240.0
+	health_box.offset_top = -82.0
+	health_box.offset_right = 248.0
 	health_box.offset_bottom = -22.0
-
-	var hp_style := StyleBoxFlat.new()
-	hp_style.bg_color = Color(0.04, 0.035, 0.03, 0.75)
-	hp_style.border_color = Color(0.85, 0.70, 0.35, 0.40)
-	hp_style.set_border_width_all(1)
-	hp_style.set_corner_radius_all(10)
-	hp_style.content_margin_left = 16.0
-	hp_style.content_margin_right = 16.0
-	hp_style.content_margin_top = 8.0
-	hp_style.content_margin_bottom = 8.0
-	hp_style.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
-	hp_style.shadow_size = 6
-	health_box.add_theme_stylebox_override("panel", hp_style)
+	health_box.add_theme_stylebox_override("panel", _make_tactical_style(Color(0.86, 0.18, 0.14, 0.95), true))
 
 	var health_column := VBoxContainer.new()
 	health_column.add_theme_constant_override("separation", 5)
@@ -309,15 +308,15 @@ func _build_game_hud() -> void:
 	health_column.add_child(hp_top_row)
 
 	var hp_icon := Label.new()
-	hp_icon.text = "✚ HP"
-	hp_icon.add_theme_font_size_override("font_size", 12)
-	hp_icon.add_theme_color_override("font_color", Color(0.9, 0.35, 0.35, 0.95))
+	hp_icon.text = "ЗДОРОВЬЕ"
+	hp_icon.add_theme_font_size_override("font_size", 11)
+	hp_icon.add_theme_color_override("font_color", Color(0.82, 0.30, 0.26, 0.95))
 	hp_top_row.add_child(hp_icon)
 
 	health_label = Label.new()
 	health_label.text = "100"
-	health_label.add_theme_font_size_override("font_size", 18)
-	health_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.92))
+	health_label.add_theme_font_size_override("font_size", 20)
+	health_label.add_theme_color_override("font_color", Color(0.96, 0.96, 0.94))
 	health_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	health_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hp_top_row.add_child(health_label)
@@ -327,15 +326,15 @@ func _build_game_hud() -> void:
 	health_bar.max_value = 100.0
 	health_bar.value = 100.0
 	health_bar.show_percentage = false
-	health_bar.custom_minimum_size = Vector2(180.0, 5.0)
+	health_bar.custom_minimum_size = Vector2(188.0, 5.0)
 
 	var bar_background := StyleBoxFlat.new()
-	bar_background.bg_color = Color(0.12, 0.04, 0.04, 0.85)
-	bar_background.set_corner_radius_all(3)
+	bar_background.bg_color = Color(0.10, 0.05, 0.05, 0.90)
+	bar_background.set_corner_radius_all(0)
 
 	var bar_fill := StyleBoxFlat.new()
-	bar_fill.bg_color = Color(0.25, 0.88, 0.42, 1.0)
-	bar_fill.set_corner_radius_all(3)
+	bar_fill.bg_color = Color(0.85, 0.22, 0.16, 1.0)
+	bar_fill.set_corner_radius_all(0)
 
 	health_bar.add_theme_stylebox_override("background", bar_background)
 	health_bar.add_theme_stylebox_override("fill", bar_fill)
@@ -347,45 +346,35 @@ func _build_game_hud() -> void:
 	courier_res_panel.name = "CourierResourcesPanel"
 	courier_res_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	courier_res_panel.offset_left = 24.0
-	courier_res_panel.offset_top = -114.0
-	courier_res_panel.offset_right = 460.0
-	courier_res_panel.offset_bottom = -86.0
-
-	var res_style := StyleBoxFlat.new()
-	res_style.bg_color = Color(0.04, 0.035, 0.03, 0.72)
-	res_style.border_color = Color(0.85, 0.70, 0.35, 0.35)
-	res_style.set_border_width_all(1)
-	res_style.set_corner_radius_all(8)
-	res_style.content_margin_left = 12.0
-	res_style.content_margin_right = 12.0
-	res_style.content_margin_top = 4.0
-	res_style.content_margin_bottom = 4.0
-	courier_res_panel.add_theme_stylebox_override("panel", res_style)
+	courier_res_panel.offset_top = -116.0
+	courier_res_panel.offset_right = 470.0
+	courier_res_panel.offset_bottom = -88.0
+	courier_res_panel.add_theme_stylebox_override("panel", _make_tactical_style(Color(0.88, 0.62, 0.20, 0.90), true))
 
 	courier_res_label = Label.new()
-	courier_res_label.text = "🪙 40 ДИН  ·  ⚙️ 4 ЗАП  ·  💣 3 [G]  ·  [H] Повозка"
-	courier_res_label.add_theme_font_size_override("font_size", 12)
-	courier_res_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.58, 0.95))
+	courier_res_label.text = "ДИНАРЫ 40  //  ЗАПЧАСТИ 4  //  ГРАНАТЫ [G] 3  //  [H] РЕМОНТ"
+	courier_res_label.add_theme_font_size_override("font_size", 11)
+	courier_res_label.add_theme_color_override("font_color", Color(0.92, 0.88, 0.78, 0.95))
 	courier_res_panel.add_child(courier_res_label)
 	add_child(courier_res_panel)
 
-	# --- 1.6 ИНДИКАТОР ПРОЧНОСТИ ОРУЖИЯ (НАД СЧЁТЧИКОМ ПАТРОНОВ) ---
+	# --- 1.6 ИНДИКАТОР ПРОЧНОСТИ ОРУЖИЯ (НАД БЛОКОМ ОРУЖИЯ) ---
 	var dur_box := VBoxContainer.new()
 	dur_box.name = "WeaponDurabilityBox"
 	dur_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	dur_box.offset_left = -220.0
-	dur_box.offset_top = -112.0
+	dur_box.offset_left = -255.0
+	dur_box.offset_top = -124.0
 	dur_box.offset_right = -24.0
-	dur_box.offset_bottom = -86.0
+	dur_box.offset_bottom = -98.0
 	dur_box.add_theme_constant_override("separation", 3)
 	dur_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	weapon_durability_label = Label.new()
-	weapon_durability_label.text = "🔧 100% · [T] Ремонт"
+	weapon_durability_label.text = "СОСТОЯНИЕ 100%  //  [T]"
 	weapon_durability_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	weapon_durability_label.add_theme_font_size_override("font_size", 12)
-	weapon_durability_label.add_theme_color_override("font_color", Color(0.55, 0.95, 0.65, 0.92))
-	weapon_durability_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	weapon_durability_label.add_theme_font_size_override("font_size", 11)
+	weapon_durability_label.add_theme_color_override("font_color", Color(0.75, 0.88, 0.78, 0.95))
+	weapon_durability_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
 	weapon_durability_label.add_theme_constant_override("shadow_offset_x", 1)
 	weapon_durability_label.add_theme_constant_override("shadow_offset_y", 1)
 	dur_box.add_child(weapon_durability_label)
@@ -395,37 +384,27 @@ func _build_game_hud() -> void:
 	weapon_durability_bar.max_value = 100.0
 	weapon_durability_bar.value = 100.0
 	weapon_durability_bar.show_percentage = false
-	weapon_durability_bar.custom_minimum_size = Vector2(180.0, 4.0)
+	weapon_durability_bar.custom_minimum_size = Vector2(210.0, 3.0)
 	var d_bg := StyleBoxFlat.new()
-	d_bg.bg_color = Color(0.08, 0.08, 0.08, 0.75)
-	d_bg.set_corner_radius_all(2)
+	d_bg.bg_color = Color(0.08, 0.08, 0.08, 0.85)
+	d_bg.set_corner_radius_all(0)
 	var d_fill := StyleBoxFlat.new()
-	d_fill.bg_color = Color(0.35, 0.90, 0.50, 0.95)
-	d_fill.set_corner_radius_all(2)
+	d_fill.bg_color = Color(0.88, 0.62, 0.20, 0.95)
+	d_fill.set_corner_radius_all(0)
 	weapon_durability_bar.add_theme_stylebox_override("background", d_bg)
 	weapon_durability_bar.add_theme_stylebox_override("fill", d_fill)
 	dur_box.add_child(weapon_durability_bar)
 	add_child(dur_box)
 
-	# --- 2. МИНИМАЛИСТИЧНЫЙ ВИДЖЕТ КАРАВАНА (ВЕРХНИЙ ЦЕНТР, ПОД КОМПАСОМ) ---
-	var caravan_style := StyleBoxFlat.new()
-	caravan_style.bg_color = Color(0.02, 0.02, 0.02, 0.55)
-	caravan_style.border_color = Color(0.85, 0.70, 0.30, 0.25)
-	caravan_style.set_border_width_all(1)
-	caravan_style.set_corner_radius_all(6)
-	caravan_style.content_margin_left = 12.0
-	caravan_style.content_margin_right = 12.0
-	caravan_style.content_margin_top = 3.0
-	caravan_style.content_margin_bottom = 4.0
-
+	# --- 2. ТАКТИЧЕСКИЙ ВИДЖЕТ КАРАВАНА (ВЕРХНИЙ ЦЕНТР, ПОД КОМПАСОМ) ---
 	caravan_panel = PanelContainer.new()
 	caravan_panel.name = "CaravanPanel"
 	caravan_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	caravan_panel.offset_left = -130.0
+	caravan_panel.offset_left = -145.0
 	caravan_panel.offset_top = 50.0
-	caravan_panel.offset_right = 130.0
-	caravan_panel.offset_bottom = 76.0
-	caravan_panel.add_theme_stylebox_override("panel", caravan_style)
+	caravan_panel.offset_right = 145.0
+	caravan_panel.offset_bottom = 78.0
+	caravan_panel.add_theme_stylebox_override("panel", _make_tactical_style(Color(0.88, 0.62, 0.20, 0.90), true))
 
 	var caravan_col := VBoxContainer.new()
 	caravan_col.add_theme_constant_override("separation", 2)
@@ -476,25 +455,15 @@ func _build_game_hud() -> void:
 	# --- 3. СИСТЕМА БОЕВОЙ ОБРАТНОЙ СВЯЗИ (ХЭДШОТЫ И ХИТМАРКЕР) ---
 	_build_combat_feedback_ui()
 
-	# --- 4. МИНИМАЛИСТИЧНЫЙ ВИДЖЕТ ВРЕМЕНИ И ФОНАРИКА (ВЕРХНИЙ ПРАВЫЙ УГОЛ) ---
+	# --- 4. ТАКТИЧЕСКИЙ ВИДЖЕТ ВРЕМЕНИ И СВЕТА (ВЕРХНИЙ ПРАВЫЙ УГОЛ) ---
 	var top_right_panel := PanelContainer.new()
 	top_right_panel.name = "TopRightStatus"
 	top_right_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	top_right_panel.offset_left = -180.0
-	top_right_panel.offset_top = 14.0
+	top_right_panel.offset_left = -225.0
+	top_right_panel.offset_top = 12.0
 	top_right_panel.offset_right = -16.0
-	top_right_panel.offset_bottom = 44.0
-
-	var tr_style := StyleBoxFlat.new()
-	tr_style.bg_color = Color(0.04, 0.035, 0.03, 0.65)
-	tr_style.border_color = Color(0.85, 0.70, 0.35, 0.25)
-	tr_style.set_border_width_all(1)
-	tr_style.set_corner_radius_all(6)
-	tr_style.content_margin_left = 10.0
-	tr_style.content_margin_right = 10.0
-	tr_style.content_margin_top = 2.0
-	tr_style.content_margin_bottom = 2.0
-	top_right_panel.add_theme_stylebox_override("panel", tr_style)
+	top_right_panel.offset_bottom = 42.0
+	top_right_panel.add_theme_stylebox_override("panel", _make_tactical_style(Color(0.55, 0.62, 0.68, 0.85), false))
 
 	var tr_hbox := HBoxContainer.new()
 	tr_hbox.add_theme_constant_override("separation", 10)
@@ -502,39 +471,29 @@ func _build_game_hud() -> void:
 
 	time_label = Label.new()
 	time_label.name = "TimeLabel"
-	time_label.text = "☀️ 12:00"
+	time_label.text = "12:00 // ДЕНЬ"
 	time_label.add_theme_font_size_override("font_size", 11)
-	time_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.65, 0.95))
+	time_label.add_theme_color_override("font_color", Color(0.92, 0.86, 0.72, 0.95))
 	tr_hbox.add_child(time_label)
 
 	flashlight_label = Label.new()
 	flashlight_label.name = "FlashlightLabel"
-	flashlight_label.text = "🔦 F"
+	flashlight_label.text = "СВЕТ [F]: ВЫКЛ"
 	flashlight_label.add_theme_font_size_override("font_size", 11)
-	flashlight_label.add_theme_color_override("font_color", Color(0.65, 0.65, 0.65, 0.8))
+	flashlight_label.add_theme_color_override("font_color", Color(0.60, 0.64, 0.68, 0.88))
 	tr_hbox.add_child(flashlight_label)
 
 	add_child(top_right_panel)
 
-	# --- 5. МИНИМАЛИСТИЧНЫЙ ИНТЕРАКТИВНЫЙ БАР [E] ПОД ПРИЦЕЛОМ ---
-	var interact_style := StyleBoxFlat.new()
-	interact_style.bg_color = Color(0.04, 0.035, 0.03, 0.75)
-	interact_style.border_color = Color(0.9, 0.75, 0.3, 0.5)
-	interact_style.set_border_width_all(1)
-	interact_style.set_corner_radius_all(6)
-	interact_style.content_margin_left = 12.0
-	interact_style.content_margin_right = 12.0
-	interact_style.content_margin_top = 6.0
-	interact_style.content_margin_bottom = 6.0
-
+	# --- 5. ТАКТИЧЕСКИЙ ИНТЕРАКТИВНЫЙ БАР [E] ПОД ПРИЦЕЛОМ ---
 	interact_box = PanelContainer.new()
 	interact_box.name = "InteractBox"
 	interact_box.set_anchors_preset(Control.PRESET_CENTER)
-	interact_box.offset_left = -150.0
+	interact_box.offset_left = -160.0
 	interact_box.offset_top = 42.0
-	interact_box.offset_right = 150.0
+	interact_box.offset_right = 160.0
 	interact_box.offset_bottom = 82.0
-	interact_box.add_theme_stylebox_override("panel", interact_style)
+	interact_box.add_theme_stylebox_override("panel", _make_tactical_style(Color(0.92, 0.64, 0.18, 0.95), true))
 
 	var interact_vbox := VBoxContainer.new()
 	interact_vbox.add_theme_constant_override("separation", 4)
@@ -789,7 +748,7 @@ func _build_combat_feedback_ui() -> void:
 
 	drone_scan_label = Label.new()
 	drone_scan_label.name = "DroneScanLabel"
-	drone_scan_label.text = "⚠️ ДРОН-ЧЕРЕП СКАНИРУЕТ! ВОЛНА УСКОРЕНА x2"
+	drone_scan_label.text = "СКАНИРОВАНИЕ ДРОНОМ // УСКОРЕНИЕ ВОЛНЫ x2"
 	drone_scan_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	drone_scan_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	drone_scan_label.add_theme_font_size_override("font_size", 13)
@@ -1015,7 +974,7 @@ func round_to_3_decimals(value: float) -> float:
 func _on_resources_changed(new_dinars: int, new_parts: int) -> void:
 	if courier_res_label:
 		var gren: int = int(play_char.get("grenades")) if play_char and play_char.get("grenades") != null else 0
-		courier_res_label.text = "🪙 %d ДИН  ·  ⚙️ %d ЗАП  ·  💣 %d [G]  ·  [H] Повозка" % [new_dinars, new_parts, gren]
+		courier_res_label.text = "ДИНАРЫ %d  //  ЗАПЧАСТИ %d  //  ГРАНАТЫ [G] %d  //  [H] РЕМОНТ" % [new_dinars, new_parts, gren]
 
 func _update_durability_display(resource: WeaponResource) -> void:
 	if not resource or not weapon_durability_label or not weapon_durability_bar:
@@ -1024,18 +983,18 @@ func _update_durability_display(resource: WeaponResource) -> void:
 	var pct: int = int(round(ratio * 100.0))
 	weapon_durability_bar.value = float(pct)
 
-	var col := Color(0.45, 0.95, 0.55, 0.95)
+	var col := Color(0.75, 0.88, 0.78, 0.95)
 	if pct <= 0:
-		col = Color(1.0, 0.22, 0.20, 1.0)
-		weapon_durability_label.text = "🔧 СЛОМАНО! [T] Ремонт"
+		col = Color(0.95, 0.22, 0.18, 1.0)
+		weapon_durability_label.text = "СЛОМАНО // [T] РЕМОНТ"
 	elif pct < 20:
-		col = Color(1.0, 0.30, 0.22, 0.98)
-		weapon_durability_label.text = "🔧 %d%% (!ИЗНОС) · [T]" % pct
+		col = Color(0.96, 0.30, 0.20, 0.98)
+		weapon_durability_label.text = "СОСТОЯНИЕ %d%% [ИЗНОС] // [T]" % pct
 	elif pct < 50:
-		col = Color(1.0, 0.78, 0.25, 0.95)
-		weapon_durability_label.text = "🔧 %d%% · [T] Ремонт" % pct
+		col = Color(0.95, 0.72, 0.22, 0.95)
+		weapon_durability_label.text = "СОСТОЯНИЕ %d%% // [T]" % pct
 	else:
-		weapon_durability_label.text = "🔧 %d%% · [T] Ремонт" % pct
+		weapon_durability_label.text = "СОСТОЯНИЕ %d%% // [T]" % pct
 
 	weapon_durability_label.add_theme_color_override("font_color", col)
 	var fill_sb := weapon_durability_bar.get_theme_stylebox("fill") as StyleBoxFlat
@@ -1106,8 +1065,8 @@ func _update_atmosphere_vignette(delta: float) -> void:
 	elif storm_alpha > 0.02:
 		atmosphere_vignette.modulate = Color(0.75, 0.50, 0.26, storm_alpha)
 	else:
-		# Тонкая кинематографичная виньетка пустоши
-		atmosphere_vignette.modulate = Color(0.02, 0.01, 0.01, 0.24)
+		# В ясном здоровом состоянии экран полностью чистый и светлый
+		atmosphere_vignette.modulate = Color(1.0, 1.0, 1.0, 0.0)
 
 func _connect_caravan() -> void:
 	await get_tree().process_frame
@@ -1198,17 +1157,17 @@ func _update_contract_display() -> void:
 	var spd_mult: float = float(caravan_ref.get_weight_speed_multiplier()) if caravan_ref.has_method("get_weight_speed_multiplier") else 1.0
 	if ct is Dictionary and not ct.is_empty() and not ct.get("completed", false):
 		var dist_m: int = int(round(caravan_ref.get_distance_to_destination())) if caravan_ref.has_method("get_distance_to_destination") else 0
-		contract_label.text = "📦 %s (%d кг · x%.2f) → %s: %d м" % [
-			str(ct.get("title", "Груз")),
+		contract_label.text = "ГРУЗ: %s (%d КГ · x%.2f) // %s: %d М" % [
+			str(ct.get("title", "Груз")).to_upper(),
 			int(ct.get("weight_kg", 0)),
 			spd_mult,
-			str(ct.get("destination_name", "База")),
+			str(ct.get("destination_name", "База")).to_upper(),
 			dist_m
 		]
-		contract_label.add_theme_color_override("font_color", Color(0.96, 0.90, 0.65, 0.92))
+		contract_label.add_theme_color_override("font_color", Color(0.95, 0.86, 0.62, 0.92))
 	else:
-		contract_label.text = "📦 ПОРОЖНЯКОМ (x%.2f) · Возьмите груз на базе или у путника" % spd_mult
-		contract_label.add_theme_color_override("font_color", Color(0.65, 0.90, 0.75, 0.88))
+		contract_label.text = "ПОРОЖНЯКОМ (x%.2f) // ВОЗЬМИТЕ ГРУЗ НА БАЗЕ ИЛИ У ПУТНИКА" % spd_mult
+		contract_label.add_theme_color_override("font_color", Color(0.70, 0.86, 0.76, 0.88))
 
 func _on_caravan_destroyed() -> void:
 	if caravan_label:
@@ -1222,16 +1181,6 @@ func _on_caravan_respawned() -> void:
 # КОМПАС НАВИГАЦИИ С УКАЗАТЕЛЕМ КАРАВАНА
 # =========================================================================
 func _build_compass() -> void:
-	var c_style := StyleBoxFlat.new()
-	c_style.bg_color = Color(0.02, 0.02, 0.02, 0.45)
-	c_style.border_color = Color(0.85, 0.70, 0.35, 0.25)
-	c_style.set_border_width_all(1)
-	c_style.set_corner_radius_all(8)
-	c_style.content_margin_left = 10.0
-	c_style.content_margin_right = 10.0
-	c_style.content_margin_top = 2.0
-	c_style.content_margin_bottom = 2.0
-
 	compass_panel = PanelContainer.new()
 	compass_panel.name = "CompassPanel"
 	compass_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -1240,7 +1189,7 @@ func _build_compass() -> void:
 	compass_panel.offset_right = 190.0
 	compass_panel.offset_bottom = 46.0
 	compass_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	compass_panel.add_theme_stylebox_override("panel", c_style)
+	compass_panel.add_theme_stylebox_override("panel", _make_tactical_style(Color(0.88, 0.62, 0.20, 0.85), true))
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 0)
@@ -1548,11 +1497,11 @@ func add_screen_blood_splatter(count: int = 3) -> void:
 func _on_flashlight_toggled(is_on: bool) -> void:
 	if flashlight_label:
 		if is_on:
-			flashlight_label.text = "🔦 [F] ФОНАРИК: ВКЛ"
-			flashlight_label.add_theme_color_override("font_color", Color(0.35, 1.0, 0.45, 1.0))
+			flashlight_label.text = "СВЕТ [F]: ВКЛ"
+			flashlight_label.add_theme_color_override("font_color", Color(0.95, 0.82, 0.35, 1.0))
 		else:
-			flashlight_label.text = "🔦 [F] ФОНАРИК: ВЫКЛ"
-			flashlight_label.add_theme_color_override("font_color", Color(0.65, 0.65, 0.65, 1.0))
+			flashlight_label.text = "СВЕТ [F]: ВЫКЛ"
+			flashlight_label.add_theme_color_override("font_color", Color(0.60, 0.64, 0.68, 0.88))
 
 func _update_time_display() -> void:
 	if time_label == null:
@@ -1561,22 +1510,17 @@ func _update_time_display() -> void:
 	if scene_root and scene_root.has_method("get_clock_time"):
 		var clock_str: String = scene_root.get_clock_time()
 		var phase_name: String = scene_root.get_phase_name()
-		var icon: String = "☀️"
-		var col: Color = Color(1.0, 0.92, 0.72)
+		var col: Color = Color(0.95, 0.88, 0.70)
 		match phase_name:
 			"ДЕНЬ":
-				icon = "☀️"
-				col = Color(1.0, 0.92, 0.65)
+				col = Color(0.96, 0.90, 0.72)
 			"ЗАКАТ":
-				icon = "🌅"
-				col = Color(1.0, 0.55, 0.25)
+				col = Color(0.98, 0.52, 0.25)
 			"НОЧЬ":
-				icon = "🌙"
-				col = Color(0.65, 0.80, 1.0)
+				col = Color(0.65, 0.80, 0.98)
 			"РАССВЕТ":
-				icon = "🌄"
-				col = Color(1.0, 0.75, 0.50)
-		time_label.text = "%s %s · %s" % [icon, clock_str, phase_name]
+				col = Color(0.96, 0.72, 0.48)
+		time_label.text = "%s // %s" % [clock_str, phase_name]
 		time_label.add_theme_color_override("font_color", col)
 
 # =========================================================================

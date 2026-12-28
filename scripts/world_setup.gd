@@ -180,9 +180,9 @@ func _setup_environment() -> void:
 	env.background_energy_multiplier = 1.2
 
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.38
+	env.ambient_light_sky_contribution = 0.50
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.background_energy_multiplier = 0.95
+	env.background_energy_multiplier = 1.15
 
 	# Туман и объёмная атмосфера (Volumetric Fog)
 	env.fog_enabled = true
@@ -190,12 +190,12 @@ func _setup_environment() -> void:
 	env.fog_aerial_perspective = 0.25
 
 	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.0035
-	env.volumetric_fog_albedo = Color(0.92, 0.76, 0.50)
+	env.volumetric_fog_density = 0.0028
+	env.volumetric_fog_albedo = Color(0.92, 0.78, 0.58)
 	env.volumetric_fog_emission = Color(0.0, 0.0, 0.0)
 	env.volumetric_fog_anisotropy = 0.65
-	env.volumetric_fog_length = 110.0
-	env.volumetric_fog_sky_affect = 0.35
+	env.volumetric_fog_length = 120.0
+	env.volumetric_fog_sky_affect = 0.30
 
 	# Реалистичный HDR-Bloom (огонь, искры, взрывы и демонические сенсоры)
 	env.glow_enabled = true
@@ -207,27 +207,27 @@ func _setup_environment() -> void:
 	env.glow_hdr_threshold = 1.15
 	env.glow_hdr_scale = 2.0
 
-	# Глубокое контактное затенение (SSAO) и непрямой свет (SSIL)
+	# Контактное затенение (SSAO) и непрямой свет (SSIL)
 	env.ssao_enabled = true
-	env.ssao_radius = 1.6
-	env.ssao_intensity = 3.2
-	env.ssao_power = 1.8
-	env.ssao_detail = 0.6
+	env.ssao_radius = 1.4
+	env.ssao_intensity = 2.6
+	env.ssao_power = 1.6
+	env.ssao_detail = 0.55
 
 	env.ssil_enabled = true
 	env.ssil_radius = 3.5
-	env.ssil_intensity = 0.55
+	env.ssil_intensity = 0.45
 	env.ssil_normal_rejection = 1.0
 
-	# Кинематографичный ACES-рендер и суровая постапокалиптическая цветокоррекция
+	# Кинематографичный ACES-рендер без излишнего затемнения
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.96
-	env.tonemap_white = 4.5
+	env.tonemap_exposure = 1.18
+	env.tonemap_white = 5.5
 
 	env.adjustment_enabled = true
-	env.adjustment_brightness = 0.94
-	env.adjustment_contrast = 1.24
-	env.adjustment_saturation = 0.80
+	env.adjustment_brightness = 1.04
+	env.adjustment_contrast = 1.10
+	env.adjustment_saturation = 0.88
 
 	var we := WorldEnvironment.new()
 	we.name = "WorldEnvironment"
@@ -342,67 +342,67 @@ func _update_lighting_and_sky() -> void:
 func _get_interpolated_palette(t: float) -> Dictionary:
 	# 4 ключевые точки: 0.0 (Полночь), 0.25 (Рассвет), 0.50 (Полдень), 0.75 (Закат)
 	var p_midnight := {
-		"sky_top": Color(0.01, 0.015, 0.03),
-		"sky_horizon": Color(0.03, 0.04, 0.07),
-		"ground_bottom": Color(0.01, 0.012, 0.02),
-		"ground_horizon": Color(0.02, 0.025, 0.045),
-		"sky_energy": 0.38,
-		"ambient_color": Color(0.08, 0.10, 0.16),
-		"ambient_energy": 0.08,
-		"fog_color": Color(0.025, 0.035, 0.065),
-		"fog_energy": 0.25,
-		"fog_density": 0.0058,
-		"sun_color": Color(1.0, 0.45, 0.2),
+		"sky_top": Color(0.02, 0.03, 0.06),
+		"sky_horizon": Color(0.06, 0.08, 0.13),
+		"ground_bottom": Color(0.02, 0.025, 0.04),
+		"ground_horizon": Color(0.04, 0.05, 0.08),
+		"sky_energy": 0.55,
+		"ambient_color": Color(0.16, 0.20, 0.30),
+		"ambient_energy": 0.20,
+		"fog_color": Color(0.05, 0.07, 0.12),
+		"fog_energy": 0.35,
+		"fog_density": 0.0045,
+		"sun_color": Color(1.0, 0.55, 0.28),
 		"sun_max_energy": 0.0,
-		"moon_max_energy": 0.38
+		"moon_max_energy": 0.72
 	}
 
 	var p_dawn := {
-		"sky_top": Color(0.09, 0.11, 0.17),
-		"sky_horizon": Color(0.56, 0.30, 0.18),
-		"ground_bottom": Color(0.22, 0.15, 0.11),
-		"ground_horizon": Color(0.42, 0.26, 0.17),
-		"sky_energy": 0.95,
-		"ambient_color": Color(0.40, 0.29, 0.22),
-		"ambient_energy": 0.22,
-		"fog_color": Color(0.46, 0.29, 0.20),
-		"fog_energy": 0.42,
-		"fog_density": 0.0044,
-		"sun_color": Color(0.98, 0.62, 0.38),
-		"sun_max_energy": 2.2,
-		"moon_max_energy": 0.05
+		"sky_top": Color(0.18, 0.24, 0.36),
+		"sky_horizon": Color(0.84, 0.52, 0.34),
+		"ground_bottom": Color(0.36, 0.26, 0.19),
+		"ground_horizon": Color(0.64, 0.44, 0.30),
+		"sky_energy": 1.25,
+		"ambient_color": Color(0.58, 0.46, 0.36),
+		"ambient_energy": 0.44,
+		"fog_color": Color(0.72, 0.50, 0.36),
+		"fog_energy": 0.55,
+		"fog_density": 0.0036,
+		"sun_color": Color(1.0, 0.74, 0.48),
+		"sun_max_energy": 3.0,
+		"moon_max_energy": 0.06
 	}
 
 	var p_noon := {
-		"sky_top": Color(0.11, 0.14, 0.19),
-		"sky_horizon": Color(0.54, 0.34, 0.21),
-		"ground_bottom": Color(0.24, 0.17, 0.11),
-		"ground_horizon": Color(0.46, 0.30, 0.18),
-		"sky_energy": 1.05,
-		"ambient_color": Color(0.42, 0.33, 0.25),
-		"ambient_energy": 0.28,
-		"fog_color": Color(0.55, 0.39, 0.26),
-		"fog_energy": 0.48,
-		"fog_density": 0.0038,
-		"sun_color": Color(1.00, 0.88, 0.72),
-		"sun_max_energy": 3.2,
+		"sky_top": Color(0.24, 0.32, 0.44),
+		"sky_horizon": Color(0.84, 0.68, 0.52),
+		"ground_bottom": Color(0.42, 0.34, 0.24),
+		"ground_horizon": Color(0.70, 0.56, 0.40),
+		"sky_energy": 1.45,
+		"ambient_color": Color(0.64, 0.55, 0.44),
+		"ambient_energy": 0.56,
+		"fog_color": Color(0.80, 0.66, 0.50),
+		"fog_energy": 0.60,
+		"fog_density": 0.0028,
+		"sun_color": Color(1.00, 0.94, 0.84),
+		"sun_max_energy": 4.2,
 		"moon_max_energy": 0.0
 	}
 
 	var p_dusk := {
-		"sky_top": Color(0.08, 0.05, 0.09),
-		"sky_horizon": Color(0.58, 0.15, 0.08),
-		"ground_bottom": Color(0.16, 0.08, 0.06),
-		"ground_horizon": Color(0.36, 0.14, 0.09),
-		"sky_energy": 0.90,
-		"ambient_color": Color(0.36, 0.16, 0.12),
-		"ambient_energy": 0.20,
-		"fog_color": Color(0.48, 0.16, 0.09),
-		"fog_energy": 0.45,
-		"fog_density": 0.0050,
-		"sun_color": Color(1.0, 0.32, 0.10),
-		"sun_max_energy": 2.4,
-		"moon_max_energy": 0.06
+		"sky_top": Color(0.14, 0.10, 0.18),
+		"sky_horizon": Color(0.86, 0.34, 0.16),
+		"ground_bottom": Color(0.28, 0.16, 0.11),
+		"ground_horizon": Color(0.58, 0.26, 0.16),
+		"sky_energy": 1.15,
+		"ambient_color": Color(0.54, 0.30, 0.22),
+		"ambient_energy": 0.40,
+		"fog_color": Color(0.70, 0.30, 0.18),
+		"fog_energy": 0.52,
+		"fog_density": 0.0040,
+		"sun_color": Color(1.0, 0.44, 0.18),
+		"sun_max_energy": 3.2,
+		"moon_max_energy": 0.08
 	}
 
 	var p_from: Dictionary
@@ -462,14 +462,32 @@ func _setup_sand() -> void:
 
 	sand_material = ShaderMaterial.new()
 	sand_material.shader = shader
-	sand_material.set_shader_parameter("sand_light",       Color(0.64, 0.54, 0.40))
-	sand_material.set_shader_parameter("sand_mid",         Color(0.48, 0.39, 0.28))
-	sand_material.set_shader_parameter("sand_dark",        Color(0.30, 0.23, 0.16))
-	sand_material.set_shader_parameter("texture_scale",    0.20)
+	sand_material.set_shader_parameter("sand_light",       Color(0.82, 0.72, 0.56))
+	sand_material.set_shader_parameter("sand_mid",         Color(0.68, 0.57, 0.42))
+	sand_material.set_shader_parameter("sand_dark",        Color(0.48, 0.38, 0.27))
+	sand_material.set_shader_parameter("texture_scale",    0.16)
 	sand_material.set_shader_parameter("uv_offset",        Vector2(randf_range(-1000.0, 1000.0), randf_range(-1000.0, 1000.0)))
-	sand_material.set_shader_parameter("ripple_strength",  0.65)
-	sand_material.set_shader_parameter("roughness_base",   0.85)
-	sand_material.set_shader_parameter("specular_amt",     0.22)
+	sand_material.set_shader_parameter("ripple_strength",  0.85)
+	sand_material.set_shader_parameter("roughness_base",   0.86)
+	sand_material.set_shader_parameter("specular_amt",     0.20)
+
+	var _load_t := func(p: String) -> Texture2D:
+		if ResourceLoader.exists(p):
+			return load(p) as Texture2D
+		var abs_p := ProjectSettings.globalize_path(p)
+		if FileAccess.file_exists(p):
+			var img := Image.load_from_file(abs_p)
+			if img and not img.is_empty():
+				return ImageTexture.create_from_image(img)
+		return null
+
+	sand_material.set_shader_parameter("sand_albedo_tex", _load_t.call("res://assets/textures/terrain/desert_sand_albedo.png"))
+	sand_material.set_shader_parameter("sand_normal_tex", _load_t.call("res://assets/textures/terrain/desert_sand_normal.png"))
+	sand_material.set_shader_parameter("sand_rough_tex", _load_t.call("res://assets/textures/terrain/desert_sand_roughness.png"))
+	sand_material.set_shader_parameter("rock_albedo_tex", _load_t.call("res://assets/textures/props/red_canyon_rock.png"))
+	sand_material.set_shader_parameter("rock_normal_tex", _load_t.call("res://assets/textures/props/red_canyon_rock_normal.png"))
+	sand_material.set_shader_parameter("ash_albedo_tex", _load_t.call("res://assets/textures/props/scorched_earth.png"))
+	sand_material.set_shader_parameter("ash_normal_tex", _load_t.call("res://assets/textures/props/scorched_earth_normal.png"))
 
 	var floor_node := get_node_or_null("Floor") as StaticBody3D
 	if floor_node:

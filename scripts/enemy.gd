@@ -651,8 +651,8 @@ func is_headshot_hit(hit_pos: Vector3) -> bool:
 			if head_idx != -1:
 				var head_world_pos: Vector3 = skel.global_transform * skel.get_bone_global_pose(head_idx).origin
 				var dist_to_head := hit_pos.distance_to(head_world_pos)
-				# Череп киборга компактный: радиус 0.19м и точка выше подбородка/шеи (выше 1.60м)
-				if dist_to_head <= 0.19 * sc_y and hit_pos.y >= (head_world_pos.y - 0.12 * sc_y):
+				# Череп киборга: радиус 0.22м (совпадает с HeadHitbox на кости Head)
+				if dist_to_head <= 0.22 * sc_y and hit_pos.y >= (head_world_pos.y - 0.14 * sc_y):
 					return true
 
 	# 2. Геометрическая высота: строго зона черепа выше шеи (от 1.58м) в пределах ширины головы (0.22м)

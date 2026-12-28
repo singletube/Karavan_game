@@ -87,6 +87,21 @@ def make_pbr_mat(
             nt.links.new(src_color, mix_vcol.inputs["A"])
             nt.links.new(vcol_node.outputs["Color"], mix_vcol.inputs["B"])
             nt.links.new(mix_vcol.outputs["Result"], bsdf.inputs["Base Color"])
+
+            # Автоматическое подключение PBR Normal Map (<name>_normal.png)
+            stem = os.path.splitext(tex_filename)[0]
+            norm_path = os.path.join(TEX_DIR, f"{stem}_normal.png")
+            if os.path.exists(norm_path):
+                n_img = bpy.data.images.load(norm_path, check_existing=True)
+                n_img.colorspace_settings.name = 'Non-Color'
+                n_tex = nt.nodes.new("ShaderNodeTexImage")
+                n_tex.image = n_img
+                n_tex.location = (-350, -300)
+                n_map = nt.nodes.new("ShaderNodeNormalMap")
+                n_map.location = (-100, -300)
+                n_map.inputs["Strength"].default_value = 1.15
+                nt.links.new(n_tex.outputs["Color"], n_map.inputs["Color"])
+                nt.links.new(n_map.outputs["Normal"], bsdf.inputs["Normal"])
         else:
             mix_vcol = nt.nodes.new("ShaderNodeMix")
             mix_vcol.data_type = 'RGBA'
@@ -205,6 +220,8 @@ def paint_weathering(
 
 def _finalize_bmesh_obj(name: str, bm: bmesh.types.BMesh, center_g, rot_deg_g, mat, uv_tile=2.5, weathering=None):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    # Гарантированная триангуляция для 100% точного trimesh-коллайдера в Godot
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
     mesh = bpy.data.meshes.new(name + "_Mesh")
     bm.to_mesh(mesh)
     bm.free()
@@ -545,7 +562,265 @@ def make_lathe_vessel(name: str, profile_rz, center_g, mat, segs: int = 16, weat
     bm.faces.new(list(reversed(rings[0])))
     bm.faces.new(rings[-1])
 
-    return _finalize_bmesh_obj(name, bm, center_g, (0.0, 0.0, 0.0), mat, uv_tile=1.2, weathering=weathering)
+    return make_lathe_vessel_end() if False else _finalize_bmesh_obj(name, bm, center_g, (0.0, 0.0, 0.0), mat, uv_tile=1.2, weathering=weathering)
+
+
+def make_sculpted_wall(
+    name: str,
+    size_g,
+    center_g,
+    rot_deg_g=(0.0, 0.0, 0.0),
+    mat=None,
+    cuts: int = 6,
+    erode_amp: float = 0.045,
+    broken_top: bool = False,
+    panel_grooves: bool = False,
+    battered: float = 0.0,
+    seed: int = 0,
+    uv_tile: float = 2.5,
+    weathering=None,
+):
+    """High-poly subdivided wall with organic concrete/stone erosion, formwork grooves, battered slope, and broken top."""
+    rng = random.Random(seed)
+    sx, sy, sz = size_g
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(sx, sz, sy), verts=bm.verts)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=max(2, cuts), use_grid_fill=True)
+
+    half_h = sy * 0.5
+    for v in bm.verts:
+        # Battered fortification slope (wider at bottom, narrower at top)
+        if battered > 0.0:
+            h_frac = (v.co.z + half_h) / max(0.01, sy)
+            taper = 1.0 - battered * h_frac
+            v.co.x *= taper
+            v.co.y *= taper
+
+        # Organic surface erosion
+        n1 = math.sin(v.co.x * 2.1 + seed * 1.3) * math.cos(v.co.y * 2.3 - seed) * math.sin(v.co.z * 2.7)
+        n2 = math.sin(v.co.x * 5.3 - v.co.z * 4.7 + seed) * 0.45
+        disp = (n1 + n2) * erode_amp
+        if abs(v.co.x) > sx * 0.35:
+            v.co.x += disp * (1.0 if v.co.x > 0 else -1.0)
+        if abs(v.co.y) > sz * 0.35:
+            v.co.y += disp * (1.0 if v.co.y > 0 else -1.0)
+
+        # Horizontal concrete formwork grooves
+        if panel_grooves and abs(v.co.z) < half_h - 0.12:
+            if abs((v.co.z + half_h) % 1.0 - 0.5) < 0.08:
+                v.co.x *= 0.985
+                v.co.y *= 0.985
+
+        # Broken jagged top
+        if broken_top and v.co.z > half_h - 0.18:
+            wave = 0.5 + 0.5 * math.sin(v.co.x * 1.6 + seed) * math.cos(v.co.y * 1.8 - seed)
+            v.co.z -= rng.uniform(0.05, min(0.65, sy * 0.32)) * (0.35 + 0.65 * wave)
+
+    return _finalize_bmesh_obj(name, bm, center_g, rot_deg_g, mat, uv_tile, weathering)
+
+
+def make_bolted_plate(
+    name: str,
+    size_g,
+    center_g,
+    rot_deg_g=(0.0, 0.0, 0.0),
+    mat_plate=None,
+    mat_bolts=None,
+    bolts_x: int = 4,
+    bolts_y: int = 2,
+    weathering=None,
+):
+    """Beveled armor plate with protruding hexagonal/cylindrical bolt heads."""
+    plate = make_beveled_block(name + "_Plate", size_g, center_g, rot_deg_g, mat=mat_plate, bevel=0.025, segs=2, weathering=weathering)
+    sx, sy, sz = size_g
+    bm = bmesh.new()
+    for ix in range(max(2, bolts_x)):
+        fx = -sx * 0.38 + (sx * 0.76) * (float(ix) / max(1, bolts_x - 1))
+        for iy in range(max(2, bolts_y)):
+            fy = -sy * 0.36 + (sy * 0.72) * (float(iy) / max(1, bolts_y - 1))
+            for side in (-1.0, 1.0):
+                sub = bmesh.new()
+                bmesh.ops.create_cone(sub, cap_ends=True, cap_tris=False, segments=6, radius1=0.028, radius2=0.024, depth=0.03)
+                bmesh.ops.rotate(sub, verts=sub.verts, cent=(0, 0, 0), matrix=Euler((math.pi * 0.5, 0, 0)).to_matrix())
+                bmesh.ops.translate(sub, verts=sub.verts, vec=(fx, side * (sz * 0.5 + 0.01), fy))
+                tmp = bpy.data.meshes.new("_b")
+                sub.to_mesh(tmp)
+                sub.free()
+                bm.from_mesh(tmp)
+                bpy.data.meshes.remove(tmp)
+    bolts = _finalize_bmesh_obj(name + "_Bolts", bm, center_g, rot_deg_g, mat_bolts or mat_plate, uv_tile=1.0, weathering=weathering)
+    return [plate, bolts]
+
+
+def make_spoked_wheel(name: str, radius: float, tube_r: float, spokes: int, center_g, rot_deg_g, mat):
+    """Create a detailed spoked handwheel for bunker blast doors and hatches."""
+    bm = bmesh.new()
+    segs = 20
+    ring_segs = 8
+    # Outer torus ring in XY plane
+    rings = []
+    for i in range(segs):
+        ang = float(i) / float(segs) * TAU_VAL
+        c_pt = Vector((math.cos(ang) * radius, math.sin(ang) * radius, 0.0))
+        rad_dir = Vector((math.cos(ang), math.sin(ang), 0.0))
+        row = []
+        for j in range(ring_segs):
+            a2 = float(j) / float(ring_segs) * TAU_VAL
+            pt = c_pt + rad_dir * (math.cos(a2) * tube_r) + Vector((0.0, 0.0, math.sin(a2) * tube_r))
+            row.append(bm.verts.new(pt))
+        rings.append(row)
+    for i in range(segs):
+        ni = (i + 1) % segs
+        for j in range(ring_segs):
+            nj = (j + 1) % ring_segs
+            bm.faces.new([rings[i][j], rings[ni][j], rings[ni][nj], rings[i][nj]])
+
+    # Spokes + center hub
+    for s in range(spokes):
+        ang = float(s) / float(spokes) * TAU_VAL
+        sub = bmesh.new()
+        bmesh.ops.create_cone(sub, cap_ends=True, cap_tris=False, segments=6, radius1=tube_r * 0.65, radius2=tube_r * 0.65, depth=radius * 2.0)
+        bmesh.ops.rotate(sub, verts=sub.verts, cent=(0, 0, 0), matrix=Euler((math.pi * 0.5, 0, ang)).to_matrix())
+        tmp = bpy.data.meshes.new("_sp")
+        sub.to_mesh(tmp)
+        sub.free()
+        bm.from_mesh(tmp)
+        bpy.data.meshes.remove(tmp)
+
+    hub = bmesh.new()
+    bmesh.ops.create_cone(hub, cap_ends=True, cap_tris=False, segments=10, radius1=tube_r * 2.2, radius2=tube_r * 2.2, depth=tube_r * 3.5)
+    tmp_h = bpy.data.meshes.new("_hb")
+    hub.to_mesh(tmp_h)
+    hub.free()
+    bm.from_mesh(tmp_h)
+    bpy.data.meshes.remove(tmp_h)
+
+    return _finalize_bmesh_obj(name, bm, center_g, rot_deg_g, mat, uv_tile=1.0)
+
+
+def make_truss_tower(name: str, base_w: float, top_w: float, height: float, bays: int, center_g, mat):
+    """Create a lattice steel communications mast with 4 corner legs and diagonal bracing."""
+    bm = bmesh.new()
+
+    def add_strut(p0: Vector, p1: Vector, rad: float):
+        vec = p1 - p0
+        ln = vec.length
+        if ln < 0.01:
+            return
+        sub = bmesh.new()
+        bmesh.ops.create_cone(sub, cap_ends=True, cap_tris=False, segments=6, radius1=rad, radius2=rad, depth=ln)
+        mid = (p0 + p1) * 0.5
+        quat = Vector((0, 0, 1)).rotation_difference(vec.normalized())
+        bmesh.ops.rotate(sub, verts=sub.verts, cent=(0, 0, 0), matrix=quat.to_matrix())
+        bmesh.ops.translate(sub, verts=sub.verts, vec=mid)
+        tmp = bpy.data.meshes.new("_st")
+        sub.to_mesh(tmp)
+        sub.free()
+        bm.from_mesh(tmp)
+        bpy.data.meshes.remove(tmp)
+
+    corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    # 4 legs
+    for cx, cy in corners:
+        p0 = Vector((cx * base_w * 0.5, cy * base_w * 0.5, 0.0))
+        p1 = Vector((cx * top_w * 0.5, cy * top_w * 0.5, height))
+        add_strut(p0, p1, 0.035)
+
+    # Horizontal & diagonal braces per bay
+    for b in range(bays):
+        t0 = float(b) / float(bays)
+        t1 = float(b + 1) / float(bays)
+        w0 = (base_w + (top_w - base_w) * t0) * 0.5
+        w1 = (base_w + (top_w - base_w) * t1) * 0.5
+        z0 = t0 * height
+        z1 = t1 * height
+        for i in range(4):
+            c0 = corners[i]
+            c1 = corners[(i + 1) % 4]
+            a0 = Vector((c0[0] * w0, c0[1] * w0, z0))
+            b0 = Vector((c1[0] * w0, c1[1] * w0, z0))
+            a1 = Vector((c0[0] * w1, c0[1] * w1, z1))
+            b1 = Vector((c1[0] * w1, c1[1] * w1, z1))
+            add_strut(a1, b1, 0.020)
+            add_strut(a0, b1, 0.016)
+            add_strut(b0, a1, 0.016)
+
+    return _finalize_bmesh_obj(name, bm, center_g, (0.0, 0.0, 0.0), mat, uv_tile=1.5)
+
+
+def make_flanged_pipe(name: str, pts_g, radius: float, mat_pipe, mat_flange=None, segs: int = 12):
+    """Create a segmented pipe along Godot points with bolted flange rings at joints."""
+    bm = bmesh.new()
+    pts = [g2b(p[0], p[1], p[2]) for p in pts_g]
+    for i in range(len(pts) - 1):
+        p0, p1 = pts[i], pts[i + 1]
+        vec = p1 - p0
+        ln = vec.length
+        if ln < 0.02:
+            continue
+        sub = bmesh.new()
+        bmesh.ops.create_cone(sub, cap_ends=True, cap_tris=False, segments=segs, radius1=radius, radius2=radius, depth=ln)
+        quat = Vector((0, 0, 1)).rotation_difference(vec.normalized())
+        bmesh.ops.rotate(sub, verts=sub.verts, cent=(0, 0, 0), matrix=quat.to_matrix())
+        bmesh.ops.translate(sub, verts=sub.verts, vec=(p0 + p1) * 0.5)
+        tmp = bpy.data.meshes.new("_pp")
+        sub.to_mesh(tmp)
+        sub.free()
+        bm.from_mesh(tmp)
+        bpy.data.meshes.remove(tmp)
+
+        # Flange collar
+        fl = bmesh.new()
+        bmesh.ops.create_cone(fl, cap_ends=True, cap_tris=False, segments=segs, radius1=radius * 1.28, radius2=radius * 1.28, depth=0.07)
+        bmesh.ops.rotate(fl, verts=fl.verts, cent=(0, 0, 0), matrix=quat.to_matrix())
+        bmesh.ops.translate(fl, verts=fl.verts, vec=p0)
+        tmp_f = bpy.data.meshes.new("_fl")
+        fl.to_mesh(tmp_f)
+        fl.free()
+        bm.from_mesh(tmp_f)
+        bpy.data.meshes.remove(tmp_f)
+
+    return _finalize_bmesh_obj(name, bm, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), mat_pipe, uv_tile=1.5)
+
+
+def make_dome_shell(name: str, radius: float, center_g, mat, broken_angle_deg: float = 115.0, segs: int = 24, rings: int = 10, weathering=None):
+    """Create a thick-walled partially collapsed masonry dome."""
+    bm = bmesh.new()
+    thick = 0.34
+    max_ang = math.radians(360.0 - broken_angle_deg)
+    ang_steps = max(8, int(segs * (360.0 - broken_angle_deg) / 360.0))
+
+    outer_r = []
+    inner_r = []
+    for r_i in range(rings + 1):
+        phi = (float(r_i) / float(rings)) * (math.pi * 0.48)
+        o_row = []
+        i_row = []
+        for s_i in range(ang_steps + 1):
+            theta = (float(s_i) / float(ang_steps)) * max_ang
+            ox = math.cos(phi) * math.cos(theta) * radius
+            oy = math.cos(phi) * math.sin(theta) * radius
+            oz = math.sin(phi) * radius
+            ix = math.cos(phi) * math.cos(theta) * (radius - thick)
+            iy = math.cos(phi) * math.sin(theta) * (radius - thick)
+            iz = math.sin(phi) * (radius - thick)
+            o_row.append(bm.verts.new((ox, oy, oz)))
+            i_row.append(bm.verts.new((ix, iy, iz)))
+        outer_r.append(o_row)
+        inner_r.append(i_row)
+
+    for r_i in range(rings):
+        for s_i in range(ang_steps):
+            bm.faces.new([outer_r[r_i][s_i], outer_r[r_i][s_i + 1], outer_r[r_i + 1][s_i + 1], outer_r[r_i + 1][s_i]])
+            bm.faces.new([inner_r[r_i][s_i + 1], inner_r[r_i][s_i], inner_r[r_i + 1][s_i], inner_r[r_i + 1][s_i + 1]])
+
+    # Cap cut edges
+    for r_i in range(rings):
+        bm.faces.new([outer_r[r_i][0], inner_r[r_i][0], inner_r[r_i + 1][0], outer_r[r_i + 1][0]])
+        bm.faces.new([inner_r[r_i][-1], outer_r[r_i][-1], outer_r[r_i + 1][-1], inner_r[r_i + 1][-1]])
+
+    return _finalize_bmesh_obj(name, bm, center_g, (0.0, 0.0, 0.0), mat, uv_tile=2.2, weathering=weathering)
 
 
 def export_glb(export_path: str) -> None:

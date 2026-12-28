@@ -1458,6 +1458,11 @@ static func create_crawlspace_shelter_ruins() -> Node3D:
 	_add_invisible_box_col(body, Vector3(1.6, 2.8, 4.7), Vector3(2.1, 1.4, 1.85))
 	# Ключевая коллизия низкого лаза: просвет ровно 1.45м от земли!
 	_add_invisible_box_col(body, Vector3(2.6, 0.8, 4.7), Vector3(0.0, 1.85, 1.85))
+	# Интерьерные коллайдеры мебели внутри схрона
+	_add_invisible_box_col(body, Vector3(1.4, 0.42, 2.4), Vector3(-2.8, 0.21, -4.5))
+	_add_invisible_box_col(body, Vector3(1.8, 0.80, 0.9), Vector3(-2.8, 0.40, -1.8))
+	_add_invisible_box_col(body, Vector3(0.72, 2.0, 2.8), Vector3(3.2, 1.0, -3.8))
+	_add_invisible_box_col(body, Vector3(0.86, 1.1, 0.86), Vector3(3.2, 0.55, -1.6))
 
 	var tunnel_light := OmniLight3D.new()
 	tunnel_light.light_color = Color(1.0, 0.68, 0.24)

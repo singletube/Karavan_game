@@ -36,6 +36,8 @@ var is_dormant: bool = false
 var _dormant_flicker_t: float = 0.0
 var is_decapitated: bool = false
 var _head_bone_idx: int = -1
+var head_hitbox: Area3D = null
+var _head_col_shape: CollisionShape3D = null
 
 # Базовый цвет свечения для данного киборга
 var glow_color: Color = Color(1.0, 0.08, 0.02)
@@ -132,6 +134,8 @@ func _clear_model() -> void:
 	_dormant_flicker_t = 0.0
 	is_decapitated = false
 	_head_bone_idx = -1
+	head_hitbox = null
+	_head_col_shape = null
 
 func _configure_animation_loops() -> void:
 	if not anim_player:
@@ -183,6 +187,20 @@ func _setup_lights(cfg: Dictionary) -> void:
 		eye_light.position = Vector3(0.035, 0.08, -0.09)
 		head_att.add_child(eye_light)
 		eye_lights.append(eye_light)
+
+		# Точный хитбокс головы, привязанный к кости Head (совпадает с 3D-черепом в любой анимации)
+		head_hitbox = Area3D.new()
+		head_hitbox.name = "HeadHitbox"
+		head_hitbox.add_to_group("EnemiesHead")
+		head_hitbox.collision_layer = 2
+		head_hitbox.collision_mask = 0
+		_head_col_shape = CollisionShape3D.new()
+		var h_box := BoxShape3D.new()
+		h_box.size = Vector3(0.36, 0.36, 0.36)
+		_head_col_shape.shape = h_box
+		_head_col_shape.position = Vector3(0.0, 0.08, 0.0)
+		head_hitbox.add_child(_head_col_shape)
+		head_att.add_child(head_hitbox)
 
 	# 2. Свет грудного реакторного ядра (кость "Chest")
 	var active_slots: Array = cfg.get("slots", [])
@@ -240,8 +258,16 @@ func _get_stride_scale() -> float:
 	var s := global_transform.basis.get_scale()
 	return maxf(0.1, (absf(s.x) + absf(s.z)) * 0.5)
 
+func _disable_head_hitbox() -> void:
+	if head_hitbox and is_instance_valid(head_hitbox):
+		head_hitbox.monitoring = false
+		head_hitbox.monitorable = false
+	if _head_col_shape and is_instance_valid(_head_col_shape):
+		_head_col_shape.disabled = true
+
 func decapitate() -> void:
 	is_decapitated = true
+	_disable_head_hitbox()
 	for l in eye_lights:
 		if is_instance_valid(l):
 			l.light_energy = 0.0
@@ -267,6 +293,7 @@ func update_animation(_delta: float, moving: bool, move_speed: float, attacking:
 
 	# 1. Смерть: фиксирует труп без дерганий и гасит сенсоры
 	if is_dead:
+		_disable_head_hitbox()
 		_active_locked_anim = ""
 		var death_anim = "Death"
 		if not has_died:
