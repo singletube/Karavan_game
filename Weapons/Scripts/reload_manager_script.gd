@@ -164,6 +164,13 @@ func _process_stage_cues(w_name: String) -> void:
 		if not _played_stage2 and reload_progress >= 0.78:
 			_played_stage2 = true
 			weapon_manager.weapon_sound_management(_snd_click, 1.10)
+	elif w_name == "Crossbow":
+		if not _played_stage1 and reload_progress >= 0.35:
+			_played_stage1 = true
+			weapon_manager.weapon_sound_management(_snd_click, 0.72)
+		if not _played_stage2 and reload_progress >= 0.75:
+			_played_stage2 = true
+			weapon_manager.weapon_sound_management(_snd_click, 1.25)
 
 func one_part_reload_calculus() -> void:
 	var res := current_weapon.resources

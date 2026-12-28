@@ -40,7 +40,7 @@ enum TYPES
 @export var total_ammo_in_mag_ref : int 
 enum AMMO_TYPES
 {
-	LIGHTAMMO, MEDIUMAMMO, HEAVYAMMO, SHELLAMMO, EXPLOSIVEAMMO
+	LIGHTAMMO, MEDIUMAMMO, HEAVYAMMO, SHELLAMMO, EXPLOSIVEAMMO, BOLTAMMO
 }
 @export var ammo_type : AMMO_TYPES = AMMO_TYPES.LIGHTAMMO
 @export var all_ammo_in_mag : bool = false

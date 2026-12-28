@@ -57,8 +57,8 @@ static func spawn_dungeon_loot_set(parent: Node3D, dungeon_type: String) -> Arra
 
 	var total_slots := mini(count, spawn_points.size())
 	for i in range(total_slots):
-		var l_type: LootType = loot_pool.pick_random()
-		if i == total_slots - 1 and (spawn_points.size() > count or randf() < 0.7):
+		var l_type: LootType = LootType.AMMO if i == 0 else loot_pool.pick_random()
+		if i == total_slots - 1 and total_slots >= 2 and (spawn_points.size() > count or randf() < 0.7):
 			l_type = LootType.LORE_DATAPAD
 		var p_pos: Vector3 = spawn_points[i]
 		var item: Node3D = null

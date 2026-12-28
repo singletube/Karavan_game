@@ -42,10 +42,11 @@ func get_current_weapon(current_weapon_ref : WeaponSlot) -> void:
 func shoot() -> void:
 	if !current_weapon.resources.is_shooting and !current_weapon.resources.is_reloading:
 		var res: WeaponResource = current_weapon.resources
-		var is_chainsaw: bool = (res.weapon_name == "Chainsaw")
+		var is_melee: bool = (res.weapon_name == "Chainsaw" or res.weapon_name == "Machete")
+		var is_quiet: bool = (res.weapon_name == "Crossbow" or res.weapon_name == "Machete")
 		var gmm = get_node_or_null("/root/GodModeManager")
 		var is_inf: bool = (gmm != null and gmm.infinite_ammo)
-		if not is_inf and not is_chainsaw:
+		if not is_inf and not is_melee:
 			var mag: int = res.total_ammo_in_mag
 			var res_ammo: int = weapon_manager.ammo_manager.ammo_dict.get(res.ammo_type, 0)
 			if mag < res.nb_proj_shots_at_same_time and (res.all_ammo_in_mag or res_ammo <= 0):
@@ -55,12 +56,14 @@ func shoot() -> void:
 			if res.durability <= 0.0:
 				_trigger_weapon_jam(true)
 				return
-			if not is_chainsaw:
+			if not is_melee:
 				if (res.durability < 20.0 and randf() < 0.22) or (res.durability < 42.0 and randf() < 0.05):
 					_trigger_weapon_jam(false)
 					return
 
 	if !current_weapon.resources.is_shooting and (
+	(current_weapon.resources.weapon_name == "Machete")
+	or
 	#magazine isn't empty, and has >= ammo than the number of projectiles required for a shot
 	(current_weapon.resources.total_ammo_in_mag > 0 and current_weapon.resources.total_ammo_in_mag >= current_weapon.resources.nb_proj_shots_at_same_time)
 	or 
@@ -81,13 +84,12 @@ func shoot() -> void:
 		#number of successive shots (for example if 3, the weapon will shot 3 times in a row)
 		for i in range(current_weapon.resources.nb_proj_shots):
 			#same conditions has before, are checked before every shot
-			if is_inf_ammo or ((current_weapon.resources.total_ammo_in_mag > 0 and current_weapon.resources.total_ammo_in_mag >= current_weapon.resources.nb_proj_shots_at_same_time) 
-			or (current_weapon.resources.all_ammo_in_mag and weapon_manager.ammo_manager.ammo_dict[current_weapon.resources.ammo_type] > 0) and \
-			weapon_manager.ammo_manager.ammo_dict[current_weapon.resources.ammo_type] >= current_weapon.resources.nb_proj_shots_at_same_time):
+			var can_fire_step: bool = is_inf_ammo or (current_weapon.resources.weapon_name == "Machete") or ((current_weapon.resources.total_ammo_in_mag > 0 and current_weapon.resources.total_ammo_in_mag >= current_weapon.resources.nb_proj_shots_at_same_time) or (current_weapon.resources.all_ammo_in_mag and weapon_manager.ammo_manager.ammo_dict[current_weapon.resources.ammo_type] > 0 and weapon_manager.ammo_manager.ammo_dict[current_weapon.resources.ammo_type] >= current_weapon.resources.nb_proj_shots_at_same_time))
+			if can_fire_step:
 				
 				weapon_manager.weapon_sound_management(current_weapon.resources.shoot_sound, current_weapon.resources.shoot_sound_speed)
 				weapon_manager.anim_manager.play_animation("ShootAnim%s" % current_weapon.resources.weapon_name, current_weapon.resources.shoot_anim_speed, true)
-				if weapon_manager.has_method("flash_muzzle_light"):
+				if weapon_manager.has_method("flash_muzzle_light") and current_weapon.resources.show_muzzle_flash:
 					weapon_manager.flash_muzzle_light()
 				if weapon_manager.has_method("spawn_ejected_shell"):
 					weapon_manager.spawn_ejected_shell()
@@ -96,7 +98,7 @@ func shoot() -> void:
 				#a shotgun shell is constituted of ~ 20 pellets that are spread across the target, 
 				#so 20 projectiles shots at the same time)
 				for j in range(0, current_weapon.resources.nb_proj_shots_at_same_time):
-					if not is_inf_ammo:
+					if not is_inf_ammo and current_weapon.resources.weapon_name != "Machete":
 						if current_weapon.resources.all_ammo_in_mag: weapon_manager.ammo_manager.ammo_dict[current_weapon.resources.ammo_type] -= 1
 						else: current_weapon.resources.total_ammo_in_mag -= 1
 					
@@ -108,8 +110,38 @@ func shoot() -> void:
 					elif current_weapon.resources.type == current_weapon.resources.TYPES.PROJECTILE: projectile_shot(point_of_collision)
 
 				if not is_inf_ammo and current_weapon.resources.has_method("get_wear_per_shot"):
-					current_weapon.resources.durability = maxf(0.0, current_weapon.resources.durability - current_weapon.resources.get_wear_per_shot())
-				_alert_dormant_enemies_by_noise(weapon_manager.global_position, 14.0 if current_weapon.resources.weapon_name == "Chainsaw" else 28.0)
+					var wear: float = current_weapon.resources.get_wear_per_shot()
+					if current_weapon.resources.weapon_name == "Machete":
+						wear = 0.15
+					elif current_weapon.resources.weapon_name == "Crossbow":
+						wear = 0.35
+					current_weapon.resources.durability = maxf(0.0, current_weapon.resources.durability - wear)
+
+				var wn: String = current_weapon.resources.weapon_name
+				var noise_r: float = 28.0
+				var threat_gain: float = 1.4
+				match wn:
+					"Machete":
+						noise_r = 2.5; threat_gain = 0.0
+					"Crossbow":
+						noise_r = 4.5; threat_gain = 0.0
+					"Chainsaw":
+						noise_r = 18.0; threat_gain = 0.7
+					"Pistol":
+						noise_r = 26.0; threat_gain = 2.2
+					"AssaultRifle":
+						noise_r = 28.0; threat_gain = 1.2
+					"Shotgun":
+						noise_r = 36.0; threat_gain = 4.0
+					"SniperRifle":
+						noise_r = 45.0; threat_gain = 5.0
+					"RocketLauncher":
+						noise_r = 52.0; threat_gain = 8.5
+				_alert_dormant_enemies_by_noise(weapon_manager.global_position, noise_r)
+				if threat_gain > 0.0:
+					var ws := get_tree().get_first_node_in_group("wave_spawner")
+					if ws and ws.has_method("register_player_noise"):
+						ws.register_player_noise(threat_gain)
 					
 				var player := weapon_manager.get_parent()
 				if player.has_method("play_legacy_muzzle_flash"):
@@ -133,6 +165,10 @@ func shoot() -> void:
 						shake_amt = 0.06; bloom_amt = 8.0
 					"Chainsaw":
 						shake_amt = 0.05; bloom_amt = 4.0
+					"Crossbow":
+						shake_amt = 0.025; bloom_amt = 3.0
+					"Machete":
+						shake_amt = 0.035; bloom_amt = 5.0
 				if player and player.has_method("add_camera_shake"):
 					player.add_camera_shake(shake_amt, 0.12)
 				if weapon_manager.hud and weapon_manager.hud.has_method("add_crosshair_bloom"):
@@ -149,7 +185,7 @@ func shoot() -> void:
 				m.set_sawing(false)
 		current_weapon.resources.is_shooting = false
 
-		if not is_inf_ammo and current_weapon.resources.weapon_name != "Chainsaw":
+		if not is_inf_ammo and current_weapon.resources.weapon_name != "Chainsaw" and current_weapon.resources.weapon_name != "Machete":
 			var end_mag: int = current_weapon.resources.total_ammo_in_mag
 			var end_res: int = weapon_manager.ammo_manager.ammo_dict.get(current_weapon.resources.ammo_type, 0)
 			if end_mag <= 0 and end_res <= 0:
@@ -192,18 +228,18 @@ func hitscan_shot(point_of_collision_hitscan : Vector3) -> void:
 	query.collide_with_bodies = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 
-	var is_chainsaw: bool = (current_weapon.resources.weapon_name == "Chainsaw")
+	var is_melee: bool = (current_weapon.resources.weapon_name == "Chainsaw" or current_weapon.resources.weapon_name == "Machete")
 	var is_heavy: bool = (current_weapon.resources.weapon_name == "SniperRifle")
 	var muzzle_pos: Vector3 = origin + direction * 0.7
 	if current_weapon.attack_point and is_instance_valid(current_weapon.attack_point):
 		muzzle_pos = current_weapon.attack_point.global_position
 
 	if hit.is_empty():
-		if not is_chainsaw:
+		if not is_melee:
 			SandEffects.spawn_bullet_tracer(muzzle_pos, origin + direction * minf(current_weapon.resources.max_range, 70.0), is_heavy)
 		return
 
-	if not is_chainsaw:
+	if not is_melee:
 		SandEffects.spawn_bullet_tracer(muzzle_pos, hit.position, is_heavy)
 
 	var collider: Object = hit.get("collider")
@@ -227,10 +263,15 @@ func hitscan_shot(point_of_collision_hitscan : Vector3) -> void:
 				var dmg_res = target.call("take_damage", maxi(1, roundi(damage)), direction, hit.position, current_weapon.resources.weapon_name)
 				if dmg_res is bool and dmg_res:
 					was_headshot = true
-				if current_weapon.resources.weapon_name == "Chainsaw":
+				if current_weapon.resources.weapon_name == "Chainsaw" or current_weapon.resources.weapon_name == "Machete":
 					_spawn_chainsaw_blood(hit.position)
 					if weapon_manager.hud and weapon_manager.hud.has_method("add_screen_blood_splatter"):
 						weapon_manager.hud.add_screen_blood_splatter(randi_range(2, 4))
+				elif current_weapon.resources.weapon_name == "Crossbow" and randf() < 0.45:
+					var b_type := WeaponResource.AMMO_TYPES.BOLTAMMO
+					var cur_b: int = int(weapon_manager.ammo_manager.ammo_dict.get(b_type, 0))
+					var max_b: int = int(weapon_manager.ammo_manager.max_nb_per_ammo_dict.get(b_type, 48))
+					weapon_manager.ammo_manager.ammo_dict[b_type] = mini(max_b, cur_b + 1)
 			else:
 				target.call("take_damage", maxi(1, roundi(damage)))
 		elif target.has_method("hitscan_hit"):
@@ -257,7 +298,7 @@ func hitscan_shot(point_of_collision_hitscan : Vector3) -> void:
 		(collider as Node).call("hitscan_hit", current_weapon.resources.damage_per_proj * dropoff / 6.0, direction, hit.position)
 	if not (collider is Node and ((collider as Node).is_in_group("Enemies") or (collider as Node).is_in_group("EnemiesHead"))):
 		weapon_manager.display_bullet_hole(hit.position, hit.normal)
-		if not is_chainsaw:
+		if not is_melee:
 			var is_metal := (collider is Node and ((collider as Node).is_in_group("HitableObjects") or (collider as Node).is_in_group("caravan")))
 			SandEffects.spawn_bullet_impact(hit.position, hit.normal, is_metal)
 

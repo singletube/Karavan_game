@@ -18,6 +18,7 @@ var _equip_offset : Vector3 = Vector3.ZERO
 var _equip_rot : Vector3 = Vector3.ZERO
 var _moving_part_kick : float = 0.0
 var _revolver_cyl_angle : float = 0.0
+var _machete_slash_dir : float = 1.0
 
 @onready var camera_holder : CameraHolder = %CameraHolder
 @onready var play_char : PlayerCharacter = $"../.."
@@ -201,6 +202,25 @@ func _compute_reload_pose(w_name: String, rp: float, pp: float, is_final_part: b
 			else:
 				var k := 1.0 - _ease((rp - 0.82) / 0.18)
 				pos += Vector3(0.0, 0.015 * k, 0.02 * k)
+		"Crossbow":
+			# 0.00-0.25: наклон арбалета, 0.25-0.65: левая рука взводит тетиву и болт MovingPart, 0.65-1.00: возврат
+			if rp < 0.25:
+				var k := _ease(rp / 0.25)
+				pos = Vector3(-0.03, -0.04, 0.03) * k
+				rot = Vector3(0.28, 0.18, 0.38) * k
+				arm_l_off = Vector3(0.02, -0.02, 0.10) * k
+				mp_off = Vector3(0.0, 0.0, 0.10)
+			elif rp < 0.72:
+				var k := _ease((rp - 0.25) / 0.47)
+				pos = Vector3(-0.03, -0.04, 0.03)
+				rot = Vector3(0.28 - 0.08 * sin(k * PI), 0.18, 0.38)
+				arm_l_off = Vector3(0.02, -0.02, 0.10 + 0.14 * _bell(k))
+				mp_off = Vector3(0.0, 0.0, 0.10 * (1.0 - k))
+			else:
+				var k := 1.0 - _ease((rp - 0.72) / 0.28)
+				pos = Vector3(-0.03, -0.04, 0.03) * k
+				rot = Vector3(0.28, 0.18, 0.38) * k
+				arm_l_off = Vector3(0.02, -0.02, 0.10) * k
 
 	return {
 		"pos": pos,
@@ -318,6 +338,10 @@ func _process(delta : float) -> void:
 			elif w_name == "Chainsaw":
 				var vib: float = 0.004 if current_weapon.resources.is_shooting else 0.0008
 				mp.position = mp_base + Vector3(sin(Time.get_ticks_msec() * 0.08) * vib, cos(Time.get_ticks_msec() * 0.09) * vib, 0.0)
+			elif w_name == "Crossbow":
+				mp.visible = current_weapon.resources.is_reloading or current_weapon.resources.total_ammo_in_mag > 0
+				mp.position = mp_base + reload_mp_off
+				mp.rotation = mp_base_rot + reload_mp_rot
 			else:
 				var kick_z: float = _moving_part_kick * 0.055
 				mp.position = mp_base + Vector3(0.0, 0.0, kick_z) + reload_mp_off
@@ -388,6 +412,10 @@ func play_animation(anim_name : String, _anim_speed : float, _has_to_restart_ani
 	if not current_weapon or not current_weapon.resources:
 		return
 	if anim_name.begins_with("ShootAnim"):
+		if anim_name == "ShootAnimMachete":
+			_machete_slash_dir = -_machete_slash_dir
+			trigger_shoot_kick(Vector3(-0.08 * _machete_slash_dir, -0.05, -0.14), Vector3(-0.85, 0.45 * _machete_slash_dir, 0.72 * _machete_slash_dir))
+			return
 		var cfg: Dictionary = weapon_manager.get_weapon_config(current_weapon.resources.weapon_name) if weapon_manager else {}
 		trigger_shoot_kick(cfg.get("kick_pos", Vector3(0, 0.012, 0.05)), cfg.get("kick_rot", Vector3(0.08, 0.02, 0.02)))
 	elif anim_name.begins_with("EquipAnim"):

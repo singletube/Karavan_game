@@ -453,7 +453,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_4: 3,
 		KEY_5: 4,
 		KEY_6: 5,
+		KEY_7: 6,
+		KEY_8: 7,
 	}
+	if event.keycode == KEY_X:
+		var caravan := get_tree().get_first_node_in_group("caravan")
+		if caravan and caravan.has_method("toggle_player_halt"):
+			var halted: bool = caravan.toggle_player_halt()
+			if halted:
+				notify_hud("🐪 ПОЛЕВОЙ ПРИВАЛ! Караван ждёт ([X] продолжить путь)", Color(0.55, 0.92, 1.0))
+			else:
+				notify_hud("🐪 КАРАВАН СНОВА В ПУТИ!", Color(0.45, 0.95, 0.55))
+		get_viewport().set_input_as_handled()
+		return
 	if event.keycode == KEY_F:
 		toggle_flashlight()
 		get_viewport().set_input_as_handled()
@@ -692,10 +704,10 @@ func heal(amount: int) -> void:
 	health = mini(100, health + amount)
 	health_changed.emit(health)
 
-func add_ammo(amount: int = 60) -> void:
+func add_ammo(amount: int = 50) -> void:
 	var wm: WeaponManager = get_node_or_null("%WeaponManager") as WeaponManager
 	if wm and wm.has_method("add_ammo"):
-		wm.add_ammo(0.5)
+		wm.add_ammo(clampf(float(amount) / 100.0, 0.05, 1.0))
 
 func take_damage(amount: int, _hit_direction: Vector3 = Vector3.ZERO, _hit_position: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
 	if is_dead:

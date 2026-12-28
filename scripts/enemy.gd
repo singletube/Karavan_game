@@ -1215,6 +1215,8 @@ func _die() -> void:
 					p.set("juggernauts_killed_count", int(p.get("juggernauts_killed_count")) + 1)
 				if p.has_method("grant_combat_loot"):
 					p.grant_combat_loot(dinar_reward, part_reward)
+				if (zombie_type == "Brute" or randf() < 0.32) and p.has_method("add_ammo"):
+					p.add_ammo(12)
 			if is_instance_valid(p) and zombie_type == "Juggernaut":
 				var hud_b := p.get_node_or_null("HUD")
 				if hud_b and hud_b.has_method("hide_boss_bar"):

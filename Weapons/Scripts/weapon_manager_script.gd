@@ -81,6 +81,32 @@ const POSTAPOC_WEAPON_CONFIG: Dictionary = {
 		"damage": 24.0,
 		"fire_rate": 0.08,
 	},
+	"Crossbow": {
+		"glb": "res://models/weapons_v2/fp_crossbow.glb",
+		"display_name": "АРБАЛЕТ ПУСТОШИ",
+		"hip_pos": Vector3(0.16, -0.14, -0.34),
+		"ads_pos": Vector3(0.0, -0.085, -0.26),
+		"kick_pos": Vector3(0.0, 0.006, 0.025),
+		"kick_rot": Vector3(0.04, 0.01, -0.01),
+		"fov_ads": 66.0,
+		"shell_type": "none",
+		"mag_size": 1,
+		"damage": 26.0,
+		"fire_rate": 0.45,
+	},
+	"Machete": {
+		"glb": "res://models/weapons_v2/fp_machete.glb",
+		"display_name": "МАЧЕТЕ КУРЬЕРА",
+		"hip_pos": Vector3(0.22, -0.17, -0.36),
+		"ads_pos": Vector3(0.18, -0.15, -0.34),
+		"kick_pos": Vector3(-0.04, -0.02, -0.08),
+		"kick_rot": Vector3(-0.55, 0.25, 0.45),
+		"fov_ads": 86.0,
+		"shell_type": "none",
+		"mag_size": 9999,
+		"damage": 18.0,
+		"fire_rate": 0.42,
+	},
 }
 
 var weapon_stack : Array[int]
@@ -222,7 +248,7 @@ func _rebuild_slot_with_postapoc_glb(slot: WeaponSlot) -> void:
 	# Tune post-apoc combat stats & clear legacy animation names
 	slot.resources.damage_per_proj = float(cfg.get("damage", slot.resources.damage_per_proj))
 	slot.resources.time_between_shots = float(cfg.get("fire_rate", slot.resources.time_between_shots))
-	if w_name != "Chainsaw":
+	if w_name != "Chainsaw" and w_name != "Machete":
 		var pellets: int = maxi(1, slot.resources.nb_proj_shots_at_same_time)
 		var mag_shots: int = int(cfg.get("mag_size", 6))
 		slot.resources.total_ammo_in_mag_ref = mag_shots * pellets
@@ -242,6 +268,9 @@ func _rebuild_slot_with_postapoc_glb(slot: WeaponSlot) -> void:
 		elif w_name == "RocketLauncher":
 			slot.resources.nb_parts_needed = 1
 			slot.resources.reload_time_per_part = 2.05
+		elif w_name == "Crossbow":
+			slot.resources.nb_parts_needed = 1
+			slot.resources.reload_time_per_part = 1.25
 		else:
 			slot.resources.nb_parts_needed = 1
 
@@ -340,11 +369,85 @@ func _rebuild_slot_with_postapoc_glb(slot: WeaponSlot) -> void:
 		slot.attack_point = fallback_atk
 		slot.muzzle_flash_spawner = fallback_atk
 
+func _ensure_stealth_weapon_slots() -> void:
+	if not weapon_container:
+		return
+	var existing_names := {}
+	for w in weapon_container.get_children():
+		if w is WeaponSlot and w.resources:
+			existing_names[w.resources.weapon_name] = true
+
+	var click_snd := load("res://assets/audio/reload_click.wav") as AudioStream
+	if not existing_names.has("Crossbow"):
+		var cb_slot := WeaponSlot.new()
+		cb_slot.name = "CrossbowWeaponSlot"
+		var cb_res := WeaponResource.new()
+		cb_res.weapon_name = "Crossbow"
+		cb_res.weapon_id = 7
+		cb_res.type = WeaponResource.TYPES.HITSCAN
+		cb_res.ammo_type = WeaponResource.AMMO_TYPES.BOLTAMMO
+		cb_res.total_ammo_in_mag = 1
+		cb_res.total_ammo_in_mag_ref = 1
+		cb_res.all_ammo_in_mag = false
+		cb_res.has_to_reload = true
+		cb_res.auto_reload = true
+		cb_res.nb_parts_needed = 1
+		cb_res.reload_time_per_part = 1.25
+		cb_res.equip_time = 0.2
+		cb_res.unequip_time = 0.2
+		cb_res.max_range = 95.0
+		cb_res.damage_per_proj = 26.0
+		cb_res.headshot_damage_mult = 2.4
+		cb_res.time_between_shots = 0.45
+		cb_res.can_auto_shoot = false
+		cb_res.show_muzzle_flash = false
+		cb_res.shoot_sound = click_snd
+		cb_res.shoot_sound_speed = 0.62
+		cb_res.recoil_val = Vector3(0.025, 0.008, 0.0)
+		cb_res.base_rot_speed = 7.0
+		cb_res.target_rot_speed = 8.0
+		cb_slot.resources = cb_res
+		weapon_container.add_child(cb_slot)
+		start_weapons.append(cb_slot)
+
+	if not existing_names.has("Machete"):
+		var mc_slot := WeaponSlot.new()
+		mc_slot.name = "MacheteWeaponSlot"
+		var mc_res := WeaponResource.new()
+		mc_res.weapon_name = "Machete"
+		mc_res.weapon_id = 8
+		mc_res.type = WeaponResource.TYPES.HITSCAN
+		mc_res.ammo_type = WeaponResource.AMMO_TYPES.LIGHTAMMO
+		mc_res.total_ammo_in_mag = 999
+		mc_res.total_ammo_in_mag_ref = 999
+		mc_res.all_ammo_in_mag = true
+		mc_res.has_to_reload = false
+		mc_res.auto_reload = false
+		mc_res.nb_parts_needed = 1
+		mc_res.reload_time_per_part = 0.1
+		mc_res.equip_time = 0.16
+		mc_res.unequip_time = 0.16
+		mc_res.max_range = 2.65
+		mc_res.damage_per_proj = 18.0
+		mc_res.headshot_damage_mult = 1.65
+		mc_res.time_between_shots = 0.42
+		mc_res.can_auto_shoot = true
+		mc_res.show_muzzle_flash = false
+		mc_res.shoot_sound = click_snd
+		mc_res.shoot_sound_speed = 1.65
+		mc_res.recoil_val = Vector3(0.015, 0.01, 0.0)
+		mc_res.base_rot_speed = 8.0
+		mc_res.target_rot_speed = 10.0
+		mc_slot.resources = mc_res
+		weapon_container.add_child(mc_slot)
+		start_weapons.append(mc_slot)
+
 func initialize() -> void:
 	# Zero out container offset so ADS sights align dead-center with camera ray
 	if weapon_container:
 		weapon_container.position = Vector3.ZERO
 		weapon_container.rotation = Vector3.ZERO
+	_ensure_stealth_weapon_slots()
 
 	for weapon in weapon_container.get_children():
 		if weapon is WeaponSlot:

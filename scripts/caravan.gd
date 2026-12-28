@@ -26,6 +26,7 @@ var delivered_contracts_count: int = 0
 var is_destroyed: bool = false
 var is_blocked: bool = false
 var is_in_camp: bool = false
+var is_player_halted: bool = false
 var is_boosted: bool = false
 var walk_phase: float = 0.0
 var _route_victory_shown: bool = false
@@ -312,11 +313,13 @@ func _physics_process(delta: float) -> void:
 
 	var was_blocked := is_blocked
 	var road_blocked := _check_road_obstacles()
-	is_blocked = road_blocked or is_in_camp
+	is_blocked = road_blocked or is_in_camp or is_player_halted
 	if is_blocked != was_blocked:
 		var status_text := "ДОРОГА ЗАБЛОКИРОВАНА!"
 		if is_in_camp:
 			status_text = "ПРИВАЛ В ЛАГЕРЕ ВЫЖИВШИХ"
+		elif is_player_halted:
+			status_text = "ПОЛЕВОЙ ПРИВАЛ · [X] В ПУТЬ"
 		caravan_blocked_status.emit(is_blocked, status_text if is_blocked else "")
 
 	# Сетевая синхронизация состояния каравана (10 раз в сек)
@@ -414,12 +417,34 @@ func get_cargo_spawn_position() -> Vector3:
 
 func set_in_camp(in_camp: bool) -> void:
 	is_in_camp = in_camp
+	if in_camp:
+		is_player_halted = false
 	var road_blocked := _check_road_obstacles()
-	is_blocked = road_blocked or is_in_camp
+	is_blocked = road_blocked or is_in_camp or is_player_halted
 	var status_text := "ДОРОГА ЗАБЛОКИРОВАНА!"
 	if is_in_camp:
 		status_text = "ПРИВАЛ В ЛАГЕРЕ ВЫЖИВШИХ"
+	elif is_player_halted:
+		status_text = "ПОЛЕВОЙ ПРИВАЛ · [X] В ПУТЬ"
 	caravan_blocked_status.emit(is_blocked, status_text if is_blocked else "")
+
+func toggle_player_halt() -> bool:
+	if is_destroyed or is_in_camp:
+		return false
+	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
+		rpc_id(1, "request_toggle_player_halt")
+		return not is_player_halted
+	is_player_halted = not is_player_halted
+	var road_blocked := _check_road_obstacles()
+	is_blocked = road_blocked or is_in_camp or is_player_halted
+	var status_text := "ДОРОГА ЗАБЛОКИРОВАНА!" if road_blocked else ("ПОЛЕВОЙ ПРИВАЛ · [X] В ПУТЬ" if is_player_halted else "")
+	caravan_blocked_status.emit(is_blocked, status_text)
+	return is_player_halted
+
+@rpc("any_peer", "reliable")
+func request_toggle_player_halt() -> void:
+	if multiplayer.is_server():
+		toggle_player_halt()
 
 func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
 	if is_destroyed or CutsceneManager.is_cutscene_active(get_tree()):

@@ -250,21 +250,21 @@ func display_weapon_properties() -> void:
 	if resource.upgrade_level > 0:
 		stars = " " + "★".repeat(resource.upgrade_level)
 
-	if resource.weapon_name == "Chainsaw":
+	if resource.weapon_name == "Chainsaw" or resource.weapon_name == "Machete":
 		_pip_is_chainsaw = true
 		_pip_mag = 1
 		_pip_max = 1
 		_pip_low = false
 		if ammo_weapon_name_lbl:
-			ammo_weapon_name_lbl.text = "ПОТРОШИТЕЛЬ" + stars
+			ammo_weapon_name_lbl.text = ("МАЧЕТЕ КУРЬЕРА · [ТИХОЕ]" if resource.weapon_name == "Machete" else "ПОТРОШИТЕЛЬ") + stars
 		if ammo_mag_lbl:
 			ammo_mag_lbl.text = "∞"
 			ammo_mag_lbl.add_theme_font_size_override("font_size", 44)
-			ammo_mag_lbl.add_theme_color_override("font_color", Color(0.98, 0.78, 0.28, 1.0))
+			ammo_mag_lbl.add_theme_color_override("font_color", Color(0.55, 0.92, 0.65, 1.0) if resource.weapon_name == "Machete" else Color(0.98, 0.78, 0.28, 1.0))
 		if ammo_slash_lbl:
 			ammo_slash_lbl.hide()
 		if ammo_res_lbl:
-			ammo_res_lbl.text = "ТОПЛИВО"
+			ammo_res_lbl.text = "БЛИЖНИЙ БОЙ" if resource.weapon_name == "Machete" else "ТОПЛИВО"
 			ammo_res_lbl.show()
 		if ammo_pips_ctrl:
 			ammo_pips_ctrl.queue_redraw()
@@ -325,6 +325,8 @@ func _localized_weapon_name(weapon_name: String) -> String:
 		"SniperRifle": "ВИНТОВКА «ВЕНТИЛЬ»",
 		"RocketLauncher": "ТРУБА-ГРАНАТОМЁТ",
 		"Chainsaw": "ПОТРОШИТЕЛЬ",
+		"Crossbow": "АРБАЛЕТ ПУСТОШИ · [ТИХОЕ]",
+		"Machete": "МАЧЕТЕ КУРЬЕРА · [ТИХОЕ]",
 	}
 	return names.get(weapon_name, weapon_name)
 
@@ -391,7 +393,7 @@ func _build_game_hud() -> void:
 	courier_res_panel.add_theme_stylebox_override("panel", _make_frameless_style())
 
 	courier_res_label = Label.new()
-	courier_res_label.text = "ДИНАРЫ 40  ·  ЗАПЧАСТИ 4  ·  ГРАНАТЫ [G] 3  ·  [H] РЕМОНТ"
+	courier_res_label.text = "ДИНАРЫ 40  ·  ЗАПЧАСТИ 4  ·  ГРАНАТЫ [G] 3  ·  [H] РЕМОНТ  ·  [X] ПРИВАЛ"
 	courier_res_label.add_theme_font_size_override("font_size", 11)
 	courier_res_label.add_theme_color_override("font_color", Color(0.86, 0.82, 0.72, 0.84))
 	_apply_text_shadow(courier_res_label, 1, 0.88)
@@ -1195,7 +1197,7 @@ func round_to_3_decimals(value: float) -> float:
 func _on_resources_changed(new_dinars: int, new_parts: int) -> void:
 	if courier_res_label:
 		var gren: int = int(play_char.get("grenades")) if play_char and play_char.get("grenades") != null else 0
-		courier_res_label.text = "ДИНАРЫ %d  ·  ЗАПЧАСТИ %d  ·  ГРАНАТЫ [G] %d  ·  [H] РЕМОНТ" % [new_dinars, new_parts, gren]
+		courier_res_label.text = "ДИНАРЫ %d  ·  ЗАПЧАСТИ %d  ·  ГРАНАТЫ [G] %d  ·  [H] РЕМОНТ  ·  [X] ПРИВАЛ" % [new_dinars, new_parts, gren]
 
 func _update_durability_display(resource: WeaponResource) -> void:
 	if not resource or not weapon_durability_label or not weapon_durability_bar:

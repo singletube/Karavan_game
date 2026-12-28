@@ -8,7 +8,7 @@ const RadioChronicleClass = preload("res://scripts/radio_chronicle.gd")
 # --- Настройки штурмов и спавна ---
 @export var min_spawn_dist    : float = 18.0
 @export var max_spawn_dist    : float = 40.0
-@export var assault_break     : float = 24.0 # Передышка между штурмами (сек)
+@export var assault_break     : float = 36.0 # Передышка между штурмами (сек)
 @export var max_alive_enemies : int   = 32
 
 # --- Динамическая система угрозы и прогрессии сложности ---
@@ -40,7 +40,7 @@ var spawn_timer           : float = 0.0
 
 # --- Дрон-череп (Skull Drone) и мини-босс Джаггернаут ---
 var is_skull_drone_scanning: bool  = false
-var skull_drone_spawn_timer: float = 5.0 # Дрон-череп прилетает через 5 секунд в начале затишья
+var skull_drone_spawn_timer: float = 12.0 # Дрон-череп прилетает через 12 секунд в начале затишья
 var _next_boss_dist        : float = 620.0
 var _active_boss           : Node3D = null
 var _radio_chronicle       : Node = null
@@ -74,8 +74,8 @@ func _ready() -> void:
 	# Плавный сбалансированный старт: дрон прилетит через 5 сек затишья, враги покажутся вдалеке через 6.5 сек
 	is_in_break = false
 	threat_level = 0.0
-	march_encounter_timer = 6.5
-	skull_drone_spawn_timer = 5.0
+	march_encounter_timer = 11.0
+	skull_drone_spawn_timer = 12.0
 
 func _setup_container() -> void:
 	var existing: Node = get_node_or_null("EnemiesContainer")
@@ -114,8 +114,8 @@ func _process(delta: float) -> void:
 		is_moving = not caravan.get("is_destroyed") and not caravan.get("is_blocked")
 		is_boosted = caravan.get("is_boosted") == true
 
-	# Уровень сложности (Tier) растет каждые 240 метров вглубь пустыни (сбалансированная прогрессия)
-	var new_tier: int = maxi(1, 1 + int(dist_traveled / 240.0))
+	# Уровень сложности (Tier) растет каждые 300 метров вглубь пустыни (плавная прогрессия)
+	var new_tier: int = maxi(1, 1 + int(dist_traveled / 300.0))
 	difficulty_tier = new_tier
 
 	# Спавн мини-босса «Последний Джаггернаут» на ключевых рубежах тракта (620м, 1340м, 2060м...)
@@ -165,21 +165,20 @@ func _process(delta: float) -> void:
 			_complete_assault()
 		return
 
-	# 3. Режим исследования и движения каравана: умеренное комфортное накопление угрозы
-	# (При активном сканировании дроном-черепом скорость приближения волны удваивается x2)
+	# 3. Режим исследования и движения каравана: тишина даёт время на вылазки, а шумный бой ускоряет угрозу
 	var drone_mult: float = 2.0 if is_skull_drone_scanning else 1.0
-	var growth_rate: float = 0.85 if difficulty_tier == 1 else (1.20 + float(difficulty_tier) * 0.45)
-	if dist_traveled >= 450.0 and dist_traveled <= 1100.0:
-		growth_rate *= 1.30 # Красный каньон
-	elif dist_traveled > 1100.0:
-		growth_rate *= 1.60 # Выжженная кибер-пустошь
+	var growth_rate: float = 0.42 if difficulty_tier == 1 else (0.68 + float(difficulty_tier - 2) * 0.28)
+	if dist_traveled >= 500.0 and dist_traveled <= 1200.0:
+		growth_rate *= 1.25 # Красный каньон
+	elif dist_traveled > 1200.0:
+		growth_rate *= 1.50 # Выжженная кибер-пустошь
 
-	# Скорость роста угрозы
-	var threat_mult: float = (1.1 if difficulty_tier == 1 else 2.0) * drone_mult
+	# При привале [X] пассивный рост угрозы минимальный (можно спокойно обыскивать данжи в тишине)
+	var threat_mult: float = (1.0 if difficulty_tier == 1 else 1.45) * drone_mult
 	if not is_moving:
-		threat_mult *= 0.35
+		threat_mult *= 0.20
 	elif is_boosted:
-		threat_mult *= 2.6
+		threat_mult *= 2.4
 
 	threat_level = minf(100.0, threat_level + delta * growth_rate * threat_mult)
 
@@ -190,14 +189,14 @@ func _process(delta: float) -> void:
 		_notify_hud_threat()
 
 	# --- СТОЛКНОВЕНИЯ НА МАРШЕ ---
-	# До 5 врагов на 1 этапе, 9 на 2 этапе, до 14 со 3 этапа
-	var max_march_enemies: int = 5 if difficulty_tier == 1 else (9 if difficulty_tier == 2 else 14)
+	# Пауза маршевых столкновений во время привала, чтобы игрок мог отойти от каравана
+	var max_march_enemies: int = 3 if difficulty_tier == 1 else (6 if difficulty_tier == 2 else 10)
 	if is_moving and enemies_alive < max_march_enemies:
 		march_encounter_timer -= delta * drone_mult
 		if march_encounter_timer <= 0.0:
-			var next_interval: float = randf_range(6.5, 10.5) if difficulty_tier == 1 else randf_range(4.5, 7.5)
+			var next_interval: float = randf_range(12.0, 18.0) if difficulty_tier == 1 else randf_range(8.5, 13.5)
 			if is_boosted:
-				next_interval = maxf(2.5, next_interval * 0.55)
+				next_interval = maxf(3.0, next_interval * 0.55)
 			march_encounter_timer = next_interval
 			_spawn_march_encounter(caravan, is_boosted)
 
@@ -231,6 +230,12 @@ func _notify_hud_threat() -> void:
 func reduce_threat(amount: float) -> void:
 	threat_level = maxf(0.0, threat_level - amount)
 	_notify_hud_threat()
+
+func register_player_noise(threat_gain: float) -> void:
+	if is_camp_paused or is_in_break or wave_active:
+		return
+	var tier_scale: float = 1.0 + float(maxi(0, difficulty_tier - 1)) * 0.22
+	threat_level = minf(100.0, threat_level + threat_gain * tier_scale)
 
 func _start_break(duration: float) -> void:
 	is_in_break = true
