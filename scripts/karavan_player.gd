@@ -186,8 +186,9 @@ func _process_player_footsteps(delta: float) -> void:
 		var side_offset: float = -0.18 if footstep_left else 0.18
 		var foot_pos: Vector3 = global_position + right_dir * side_offset
 
-		# Оставляем отпечаток на песке только если игрок на уровне песчаной земли
-		if global_position.y <= 0.8:
+		# Оставляем отпечаток на песке только если игрок на уровне поверхности пустыни (а не внутри повозки)
+		var ground_h: float = DesertGenerator.get_height(global_position.x, global_position.z)
+		if absf((global_position.y - 1.0) - ground_h) <= 0.85:
 			SandEffects.add_bootprint(foot_pos, fwd_dir, footstep_left)
 			SandEffects.spawn_dust_puff(foot_pos, 0.35)
 

@@ -83,6 +83,8 @@ func _ready() -> void:
 func _unhandled_input(event : InputEvent) -> void:
 	# manage camera rotation: 360 horizontal yaw on CameraHolder, strictly clamped vertical pitch on Camera3D
 	if event is InputEventMouseMotion:
+		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+			return
 		var window_scale_factor : float = get_window().content_scale_factor #to have same camera sensibility, whatever the window size is
 		rotate_y(-event.relative.x * (x_axis_sensibility / 10.0) / window_scale_factor)
 		

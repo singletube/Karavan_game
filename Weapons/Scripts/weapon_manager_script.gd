@@ -133,6 +133,8 @@ func _process(_delta : float) -> void:
 	rotate_relative_to_viewport_camera()
 		
 func weapon_inputs() -> void:
+	if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+		return
 	if Input.is_action_pressed(shoot_action): shoot_manager.shoot()
 			
 	if Input.is_action_just_pressed(reload_action): reload_manager.reload()

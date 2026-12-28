@@ -1550,6 +1550,10 @@ func _create_menu_button(btn_text: String, text_col: Color = Color(1.0, 0.95, 0.
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE and camp_dialogue_ui and camp_dialogue_ui.visible:
+			camp_dialogue_ui.close_ui()
+			get_viewport().set_input_as_handled()
+			return
 		if event.keycode == KEY_ESCAPE or event.keycode == KEY_F1:
 			toggle_pause()
 			get_viewport().set_input_as_handled()
