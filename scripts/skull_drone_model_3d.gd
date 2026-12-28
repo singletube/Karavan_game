@@ -33,10 +33,18 @@ func _build_model() -> void:
 	cranium_mesh.scale = Vector3(1.0, 0.90, 1.15)
 	cranium_mesh.position = Vector3(0.0, 0.12, 0.0)
 
+	var tex_bone := PropModels3D._load_tex("skull_bone.png")
+	var tex_rivets := PropModels3D._load_tex("plane_rivets.png")
+	var tex_metal := PropModels3D._load_tex("blued_metal.png")
+	var tex_circuit := PropModels3D._load_tex("cyber_circuit.png")
+
 	var skull_mat := StandardMaterial3D.new()
-	skull_mat.albedo_color = Color(0.82, 0.80, 0.74) # Костяной оттенок
-	skull_mat.roughness = 0.55
-	skull_mat.metallic = 0.25
+	skull_mat.albedo_color = Color(0.72, 0.67, 0.58) # Потёртая старая кость
+	skull_mat.roughness = 0.72
+	skull_mat.metallic = 0.15
+	if tex_bone:
+		skull_mat.albedo_texture = tex_bone
+		skull_mat.uv1_triplanar = true
 	cranium_mesh.material_override = skull_mat
 	add_child(cranium_mesh)
 
@@ -47,11 +55,33 @@ func _build_model() -> void:
 	mi_plate.mesh = plate_mesh
 	mi_plate.position = Vector3(0.0, 0.48, -0.05)
 	var plate_mat := StandardMaterial3D.new()
-	plate_mat.albedo_color = Color(0.18, 0.19, 0.22)
-	plate_mat.metallic = 0.90
-	plate_mat.roughness = 0.30
+	plate_mat.albedo_color = Color(0.28, 0.30, 0.34)
+	plate_mat.metallic = 0.88
+	plate_mat.roughness = 0.35
+	if tex_rivets:
+		plate_mat.albedo_texture = tex_rivets
+		plate_mat.uv1_triplanar = true
 	mi_plate.material_override = plate_mat
 	add_child(mi_plate)
+
+	# Височные киберпластины с микросхемами
+	var circuit_mat := StandardMaterial3D.new()
+	circuit_mat.albedo_color = Color(0.22, 0.30, 0.35)
+	circuit_mat.metallic = 0.78
+	circuit_mat.roughness = 0.32
+	if tex_circuit:
+		circuit_mat.albedo_texture = tex_circuit
+		circuit_mat.uv1_triplanar = true
+	circuit_mat.emission_enabled = true
+	circuit_mat.emission = Color(0.9, 0.18, 0.12) * 0.25
+	for side_x in [-0.42, 0.42]:
+		var side_p := MeshInstance3D.new()
+		var sp_m := BoxMesh.new()
+		sp_m.size = Vector3(0.06, 0.18, 0.34)
+		side_p.mesh = sp_m
+		side_p.position = Vector3(side_x, 0.14, 0.02)
+		side_p.material_override = circuit_mat
+		add_child(side_p)
 
 	# 2. Глазницы (Левая - оптический красный сканер, Правая - темная с диодами)
 	# Левый глазной сенсор
@@ -64,8 +94,12 @@ func _build_model() -> void:
 	eye_casing.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	eye_casing.position = Vector3(-0.19, 0.06, 0.38)
 	var casing_mat := StandardMaterial3D.new()
-	casing_mat.albedo_color = Color(0.12, 0.12, 0.14)
-	casing_mat.metallic = 0.95
+	casing_mat.albedo_color = Color(0.20, 0.21, 0.24)
+	casing_mat.metallic = 0.92
+	casing_mat.roughness = 0.30
+	if tex_metal:
+		casing_mat.albedo_texture = tex_metal
+		casing_mat.uv1_triplanar = true
 	eye_casing.material_override = casing_mat
 	add_child(eye_casing)
 
@@ -132,9 +166,12 @@ func _build_model() -> void:
 	jaw_box.mesh = j_mesh
 	jaw_box.position = Vector3(0.0, -0.06, 0.10)
 	var jaw_mat := StandardMaterial3D.new()
-	jaw_mat.albedo_color = Color(0.24, 0.25, 0.28)
+	jaw_mat.albedo_color = Color(0.28, 0.30, 0.34)
 	jaw_mat.metallic = 0.85
-	jaw_mat.roughness = 0.4
+	jaw_mat.roughness = 0.40
+	if tex_metal:
+		jaw_mat.albedo_texture = tex_metal
+		jaw_mat.uv1_triplanar = true
 	jaw_box.material_override = jaw_mat
 	jaw_node.add_child(jaw_box)
 
@@ -239,6 +276,8 @@ func _build_model() -> void:
 func _create_thruster_pod(side: float) -> Node3D:
 	var pod := Node3D.new()
 	pod.position = Vector3(side * 0.58, 0.0, -0.10)
+	var tex_metal := PropModels3D._load_tex("blued_metal.png")
+	var tex_rust := PropModels3D._load_tex("corrugated_rust.png")
 
 	# Пилон крепления к черепу
 	var pylon := MeshInstance3D.new()
@@ -247,10 +286,26 @@ func _create_thruster_pod(side: float) -> Node3D:
 	pylon.mesh = p_mesh
 	pylon.position = Vector3(-side * 0.10, 0.0, 0.0)
 	var p_mat := StandardMaterial3D.new()
-	p_mat.albedo_color = Color(0.2, 0.22, 0.25)
-	p_mat.metallic = 0.9
+	p_mat.albedo_color = Color(0.26, 0.28, 0.32)
+	p_mat.metallic = 0.88
+	p_mat.roughness = 0.38
+	if tex_metal:
+		p_mat.albedo_texture = tex_metal
+		p_mat.uv1_triplanar = true
 	pylon.material_override = p_mat
 	pod.add_child(pylon)
+
+	# Гибкий кабель-канал к затылку
+	var cable := MeshInstance3D.new()
+	var cab_m := CylinderMesh.new()
+	cab_m.top_radius = 0.022
+	cab_m.bottom_radius = 0.022
+	cab_m.height = 0.28
+	cable.mesh = cab_m
+	cable.position = Vector3(-side * 0.12, 0.09, -0.05)
+	cable.rotation_degrees = Vector3(0.0, 0.0, side * 58.0)
+	cable.material_override = p_mat
+	pod.add_child(cable)
 
 	# Корпус турбины
 	var engine := MeshInstance3D.new()
@@ -261,11 +316,30 @@ func _create_thruster_pod(side: float) -> Node3D:
 	engine.mesh = eng_mesh
 	engine.rotation_degrees = Vector3(20.0, 0.0, 0.0)
 	var eng_mat := StandardMaterial3D.new()
-	eng_mat.albedo_color = Color(0.14, 0.15, 0.18)
-	eng_mat.metallic = 0.95
-	eng_mat.roughness = 0.25
+	eng_mat.albedo_color = Color(0.55, 0.50, 0.48)
+	eng_mat.metallic = 0.78
+	eng_mat.roughness = 0.45
+	if tex_rust:
+		eng_mat.albedo_texture = tex_rust
+		eng_mat.uv1_triplanar = true
 	engine.material_override = eng_mat
 	pod.add_child(engine)
+
+	# Верхнее латунное воздухозаборное кольцо
+	var intake := MeshInstance3D.new()
+	var in_m := CylinderMesh.new()
+	in_m.top_radius = 0.145
+	in_m.bottom_radius = 0.145
+	in_m.height = 0.045
+	intake.mesh = in_m
+	intake.position = Vector3(0.0, 0.19, 0.065)
+	intake.rotation_degrees = Vector3(20.0, 0.0, 0.0)
+	var in_mat := StandardMaterial3D.new()
+	in_mat.albedo_color = Color(0.75, 0.58, 0.24)
+	in_mat.metallic = 0.90
+	in_mat.roughness = 0.30
+	intake.material_override = in_mat
+	pod.add_child(intake)
 
 	# Сопло с плазменным свечением
 	var nozzle := MeshInstance3D.new()

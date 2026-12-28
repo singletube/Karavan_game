@@ -62,10 +62,10 @@ const PRESETS: Dictionary = {
 		],
 		"colors": {
 			"glow_color": Color(1.0, 0.08, 0.02),
-			"skin_tint": Color(1.0, 1.0, 1.0),
-			"armor_tint": Color(0.85, 0.88, 0.92),
-			"shirt_tint": Color(0.85, 0.88, 0.80),
-			"pants_tint": Color(0.80, 0.86, 0.95),
+			"skin_tint": Color(0.68, 0.64, 0.60),
+			"armor_tint": Color(0.45, 0.46, 0.48),
+			"shirt_tint": Color(0.46, 0.44, 0.38),
+			"pants_tint": Color(0.40, 0.42, 0.45),
 		}
 	},
 	"default_walker": {
@@ -79,10 +79,10 @@ const PRESETS: Dictionary = {
 		],
 		"colors": {
 			"glow_color": Color(1.0, 0.08, 0.02),
-			"skin_tint": Color(1.0, 1.0, 1.0),
-			"armor_tint": Color(0.85, 0.88, 0.92),
-			"shirt_tint": Color(0.85, 0.88, 0.80),
-			"pants_tint": Color(0.80, 0.86, 0.95),
+			"skin_tint": Color(0.68, 0.64, 0.60),
+			"armor_tint": Color(0.45, 0.46, 0.48),
+			"shirt_tint": Color(0.46, 0.44, 0.38),
+			"pants_tint": Color(0.40, 0.42, 0.45),
 		}
 	},
 
@@ -99,10 +99,10 @@ const PRESETS: Dictionary = {
 		],
 		"colors": {
 			"glow_color": Color(0.08, 0.65, 1.0),
-			"skin_tint": Color(0.84, 0.88, 0.98),
-			"armor_tint": Color(0.55, 0.62, 0.75),
-			"shirt_tint": Color(0.55, 0.60, 0.75),
-			"pants_tint": Color(0.50, 0.55, 0.70),
+			"skin_tint": Color(0.56, 0.56, 0.58),
+			"armor_tint": Color(0.30, 0.33, 0.38),
+			"shirt_tint": Color(0.28, 0.30, 0.34),
+			"pants_tint": Color(0.24, 0.25, 0.28),
 		}
 	},
 	"dual_blade_stalker": {
@@ -117,10 +117,10 @@ const PRESETS: Dictionary = {
 		],
 		"colors": {
 			"glow_color": Color(0.08, 0.65, 1.0),
-			"skin_tint": Color(0.84, 0.88, 0.98),
-			"armor_tint": Color(0.55, 0.62, 0.75),
-			"shirt_tint": Color(0.55, 0.60, 0.75),
-			"pants_tint": Color(0.50, 0.55, 0.70),
+			"skin_tint": Color(0.56, 0.56, 0.58),
+			"armor_tint": Color(0.30, 0.33, 0.38),
+			"shirt_tint": Color(0.28, 0.30, 0.34),
+			"pants_tint": Color(0.24, 0.25, 0.28),
 		}
 	},
 
@@ -173,11 +173,11 @@ const PRESETS: Dictionary = {
 			"Slot_Cloth_RagsHood", "Slot_Cloth_CargoPants_Asym"
 		],
 		"colors": {
-			"glow_color": Color(0.15, 1.0, 0.08),
-			"skin_tint": Color(0.76, 0.95, 0.72),
-			"armor_tint": Color(0.60, 0.75, 0.62),
-			"shirt_tint": Color(0.75, 0.85, 0.55),
-			"pants_tint": Color(0.65, 0.75, 0.65),
+			"glow_color": Color(0.20, 0.92, 0.10),
+			"skin_tint": Color(0.52, 0.58, 0.48),
+			"armor_tint": Color(0.35, 0.40, 0.34),
+			"shirt_tint": Color(0.38, 0.42, 0.32),
+			"pants_tint": Color(0.32, 0.35, 0.30),
 		}
 	},
 	"toxic_bio_spitter": {
@@ -190,11 +190,11 @@ const PRESETS: Dictionary = {
 			"Slot_Cloth_RagsHood", "Slot_Cloth_CargoPants_Asym"
 		],
 		"colors": {
-			"glow_color": Color(0.15, 1.0, 0.08),
-			"skin_tint": Color(0.76, 0.95, 0.72),
-			"armor_tint": Color(0.60, 0.75, 0.62),
-			"shirt_tint": Color(0.75, 0.85, 0.55),
-			"pants_tint": Color(0.65, 0.75, 0.65),
+			"glow_color": Color(0.20, 0.92, 0.10),
+			"skin_tint": Color(0.52, 0.58, 0.48),
+			"armor_tint": Color(0.35, 0.40, 0.34),
+			"shirt_tint": Color(0.38, 0.42, 0.32),
+			"pants_tint": Color(0.32, 0.35, 0.30),
 		}
 	},
 
@@ -210,10 +210,10 @@ const PRESETS: Dictionary = {
 		],
 		"colors": {
 			"glow_color": Color(0.85, 0.15, 1.0),
-			"skin_tint": Color(0.92, 0.80, 0.95),
-			"armor_tint": Color(0.65, 0.55, 0.75),
-			"shirt_tint": Color(0.45, 0.35, 0.50),
-			"pants_tint": Color(0.35, 0.28, 0.40),
+			"skin_tint": Color(0.58, 0.50, 0.56),
+			"armor_tint": Color(0.36, 0.30, 0.38),
+			"shirt_tint": Color(0.26, 0.22, 0.28),
+			"pants_tint": Color(0.22, 0.18, 0.24),
 		}
 	},
 

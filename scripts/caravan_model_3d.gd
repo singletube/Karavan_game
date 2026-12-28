@@ -64,33 +64,33 @@ func _init_materials() -> void:
 	var tex_circuit := PropModels3D._load_tex("cyber_circuit.png")
 
 	mat_wood_dark = StandardMaterial3D.new()
-	mat_wood_dark.albedo_color = Color(0.70, 0.50, 0.35, 1.0)
-	mat_wood_dark.roughness = 0.85
+	mat_wood_dark.albedo_color = Color(0.42, 0.31, 0.22, 1.0)
+	mat_wood_dark.roughness = 0.88
 	if tex_wood:
 		mat_wood_dark.albedo_texture = tex_wood
 		mat_wood_dark.uv1_scale = Vector3(0.5, 0.5, 0.5)
 		mat_wood_dark.uv1_triplanar = true
 
 	mat_wood_light = StandardMaterial3D.new()
-	mat_wood_light.albedo_color = Color(1.0, 0.85, 0.70, 1.0)
-	mat_wood_light.roughness = 0.8
+	mat_wood_light.albedo_color = Color(0.68, 0.56, 0.44, 1.0)
+	mat_wood_light.roughness = 0.84
 	if tex_wood:
 		mat_wood_light.albedo_texture = tex_wood
 		mat_wood_light.uv1_scale = Vector3(0.6, 0.6, 0.6)
 		mat_wood_light.uv1_triplanar = true
 
 	mat_iron = StandardMaterial3D.new()
-	mat_iron.albedo_color = Color(0.6, 0.6, 0.65, 1.0)
+	mat_iron.albedo_color = Color(0.36, 0.37, 0.40, 1.0)
 	mat_iron.metallic = 0.85
-	mat_iron.roughness = 0.35
+	mat_iron.roughness = 0.40
 	if tex_iron:
 		mat_iron.albedo_texture = tex_iron
 		mat_iron.uv1_scale = Vector3(1.2, 1.2, 1.2)
 		mat_iron.uv1_triplanar = true
 
 	mat_cloth = StandardMaterial3D.new()
-	mat_cloth.albedo_color = Color(0.95, 0.92, 0.86, 1.0)
-	mat_cloth.roughness = 0.92
+	mat_cloth.albedo_color = Color(0.68, 0.63, 0.55, 1.0)
+	mat_cloth.roughness = 0.94
 	if tex_canvas:
 		mat_cloth.albedo_texture = tex_canvas
 		mat_cloth.uv1_scale = Vector3(0.8, 0.8, 0.8)
@@ -114,16 +114,16 @@ func _init_materials() -> void:
 
 	# Осёл - детальная шерсть и сбруя
 	mat_donkey_fur = StandardMaterial3D.new()
-	mat_donkey_fur.albedo_color = Color(0.92, 0.88, 0.84, 1.0)
-	mat_donkey_fur.roughness = 0.88
+	mat_donkey_fur.albedo_color = Color(0.62, 0.58, 0.54, 1.0)
+	mat_donkey_fur.roughness = 0.90
 	if tex_fur:
 		mat_donkey_fur.albedo_texture = tex_fur
 		mat_donkey_fur.uv1_scale = Vector3(0.9, 0.9, 0.9)
 		mat_donkey_fur.uv1_triplanar = true
 
 	mat_donkey_muzzle = StandardMaterial3D.new()
-	mat_donkey_muzzle.albedo_color = Color(1.15, 1.10, 1.05, 1.0)
-	mat_donkey_muzzle.roughness = 0.82
+	mat_donkey_muzzle.albedo_color = Color(0.76, 0.72, 0.66, 1.0)
+	mat_donkey_muzzle.roughness = 0.86
 	if tex_fur:
 		mat_donkey_muzzle.albedo_texture = tex_fur
 		mat_donkey_muzzle.uv1_scale = Vector3(1.2, 1.2, 1.2)

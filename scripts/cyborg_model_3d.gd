@@ -34,6 +34,8 @@ var _active_locked_anim: String = ""
 var _hit_pending: bool = false
 var is_dormant: bool = false
 var _dormant_flicker_t: float = 0.0
+var is_decapitated: bool = false
+var _head_bone_idx: int = -1
 
 # Базовый цвет свечения для данного киборга
 var glow_color: Color = Color(1.0, 0.08, 0.02)
@@ -90,6 +92,11 @@ func setup_type(type_name: String) -> void:
 			skeleton = c as Skeleton3D
 			break
 
+	if skeleton:
+		_head_bone_idx = skeleton.find_bone("Head")
+	else:
+		_head_bone_idx = -1
+
 	# Настройка масштаба под анатомию и боевую роль
 	_apply_type_customization()
 
@@ -123,6 +130,8 @@ func _clear_model() -> void:
 	_hit_pending = false
 	is_dormant = false
 	_dormant_flicker_t = 0.0
+	is_decapitated = false
+	_head_bone_idx = -1
 
 func _configure_animation_loops() -> void:
 	if not anim_player:
@@ -231,9 +240,19 @@ func _get_stride_scale() -> float:
 	var s := global_transform.basis.get_scale()
 	return maxf(0.1, (absf(s.x) + absf(s.z)) * 0.5)
 
+func decapitate() -> void:
+	is_decapitated = true
+	for l in eye_lights:
+		if is_instance_valid(l):
+			l.light_energy = 0.0
+	if skeleton and _head_bone_idx != -1:
+		skeleton.set_bone_pose_scale(_head_bone_idx, Vector3(0.01, 0.01, 0.01))
+
 func update_animation(_delta: float, moving: bool, move_speed: float, attacking: bool, hurt: bool, dead: bool, attack_windup: bool = false, dormant: bool = false) -> void:
 	if not anim_player:
 		return
+	if is_decapitated and skeleton and _head_bone_idx != -1:
+		skeleton.set_bone_pose_scale(_head_bone_idx, Vector3(0.01, 0.01, 0.01))
 
 	# Новый замах (фронт нарастания) запускает клип Attack один раз. Флаг
 	# сохраняется, пока замах не будет реально проигран.

@@ -397,6 +397,7 @@ func add_blood_splatter(pos: Vector3, hit_direction: Vector3 = Vector3.ZERO, sca
 	var sz: float = randf_range(0.9, 1.5) * scale_mult
 	dec.size = Vector3(sz, 2.0, sz)
 	dec.texture_albedo = tex_blood_splatter
+	dec.modulate = Color(0.55, 0.04, 0.04, 0.94)
 	dec.distance_fade_enabled = true
 	dec.distance_fade_begin = 50.0
 	dec.distance_fade_length = 20.0
@@ -413,6 +414,7 @@ func add_blood_pool(pos: Vector3, max_scale: float = 1.8) -> void:
 	dec.name = "BloodPoolDecal"
 	dec.size = Vector3(0.2, 2.0, 0.2)
 	dec.texture_albedo = tex_blood_pool
+	dec.modulate = Color(0.52, 0.03, 0.03, 0.95)
 	dec.distance_fade_enabled = true
 	dec.distance_fade_begin = 50.0
 	dec.distance_fade_length = 20.0
@@ -429,13 +431,26 @@ func add_blood_pool(pos: Vector3, max_scale: float = 1.8) -> void:
 	_register_decal(dec, 60.0)
 
 func add_explosion_crater(pos: Vector3) -> void:
-	# Огромный след взрыва: центральная лужа крови + брызги вокруг
-	add_blood_pool(pos, 3.8)
-	for i in range(8):
-		var ang := float(i) * (TAU / 8.0) + randf_range(-0.2, 0.2)
-		var dist := randf_range(1.5, 3.5)
+	# Выжженный кратер гари + огромная лужа крови и брызги вокруг
+	var scorch := Decal.new()
+	scorch.name = "ExplosionScorchDecal"
+	scorch.size = Vector3(4.5, 2.2, 4.5)
+	scorch.texture_albedo = tex_blood_pool
+	scorch.modulate = Color(0.08, 0.07, 0.06, 0.92)
+	scorch.distance_fade_enabled = true
+	scorch.distance_fade_begin = 55.0
+	scorch.distance_fade_length = 20.0
+	marks_root.add_child(scorch)
+	scorch.global_position = Vector3(pos.x, _ground_y(pos), pos.z)
+	scorch.rotation.y = randf_range(0.0, TAU)
+	_register_decal(scorch, 65.0)
+
+	add_blood_pool(pos, 4.2)
+	for i in range(10):
+		var ang := float(i) * (TAU / 10.0) + randf_range(-0.2, 0.2)
+		var dist := randf_range(1.4, 3.8)
 		var sp_pos := pos + Vector3(cos(ang) * dist, 0.0, sin(ang) * dist)
-		add_blood_splatter(sp_pos, Vector3.ZERO, randf_range(1.2, 2.0))
+		add_blood_splatter(sp_pos, Vector3.ZERO, randf_range(1.3, 2.2))
 
 # =========================================================================
 # 4. ОБЛАЧКО ПЫЛИ / ПЕСКА

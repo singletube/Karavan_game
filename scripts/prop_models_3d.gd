@@ -96,17 +96,17 @@ static func _ensure_materials() -> void:
 		mat_drum_rusty.albedo_texture = tex_rust
 
 	mat_drum_hazard = StandardMaterial3D.new()
-	mat_drum_hazard.albedo_color = Color(0.95, 0.85, 0.20)
-	mat_drum_hazard.metallic = 0.30
-	mat_drum_hazard.roughness = 0.65
+	mat_drum_hazard.albedo_color = Color(0.62, 0.50, 0.16)
+	mat_drum_hazard.metallic = 0.35
+	mat_drum_hazard.roughness = 0.75
 	var tex_hazard := _load_tex("barrel_hazard.png")
 	if tex_hazard:
 		mat_drum_hazard.albedo_texture = tex_hazard
 
 	mat_drum_red = StandardMaterial3D.new()
-	mat_drum_red.albedo_color = Color(0.85, 0.22, 0.15)
-	mat_drum_red.metallic = 0.35
-	mat_drum_red.roughness = 0.55
+	mat_drum_red.albedo_color = Color(0.52, 0.14, 0.10)
+	mat_drum_red.metallic = 0.40
+	mat_drum_red.roughness = 0.65
 	var tex_drum_red := _load_tex("barrel_red.png")
 	if tex_drum_red:
 		mat_drum_red.albedo_texture = tex_drum_red
@@ -131,8 +131,8 @@ static func _ensure_materials() -> void:
 		mat_palm_trunk.uv1_scale = Vector3(1, 4, 1)
 
 	mat_palm_frond = StandardMaterial3D.new()
-	mat_palm_frond.albedo_color = Color(0.28, 0.55, 0.20)
-	mat_palm_frond.roughness = 0.65
+	mat_palm_frond.albedo_color = Color(0.22, 0.34, 0.16)
+	mat_palm_frond.roughness = 0.75
 	mat_palm_frond.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var tex_leaf := _load_tex("palm_leaf.png")
 	if tex_leaf:
@@ -165,8 +165,8 @@ static func _ensure_materials() -> void:
 
 	# Кости и кибернетика
 	mat_bone_ivory = StandardMaterial3D.new()
-	mat_bone_ivory.albedo_color = Color(0.92, 0.88, 0.80)
-	mat_bone_ivory.roughness = 0.75
+	mat_bone_ivory.albedo_color = Color(0.68, 0.63, 0.54)
+	mat_bone_ivory.roughness = 0.82
 	var tex_bone := _load_tex("skull_bone.png")
 	if tex_bone:
 		mat_bone_ivory.albedo_texture = tex_bone
@@ -202,20 +202,20 @@ static func _ensure_materials() -> void:
 
 	# Кактус с текстурой ребристой кожи и ареол с колючками
 	mat_cactus_stem = StandardMaterial3D.new()
-	mat_cactus_stem.albedo_color = Color(0.24, 0.48, 0.20)
-	mat_cactus_stem.roughness = 0.80
+	mat_cactus_stem.albedo_color = Color(0.18, 0.31, 0.15)
+	mat_cactus_stem.roughness = 0.86
 	var tex_cactus := _load_tex("cactus_skin.png")
 	if tex_cactus:
 		mat_cactus_stem.albedo_texture = tex_cactus
 		mat_cactus_stem.uv1_scale = Vector3(2, 4, 2)
 
 	mat_cactus_rib = StandardMaterial3D.new()
-	mat_cactus_rib.albedo_color = Color(0.28, 0.55, 0.24)
-	mat_cactus_rib.roughness = 0.75
+	mat_cactus_rib.albedo_color = Color(0.22, 0.36, 0.18)
+	mat_cactus_rib.roughness = 0.82
 
 	mat_cactus_flower = StandardMaterial3D.new()
-	mat_cactus_flower.albedo_color = Color(0.96, 0.80, 0.18)
-	mat_cactus_flower.roughness = 0.60
+	mat_cactus_flower.albedo_color = Color(0.68, 0.50, 0.14)
+	mat_cactus_flower.roughness = 0.70
 
 	# Фортификация и укрытия (грубая текстура мешковины и рифленого ржавого листа)
 	mat_sandbag_burlap = StandardMaterial3D.new()
@@ -265,8 +265,8 @@ static func _ensure_materials() -> void:
 
 	# Красный песчаник каньона
 	mat_canyon_rock = StandardMaterial3D.new()
-	mat_canyon_rock.albedo_color = Color(0.72, 0.38, 0.25)
-	mat_canyon_rock.roughness = 0.92
+	mat_canyon_rock.albedo_color = Color(0.48, 0.25, 0.17)
+	mat_canyon_rock.roughness = 0.94
 	var tex_canyon := _load_tex("red_canyon_rock.png")
 	if tex_canyon:
 		mat_canyon_rock.albedo_texture = tex_canyon

@@ -12,11 +12,15 @@ signal flashlight_toggled(is_on: bool)
 signal resources_changed(new_dinars: int, new_parts: int)
 
 const LEGACY_FLASH_TEXTURE: Texture2D = preload("res://assets/textures/muzzle_flash.png")
+const FragGrenadeClass = preload("res://scripts/frag_grenade.gd")
 
 var health: int = 100
 var is_dead: bool = false
 var dinars: int = 40
 var scrap_parts: int = 4
+var grenades: int = 3
+var _grenade_cooldown: float = 0.0
+const GRENADE_COOLDOWN_TIME: float = 0.85
 var target_pos: Vector3 = Vector3.ZERO
 var target_rot_y: float = 0.0
 var _last_weapon_id: int = -1
@@ -144,6 +148,8 @@ func _physics_process(delta: float) -> void:
 
 	if _kick_cooldown > 0.0:
 		_kick_cooldown -= delta
+	if _grenade_cooldown > 0.0:
+		_grenade_cooldown -= delta
 
 	var is_crouching: bool = (state_machine != null and (state_machine as StateMachine).curr_state_name == "Crouch")
 
@@ -269,6 +275,53 @@ func add_dinars(amount: int) -> void:
 func add_parts(amount: int) -> void:
 	scrap_parts = maxi(0, scrap_parts + amount)
 	resources_changed.emit(dinars, scrap_parts)
+
+func add_grenades(amount: int) -> void:
+	grenades = clampi(grenades + amount, 0, 12)
+	resources_changed.emit(dinars, scrap_parts)
+
+func add_camera_shake(intensity: float, duration: float = 0.25) -> void:
+	if is_local() and cam_holder and cam_holder.has_method("add_camera_shake"):
+		cam_holder.add_camera_shake(intensity, duration)
+
+func try_throw_grenade() -> void:
+	if is_dead or _grenade_cooldown > 0.0 or not is_local():
+		return
+	if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+		return
+	if grenades <= 0:
+		notify_hud("💣 НЕТ ГРАНАТ! ИЩИТЕ В ДАНЖАХ ИЛИ У ФАРИДА", Color(1.0, 0.42, 0.28))
+		return
+
+	grenades -= 1
+	_grenade_cooldown = GRENADE_COOLDOWN_TIME
+	resources_changed.emit(dinars, scrap_parts)
+
+	var fwd: Vector3 = -cam.global_transform.basis.z.normalized() if cam else -global_transform.basis.z.normalized()
+	var spawn_pos: Vector3 = (cam.global_position if cam else global_position + Vector3(0.0, 0.6, 0.0)) + fwd * 0.85 + Vector3.DOWN * 0.12
+	var throw_vel: Vector3 = fwd * 17.5 + Vector3.UP * 4.8 + velocity * 0.35
+
+	_spawn_frag_grenade(spawn_pos, throw_vel)
+	_play_kick_whoosh()
+	add_camera_shake(0.08, 0.12)
+
+	if multiplayer.multiplayer_peer != null and multiplayer.get_peers().size() > 0:
+		rpc("sync_throw_grenade", spawn_pos, throw_vel)
+
+func _spawn_frag_grenade(spawn_pos: Vector3, throw_vel: Vector3) -> void:
+	if not is_inside_tree():
+		return
+	var g := FragGrenadeClass.new()
+	g.thrower = self
+	var parent_node := get_tree().current_scene if get_tree().current_scene else get_tree().root
+	parent_node.add_child(g)
+	g.global_position = spawn_pos
+	g.linear_velocity = throw_vel
+	g.angular_velocity = Vector3(randf_range(-10.0, 10.0), randf_range(-10.0, 10.0), randf_range(-10.0, 10.0))
+
+@rpc("any_peer", "call_remote")
+func sync_throw_grenade(spawn_pos: Vector3, throw_vel: Vector3) -> void:
+	_spawn_frag_grenade(spawn_pos, throw_vel)
 
 func spend_dinars(amount: int) -> bool:
 	if dinars < amount:
@@ -399,6 +452,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event.keycode == KEY_H:
 		try_repair_caravan_field()
+		get_viewport().set_input_as_handled()
+		return
+
+	if event.keycode == KEY_G:
+		try_throw_grenade()
 		get_viewport().set_input_as_handled()
 		return
 
@@ -595,6 +653,11 @@ func take_damage(amount: int, _hit_direction: Vector3 = Vector3.ZERO, _hit_posit
 		return
 	health = maxi(0, health - amount)
 	health_changed.emit(health)
+	add_camera_shake(clampf(float(amount) / 35.0, 0.14, 0.45), 0.24)
+	if _hit_position != Vector3.ZERO:
+		var hud_node := get_node_or_null("HUD")
+		if hud_node and hud_node.has_method("show_damage_direction"):
+			hud_node.show_damage_direction(_hit_position)
 	if health <= 0:
 		_die()
 

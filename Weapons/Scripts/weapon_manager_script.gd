@@ -81,6 +81,27 @@ func repair_all_weapons() -> void:
 			slot.resources.repair(slot.resources.max_durability)
 	if hud and hud.has_method("display_weapon_properties"):
 		hud.display_weapon_properties()
+
+func upgrade_weapon_by_id(w_id: int) -> Dictionary:
+	var slot: WeaponSlot = weapon_list.get(w_id, current_weapon)
+	if slot == null or slot.resources == null:
+		return {"weapon_name": "Оружие", "upgrade_level": 0, "was_max": false}
+	var res := slot.resources
+	var was_max: bool = (res.upgrade_level >= 3)
+	if not was_max:
+		res.upgrade_level += 1
+	if res.has_method("repair"):
+		res.repair(res.max_durability)
+	res.total_ammo_in_mag = res.total_ammo_in_mag_ref
+	if ammo_manager and ammo_manager.get("ammo_dict") and ammo_manager.get("max_nb_per_ammo_dict"):
+		var a_type := res.ammo_type
+		if ammo_manager.max_nb_per_ammo_dict.has(a_type):
+			var max_a: int = int(ammo_manager.max_nb_per_ammo_dict[a_type])
+			var cur_a: int = int(ammo_manager.ammo_dict.get(a_type, 0))
+			ammo_manager.ammo_dict[a_type] = mini(max_a, cur_a + int(ceil(float(max_a) * 0.5)))
+	if hud and hud.has_method("display_weapon_properties"):
+		hud.display_weapon_properties()
+	return {"weapon_name": res.weapon_name, "upgrade_level": res.upgrade_level, "was_max": was_max}
 		
 func exit_weapon(next_weapon : int) -> void:
 	#this function manage the first part of the weapon switching mechanic

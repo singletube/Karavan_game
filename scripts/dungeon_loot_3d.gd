@@ -187,8 +187,13 @@ static func create_medkit_pickup(pos: Vector3) -> Node3D:
 	mi.position = Vector3(0.0, 0.17, 0.0)
 
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.94, 0.94, 0.96)
-	mat.roughness = 0.25
+	mat.albedo_color = Color(0.85, 0.85, 0.88)
+	mat.roughness = 0.35
+	mat.metallic = 0.25
+	var tex_riv := PropModels3D._load_tex("plane_rivets.png")
+	if tex_riv:
+		mat.albedo_texture = tex_riv
+		mat.uv1_triplanar = true
 	mi.material_override = mat
 	root.add_child(mi)
 
@@ -240,8 +245,12 @@ static func create_donkey_care_pickup(pos: Vector3) -> Node3D:
 	mi_sack.position = Vector3(-0.12, 0.21, 0.0)
 
 	var mat_sack := StandardMaterial3D.new()
-	mat_sack.albedo_color = Color(0.72, 0.60, 0.42)
-	mat_sack.roughness = 0.90
+	mat_sack.albedo_color = Color(0.66, 0.56, 0.40)
+	mat_sack.roughness = 0.92
+	var tex_burlap := PropModels3D._load_tex("sandbag_burlap.png")
+	if tex_burlap:
+		mat_sack.albedo_texture = tex_burlap
+		mat_sack.uv1_triplanar = true
 	mi_sack.material_override = mat_sack
 	root.add_child(mi_sack)
 
@@ -255,8 +264,12 @@ static func create_donkey_care_pickup(pos: Vector3) -> Node3D:
 	mi_bucket.position = Vector3(0.18, 0.17, 0.0)
 
 	var mat_bucket := StandardMaterial3D.new()
-	mat_bucket.albedo_color = Color(0.48, 0.32, 0.18)
-	mat_bucket.roughness = 0.70
+	mat_bucket.albedo_color = Color(0.55, 0.38, 0.24)
+	mat_bucket.roughness = 0.78
+	var tex_wood := PropModels3D._load_tex("caravan_wood_planks.png")
+	if tex_wood:
+		mat_bucket.albedo_texture = tex_wood
+		mat_bucket.uv1_triplanar = true
 	mi_bucket.material_override = mat_bucket
 	root.add_child(mi_bucket)
 
@@ -344,11 +357,15 @@ static func create_dinars_cache_pickup(pos: Vector3) -> Node3D:
 	mi.mesh = case_mesh
 	mi.position = Vector3(0.0, 0.10, 0.0)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.86, 0.68, 0.22)
-	mat.metallic = 0.92
-	mat.roughness = 0.24
+	mat.albedo_color = Color(0.78, 0.60, 0.20)
+	mat.metallic = 0.90
+	mat.roughness = 0.28
+	var tex_din := PropModels3D._load_tex("blued_metal.png")
+	if tex_din:
+		mat.albedo_texture = tex_din
+		mat.uv1_triplanar = true
 	mat.emission_enabled = true
-	mat.emission = Color(0.95, 0.78, 0.25) * 0.35
+	mat.emission = Color(0.85, 0.66, 0.20) * 0.25
 	mi.material_override = mat
 	root.add_child(mi)
 
@@ -365,7 +382,18 @@ static func create_dinars_cache_pickup(pos: Vector3) -> Node3D:
 # 6. ОРУЖЕЙНЫЙ ТАЙНИК (WEAPON CACHE PICKUP)
 # =========================================================================
 static func create_weapon_cache_pickup(pos: Vector3) -> Node3D:
-	var root := _create_pickup_base("WeaponCachePickup", pos, LootType.WEAPON_CACHE, "[E] Оружейный тайник (ремонт 100% + патроны)")
+	var weapon_specs: Array[Dictionary] = [
+		{"id": 1, "title": "РЕВОЛЬВЕР", "glb": "res://models/weapons/Revolver.glb", "scale": Vector3(1.15, 1.15, 1.15)},
+		{"id": 2, "title": "ШТУРМОВОЙ КАРАБИН", "glb": "res://models/weapons/AssaultRifle_Heavy.glb", "scale": Vector3(0.95, 0.95, 0.95)},
+		{"id": 3, "title": "ПОМПОВЫЙ ДРОБОВИК", "glb": "res://models/weapons/Shotgun_Pump.glb", "scale": Vector3(1.0, 1.0, 1.0)},
+		{"id": 4, "title": "СНАЙПЕРСКАЯ ВИНТОВКА", "glb": "res://models/weapons/SniperRifle.glb", "scale": Vector3(0.90, 0.90, 0.90)},
+		{"id": 5, "title": "ГРАНАТОМЁТ", "glb": "res://models/weapons/RocketLauncher.glb", "scale": Vector3(0.85, 0.85, 0.85)},
+	]
+	var spec: Dictionary = weapon_specs.pick_random()
+	var prompt: String = "[E] Модифицированный %s (+урон, 100%% прочн., +1 💣)" % str(spec["title"])
+	var root := _create_pickup_base("WeaponCachePickup", pos, LootType.WEAPON_CACHE, prompt)
+	root.set_meta("weapon_id", int(spec["id"]))
+	root.set_meta("weapon_title", str(spec["title"]))
 
 	var case_mesh := BoxMesh.new()
 	case_mesh.size = Vector3(0.68, 0.22, 0.34)
@@ -373,9 +401,9 @@ static func create_weapon_cache_pickup(pos: Vector3) -> Node3D:
 	mi.mesh = case_mesh
 	mi.position = Vector3(0.0, 0.11, 0.0)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.32, 0.40, 0.48)
+	mat.albedo_color = Color(0.28, 0.34, 0.40)
 	mat.metallic = 0.82
-	mat.roughness = 0.35
+	mat.roughness = 0.38
 	var tex_rivets := PropModels3D._load_tex("plane_rivets.png")
 	if tex_rivets:
 		mat.albedo_texture = tex_rivets
@@ -389,21 +417,34 @@ static func create_weapon_cache_pickup(pos: Vector3) -> Node3D:
 	mi_s.mesh = strip
 	mi_s.position = Vector3(0.0, 0.14, 0.0)
 	var mat_s := StandardMaterial3D.new()
-	mat_s.albedo_color = Color(0.25, 0.90, 1.0)
+	mat_s.albedo_color = Color(0.25, 0.88, 1.0)
 	var tex_circuit := PropModels3D._load_tex("cyber_circuit.png")
 	if tex_circuit:
 		mat_s.albedo_texture = tex_circuit
 		mat_s.uv1_triplanar = true
 	mat_s.emission_enabled = true
-	mat_s.emission = Color(0.25, 0.90, 1.0) * 0.75
+	mat_s.emission = Color(0.25, 0.88, 1.0) * 0.70
 	mi_s.material_override = mat_s
 	root.add_child(mi_s)
+
+	# Реальная 3D-модель модифицированного ствола, парящая над кейсом
+	var glb_path: String = str(spec["glb"])
+	if ResourceLoader.exists(glb_path):
+		var packed := load(glb_path) as PackedScene
+		if packed:
+			var gun := packed.instantiate() as Node3D
+			if gun:
+				gun.name = "FloatingWeaponGLB"
+				gun.position = Vector3(0.0, 0.56, 0.0)
+				gun.rotation_degrees = Vector3(8.0, 25.0, -6.0)
+				gun.scale = spec["scale"]
+				root.add_child(gun)
 
 	var light := OmniLight3D.new()
 	light.light_color = Color(0.25, 0.90, 1.0)
 	light.light_energy = 1.9
 	light.omni_range = 3.2
-	light.position = Vector3(0.0, 0.38, 0.0)
+	light.position = Vector3(0.0, 0.48, 0.0)
 	root.add_child(light)
 
 	return root
@@ -495,8 +536,13 @@ func collect(player: Node) -> void:
 		0: # AMMO
 			if player and player.has_method("add_ammo"):
 				player.add_ammo(60)
+			var got_gren: bool = false
+			if randf() < 0.45 and player and player.has_method("add_grenades"):
+				player.add_grenades(1)
+				got_gren = true
 			if player and player.has_method("notify_hud"):
-				player.notify_hud("📦 БОЕПРИПАСЫ ПОПОЛНЕНЫ!", Color(1.0, 0.88, 0.25))
+				var msg := "📦 БОЕПРИПАСЫ ПОПОЛНЕНЫ! +1 💣 ГРАНАТА" if got_gren else "📦 БОЕПРИПАСЫ ПОПОЛНЕНЫ!"
+				player.notify_hud(msg, Color(1.0, 0.88, 0.25))
 
 		1: # MEDKIT
 			if player and player.has_method("heal"):
@@ -539,15 +585,27 @@ func collect(player: Node) -> void:
 
 		5: # WEAPON_CACHE
 			if player:
+				var w_id: int = int(get_meta("weapon_id", 1))
+				var w_title: String = str(get_meta("weapon_title", "СТВОЛ"))
 				var wm = player.get_node_or_null("WeaponManager")
-				if wm and wm.has_method("repair_current_weapon"):
+				var upg_info: Dictionary = {}
+				if wm and wm.has_method("upgrade_weapon_by_id"):
+					upg_info = wm.upgrade_weapon_by_id(w_id)
+				elif wm and wm.has_method("repair_current_weapon"):
 					wm.repair_current_weapon(100.0)
-				if player.has_method("add_ammo"):
-					player.add_ammo(45)
+				if player.has_method("add_grenades"):
+					player.add_grenades(1)
 				if player.has_method("add_parts"):
 					player.add_parts(2)
+				var was_max: bool = bool(upg_info.get("was_max", false))
+				var new_lv: int = int(upg_info.get("upgrade_level", 1))
+				if was_max and player.has_method("add_dinars"):
+					player.add_dinars(55)
 				if player.has_method("notify_hud"):
-					player.notify_hud("🔫 ОРУЖЕЙНЫЙ ТАЙНИК! СТВОЛ ПОЧИНЕН И БОЕЗАПАС ПОПОЛНЕН", Color(0.35, 0.92, 1.0))
+					if was_max:
+						player.notify_hud("🔫 %s МАКС. УР.! +55 🪙, +1 💣, РЕМОНТ 100%%" % w_title, Color(0.35, 0.92, 1.0))
+					else:
+						player.notify_hud("🔫 МОДИФИЦИРОВАННЫЙ %s (УР. %d)! +1 💣" % [w_title, new_lv], Color(0.35, 0.92, 1.0))
 
 	# Спавн золотистых искр подбора
 	var p := CPUParticles3D.new()

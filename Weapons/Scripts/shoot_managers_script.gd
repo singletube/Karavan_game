@@ -119,6 +119,24 @@ func shoot() -> void:
 				
 				weapon_manager.camera_recoil_holder.set_recoil_values(current_weapon.resources.base_rot_speed, current_weapon.resources.target_rot_speed)
 				weapon_manager.camera_recoil_holder.add_recoil(current_weapon.resources.recoil_val)
+
+				var shake_amt: float = 0.08
+				var bloom_amt: float = 10.0
+				match current_weapon.resources.weapon_name:
+					"RocketLauncher":
+						shake_amt = 0.28; bloom_amt = 16.0
+					"SniperRifle":
+						shake_amt = 0.20; bloom_amt = 14.0
+					"Shotgun":
+						shake_amt = 0.18; bloom_amt = 18.0
+					"AssaultRifle":
+						shake_amt = 0.06; bloom_amt = 8.0
+					"Chainsaw":
+						shake_amt = 0.05; bloom_amt = 4.0
+				if player and player.has_method("add_camera_shake"):
+					player.add_camera_shake(shake_amt, 0.12)
+				if weapon_manager.hud and weapon_manager.hud.has_method("add_crosshair_bloom"):
+					weapon_manager.hud.add_crosshair_bloom(bloom_amt)
 				
 				await get_tree().create_timer(current_weapon.resources.time_between_shots).timeout
 				

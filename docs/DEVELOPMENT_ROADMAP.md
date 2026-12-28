@@ -27,9 +27,10 @@
 
 ---
 
-## Этап 4 — Нахождение оружия в мире, боевой импакт и тактика
-- [ ] Нахождение и подбор модифицированного оружия в данжах, метательная граната (`G`), динамический прицел, тряска/отдача камеры, индикатор направления урона.
-- [ ] Дрон-череп пробуждает спящих киборгов лучом сканера; скоординированные рейдовые отряды.
+## Этап 4 — Реалистичный брутальный визуал (DOOM 2016), оружие в мире и боевой импакт
+- [x] **Реалистичная суровая картинка и кровавая расчленёнка в стиле DOOM 2016** ([world_setup.gd](file:///c:/Users/user/Documents/идет-караван-из-ирана/scripts/world_setup.gd), [sand.gdshader](file:///c:/Users/user/Documents/идет-караван-из-ирана/shaders/sand.gdshader), [gore_gib.gd](file:///c:/Users/user/Documents/идет-караван-из-ирана/scripts/gore_gib.gd), [cyborg_model_3d.gd](file:///c:/Users/user/Documents/идет-караван-из-ирана/scripts/cyborg_model_3d.gd), [enemy.gd](file:///c:/Users/user/Documents/идет-караван-из-ирана/scripts/enemy.gd), [sand_effects.gd](file:///c:/Users/user/Documents/идет-караван-из-ирана/scripts/sand_effects.gd)): ACES-тональная компрессия, SSAO + SSIL, приглушённая выжженная палитра без мультяшности, физические 3D-ошмётки плоти/кости/брони, декапитация при хэдшотах, кровавый аэрозоль, брызги крови на визоре и микро-хитстоп.
+- [x] **Модифицированное оружие в данжах, граната `[G]` и боевой импакт** ([frag_grenade.gd](file:///c:/Users/user/Documents/идет-караван-из-ирана/scripts/frag_grenade.gd), [dungeon_loot_3d.gd](file:///c:/Users/user/Documents/идет-караван-из-ирана/scripts/dungeon_loot_3d.gd), [camera_script.gd](file:///c:/Users/user/Documents/идет-караван-из-ирана/PlayerCharacter/Camera/camera_script.gd), [hud_script.gd](file:///c:/Users/user/Documents/идет-караван-из-ирана/PlayerCharacter/HUD/Scripts/hud_script.gd)): 3D `.glb` стволы в тайниках с повышением `upgrade_level`, метательная осколочная граната `[G]`, тряска камеры, динамический прицел, индикатор направления урона и серия хэдшотов.
+- [x] **Тактический дрон-череп и PBR-апгрейд** ([skull_drone.gd](file:///c:/Users/user/Documents/идет-караван-из-ирана/scripts/skull_drone.gd), [skull_drone_model_3d.gd](file:///c:/Users/user/Documents/идет-караван-из-ирана/scripts/skull_drone_model_3d.gd)): пробуждение спящих киборгов лучом сканера и полный PBR-апгрейд модели дрона и лута.
 
 ---
 

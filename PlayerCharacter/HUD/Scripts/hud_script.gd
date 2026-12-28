@@ -95,6 +95,15 @@ var courier_res_panel: PanelContainer = null
 var courier_res_label: Label = null
 var contract_label: Label = null
 
+# --- Динамический прицел, индикатор направления урона и серия хэдшотов ---
+var dynamic_crosshair: Control = null
+var _crosshair_gap: float = 6.0
+var _crosshair_bloom: float = 0.0
+var damage_dir_ctrl: Control = null
+var _damage_indicators: Array[Dictionary] = []
+var _headshot_streak: int = 0
+var _headshot_streak_timer: float = 0.0
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("hud")
@@ -103,11 +112,7 @@ func _ready() -> void:
 	$FPSProperties.hide()
 	var crosshair := get_node_or_null("Crosshair") as Control
 	if crosshair:
-		crosshair.modulate = Color(1.0, 1.0, 1.0, 0.75)
-		crosshair.offset_left = -12.0
-		crosshair.offset_top = -12.0
-		crosshair.offset_right = 12.0
-		crosshair.offset_bottom = 12.0
+		crosshair.hide()
 	_style_weapon_properties()
 	_build_game_hud()
 	if play_char.has_signal("health_changed"):
@@ -182,6 +187,12 @@ func _process(delta : float) -> void:
 	_update_compass(delta)
 	_update_atmosphere_vignette(delta)
 	_update_contract_display()
+	_update_dynamic_crosshair(delta)
+	_update_damage_indicators(delta)
+	if _headshot_streak_timer > 0.0:
+		_headshot_streak_timer -= delta
+		if _headshot_streak_timer <= 0.0:
+			_headshot_streak = 0
 	
 func display_play_char_properties() -> void:
 	#player character properties
@@ -337,7 +348,7 @@ func _build_game_hud() -> void:
 	courier_res_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	courier_res_panel.offset_left = 24.0
 	courier_res_panel.offset_top = -114.0
-	courier_res_panel.offset_right = 276.0
+	courier_res_panel.offset_right = 460.0
 	courier_res_panel.offset_bottom = -86.0
 
 	var res_style := StyleBoxFlat.new()
@@ -352,7 +363,7 @@ func _build_game_hud() -> void:
 	courier_res_panel.add_theme_stylebox_override("panel", res_style)
 
 	courier_res_label = Label.new()
-	courier_res_label.text = "🪙 40 ДИН  ·  ⚙️ 4 ЗАП  [H] Повозка"
+	courier_res_label.text = "🪙 40 ДИН  ·  ⚙️ 4 ЗАП  ·  💣 3 [G]  ·  [H] Повозка"
 	courier_res_label.add_theme_font_size_override("font_size", 12)
 	courier_res_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.58, 0.95))
 	courier_res_panel.add_child(courier_res_label)
@@ -698,6 +709,30 @@ func _build_combat_feedback_ui() -> void:
 	hitmarker_ctrl.hide()
 	add_child(hitmarker_ctrl)
 
+	# Динамический прицел (реагирует на бег, прыжок, присед и отдачу)
+	dynamic_crosshair = Control.new()
+	dynamic_crosshair.name = "DynamicCrosshair"
+	dynamic_crosshair.set_anchors_preset(Control.PRESET_CENTER)
+	dynamic_crosshair.offset_left = -60.0
+	dynamic_crosshair.offset_top = -60.0
+	dynamic_crosshair.offset_right = 60.0
+	dynamic_crosshair.offset_bottom = 60.0
+	dynamic_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dynamic_crosshair.draw.connect(_draw_dynamic_crosshair)
+	add_child(dynamic_crosshair)
+
+	# Индикатор направления урона (багровый шеврон вокруг центра)
+	damage_dir_ctrl = Control.new()
+	damage_dir_ctrl.name = "DamageDirectionIndicator"
+	damage_dir_ctrl.set_anchors_preset(Control.PRESET_CENTER)
+	damage_dir_ctrl.offset_left = -130.0
+	damage_dir_ctrl.offset_top = -130.0
+	damage_dir_ctrl.offset_right = 130.0
+	damage_dir_ctrl.offset_bottom = 130.0
+	damage_dir_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	damage_dir_ctrl.draw.connect(_draw_damage_indicators)
+	add_child(damage_dir_ctrl)
+
 	# --- МЕМ "ТАК МНОГО ПИДРИЛ И ТАК МАЛО ПАТРОНОВ" ПРИ 0 ПАТРОНАХ ---
 	no_ammo_meme_panel = PanelContainer.new()
 	no_ammo_meme_panel.name = "NoAmmoMemePanel"
@@ -791,7 +826,112 @@ func _draw_hitmarker() -> void:
 	hitmarker_ctrl.draw_line(c + Vector2(-d, d), c + Vector2(-d - len, d + len), col, 2.0)
 	hitmarker_ctrl.draw_line(c + Vector2(d, d), c + Vector2(d + len, d + len), col, 2.0)
 
+func add_crosshair_bloom(amount: float) -> void:
+	_crosshair_bloom = minf(_crosshair_bloom + amount, 28.0)
+
+func _update_dynamic_crosshair(delta: float) -> void:
+	if not dynamic_crosshair:
+		return
+	var target_gap: float = 5.5
+	if play_char:
+		var spd: float = Vector2(play_char.velocity.x, play_char.velocity.z).length()
+		target_gap += clampf(spd * 1.15, 0.0, 14.0)
+		if not play_char.is_on_floor():
+			target_gap += 10.0
+		if play_char.get("state_machine") and play_char.state_machine.curr_state_name == "Crouch":
+			target_gap = maxf(3.0, target_gap - 2.5)
+	_crosshair_bloom = maxf(0.0, _crosshair_bloom - delta * 42.0)
+	target_gap += _crosshair_bloom
+	_crosshair_gap = lerpf(_crosshair_gap, target_gap, minf(1.0, delta * 18.0))
+	dynamic_crosshair.queue_redraw()
+
+func _draw_dynamic_crosshair() -> void:
+	if not dynamic_crosshair:
+		return
+	var c := Vector2(60.0, 60.0)
+	var g: float = _crosshair_gap
+	var ln: float = 7.5
+	var outline := Color(0.0, 0.0, 0.0, 0.72)
+	var col := Color(0.98, 0.96, 0.90, 0.90)
+	var dirs := [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]
+	for d: Vector2 in dirs:
+		var p1 := c + d * g
+		var p2 := c + d * (g + ln)
+		dynamic_crosshair.draw_line(p1, p2, outline, 3.2)
+		dynamic_crosshair.draw_line(p1, p2, col, 1.5)
+	dynamic_crosshair.draw_circle(c, 2.4, outline)
+	dynamic_crosshair.draw_circle(c, 1.4, col)
+
+func show_damage_direction(attacker_world_pos: Vector3) -> void:
+	_damage_indicators.append({"pos": attacker_world_pos, "alpha": 1.0})
+	if _damage_indicators.size() > 6:
+		_damage_indicators.remove_at(0)
+	if damage_dir_ctrl:
+		damage_dir_ctrl.queue_redraw()
+
+func _update_damage_indicators(delta: float) -> void:
+	if not damage_dir_ctrl:
+		return
+	if _damage_indicators.is_empty():
+		return
+	var i := _damage_indicators.size() - 1
+	while i >= 0:
+		_damage_indicators[i]["alpha"] = float(_damage_indicators[i]["alpha"]) - delta * 1.15
+		if float(_damage_indicators[i]["alpha"]) <= 0.0:
+			_damage_indicators.remove_at(i)
+		i -= 1
+	damage_dir_ctrl.queue_redraw()
+
+func _draw_damage_indicators() -> void:
+	if not damage_dir_ctrl or _damage_indicators.is_empty() or not play_char:
+		return
+	var cam := play_char.get("cam") as Camera3D
+	if not cam:
+		return
+	var cam_fwd := -cam.global_transform.basis.z
+	cam_fwd.y = 0.0
+	if cam_fwd.length_squared() < 0.001:
+		cam_fwd = Vector3.FORWARD
+	cam_fwd = cam_fwd.normalized()
+	var cam_right := cam.global_transform.basis.x
+	cam_right.y = 0.0
+	cam_right = cam_right.normalized()
+
+	var center := Vector2(130.0, 130.0)
+	var radius: float = 96.0
+	for ind: Dictionary in _damage_indicators:
+		var a_pos: Vector3 = ind["pos"]
+		var alpha: float = clampf(float(ind["alpha"]), 0.0, 1.0)
+		var to_att := a_pos - play_char.global_position
+		to_att.y = 0.0
+		if to_att.length_squared() < 0.001:
+			continue
+		to_att = to_att.normalized()
+		var rel_fwd: float = cam_fwd.dot(to_att)
+		var rel_right: float = cam_right.dot(to_att)
+		# В экранных координатах: 0 rad = вверх (-Y)
+		var screen_angle: float = atan2(rel_right, rel_fwd)
+		var dir_2d := Vector2(sin(screen_angle), -cos(screen_angle))
+		var perp := Vector2(-dir_2d.y, dir_2d.x)
+		var tip := center + dir_2d * (radius + 14.0)
+		var base_l := center + dir_2d * radius - perp * 16.0
+		var base_r := center + dir_2d * radius + perp * 16.0
+		var col := Color(0.88, 0.08, 0.08, alpha * 0.92)
+		damage_dir_ctrl.draw_colored_polygon(PackedVector2Array([tip, base_l, base_r]), col)
+
 func show_headshot_feedback() -> void:
+	_headshot_streak += 1
+	_headshot_streak_timer = 6.5
+	if headshot_label:
+		if _headshot_streak >= 2:
+			headshot_label.text = "⚡ В ГОЛОВУ! СЕРИЯ x%d" % _headshot_streak
+		else:
+			headshot_label.text = "⚡ В ГОЛОВУ! x2.5"
+	if _headshot_streak >= 3 and _headshot_streak % 3 == 0 and play_char:
+		if play_char.has_method("add_dinars"):
+			play_char.add_dinars(15)
+		show_toast("🎯 СНАЙПЕРСКАЯ СЕРИЯ x%d! +15 ДИНАР" % _headshot_streak, Color(1.0, 0.85, 0.25), 2.2)
+
 	if headshot_audio:
 		headshot_audio.pitch_scale = randf_range(0.98, 1.02)
 		headshot_audio.play()
@@ -874,7 +1014,8 @@ func round_to_3_decimals(value: float) -> float:
 
 func _on_resources_changed(new_dinars: int, new_parts: int) -> void:
 	if courier_res_label:
-		courier_res_label.text = "🪙 %d ДИН  ·  ⚙️ %d ЗАП  [H] Повозка" % [new_dinars, new_parts]
+		var gren: int = int(play_char.get("grenades")) if play_char and play_char.get("grenades") != null else 0
+		courier_res_label.text = "🪙 %d ДИН  ·  ⚙️ %d ЗАП  ·  💣 %d [G]  ·  [H] Повозка" % [new_dinars, new_parts, gren]
 
 func _update_durability_display(resource: WeaponResource) -> void:
 	if not resource or not weapon_durability_label or not weapon_durability_bar:
@@ -963,9 +1104,10 @@ func _update_atmosphere_vignette(delta: float) -> void:
 	elif low_hp_alpha > 0.02:
 		atmosphere_vignette.modulate = Color(0.78, 0.05, 0.04, low_hp_alpha)
 	elif storm_alpha > 0.02:
-		atmosphere_vignette.modulate = Color(0.84, 0.60, 0.30, storm_alpha)
+		atmosphere_vignette.modulate = Color(0.75, 0.50, 0.26, storm_alpha)
 	else:
-		atmosphere_vignette.modulate = Color(1.0, 1.0, 1.0, 0.0)
+		# Тонкая кинематографичная виньетка пустоши
+		atmosphere_vignette.modulate = Color(0.02, 0.01, 0.01, 0.24)
 
 func _connect_caravan() -> void:
 	await get_tree().process_frame
@@ -1332,7 +1474,7 @@ func _init_blood_textures() -> void:
 				var noise_r: float = base_radius * (1.0 + 0.35 * sin(angle * 5.0 + float(pattern)) + 0.22 * cos(angle * 3.0))
 				if d <= noise_r:
 					var edge_alpha: float = clampf((noise_r - d) / 2.5, 0.0, 1.0)
-					var col := Color(randf_range(0.72, 0.92), 0.02, 0.035, edge_alpha * 0.92)
+					var col := Color(randf_range(0.32, 0.52), 0.012, 0.018, edge_alpha * 0.94)
 					img.set_pixel(x, y, col)
 
 		# Стекающая вниз струйка капли (на некоторых текстурах)
@@ -1347,7 +1489,7 @@ func _init_blood_textures() -> void:
 					var d_tail: float = absf(float(dx)) / drip_w
 					if d_tail <= 1.0:
 						var a: float = (1.0 - d_tail) * (1.0 - (float(dy) / float(drip_len)) * 0.45)
-						img.set_pixel(px, py, Color(0.78, 0.02, 0.03, a * 0.9))
+						img.set_pixel(px, py, Color(0.38, 0.012, 0.018, a * 0.92))
 
 		# Мелкие сателлитные брызги вокруг
 		for s: int in range(6):
@@ -1358,7 +1500,7 @@ func _init_blood_textures() -> void:
 			for sy: int in range(maxi(0, int(sat_pos.y - sat_r)), mini(size, int(sat_pos.y + sat_r + 1))):
 				for sx: int in range(maxi(0, int(sat_pos.x - sat_r)), mini(size, int(sat_pos.x + sat_r + 1))):
 					if Vector2(float(sx), float(sy)).distance_to(sat_pos) <= sat_r:
-						img.set_pixel(sx, sy, Color(0.82, 0.015, 0.03, 0.88))
+						img.set_pixel(sx, sy, Color(0.42, 0.01, 0.015, 0.90))
 
 		_blood_textures.append(ImageTexture.create_from_image(img))
 

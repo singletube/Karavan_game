@@ -13,6 +13,7 @@ signal enemy_died
 # --- Параметры движения и боя ---
 const GRAVITY       := 20.0
 const CHASE_RANGE   := 150.0 # Дальний радиус обнаружения каравана для раннего марша
+const GoreGibClass  := preload("res://scripts/gore_gib.gd")
 
 var move_speed      : float = 3.2
 var max_hp          : int   = 75
@@ -58,6 +59,11 @@ var attack_timer    : float = 0.4 # Небольшая начальная пау
 var is_winding_up   : bool  = false
 var hurt_timer      := 0.0
 var walk_timer      := 0.0
+var _last_hit_was_headshot : bool    = false
+var _last_hit_dir          : Vector3 = Vector3.ZERO
+var _last_hit_pos          : Vector3 = Vector3.ZERO
+var _last_hit_damage       : int     = 0
+static var _hitstop_active : bool    = false
 var walk_frame_i    := 0
 var is_dead         := false
 var is_dormant      : bool = false
@@ -548,7 +554,8 @@ func _attack_melee() -> void:
 		var reach_bonus: float = 3.6 if player.is_in_group("caravan") else 0.8
 		var dist: float = global_position.distance_to(player.global_position)
 		if dist <= attack_reach + reach_bonus:
-			player.take_damage(attack_dmg)
+			var h_dir := (player.global_position - global_position).normalized()
+			player.take_damage(attack_dmg, h_dir, global_position)
 
 func _attack_spitter() -> void:
 	# Дальняя атака ядом: не нужно подходить вплотную
@@ -559,7 +566,8 @@ func _attack_spitter() -> void:
 		var reach_bonus: float = 4.2 if player.is_in_group("caravan") else 2.2
 		var dist: float = global_position.distance_to(player.global_position)
 		if dist <= attack_reach + reach_bonus:
-			player.take_damage(attack_dmg)
+			var h_dir := (player.global_position - global_position).normalized()
+			player.take_damage(attack_dmg, h_dir, global_position)
 
 func _attack_screamer() -> void:
 	# АОЕ звуковая волна: урон всем игрокам и каравану в радиусе досягаемости
@@ -572,7 +580,8 @@ func _attack_screamer() -> void:
 			var dist: float = global_position.distance_to((p as Node3D).global_position)
 			if dist <= attack_reach + 0.5:
 				if p.has_method("take_damage"):
-					p.take_damage(attack_dmg)
+					var h_dir := ((p as Node3D).global_position - global_position).normalized()
+					p.take_damage(attack_dmg, h_dir, global_position)
 
 	var caravans: Array = get_tree().get_nodes_in_group("caravan")
 	for c: Node in caravans:
@@ -597,9 +606,12 @@ func _attack_exploder() -> void:
 	for p: Node in players:
 		if p is Node3D and is_instance_valid(p) and not (p.get("is_dead") == true):
 			var dist: float = global_position.distance_to((p as Node3D).global_position)
+			if dist <= 22.0 and p.has_method("add_camera_shake"):
+				p.add_camera_shake(clampf(1.0 - dist / 22.0, 0.2, 1.0) * 0.48, 0.38)
 			if dist <= exp_radius:
 				if p.has_method("take_damage"):
-					p.take_damage(attack_dmg)
+					var h_dir := ((p as Node3D).global_position - global_position).normalized()
+					p.take_damage(attack_dmg, h_dir, global_position)
 
 	var caravans: Array = get_tree().get_nodes_in_group("caravan")
 	for c: Node in caravans:
@@ -716,6 +728,10 @@ func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_positio
 
 	var is_headshot := is_headshot_hit(hit_position)
 	var final_amount: int = int(round(amount * 2.5)) if is_headshot else amount
+	_last_hit_was_headshot = is_headshot
+	_last_hit_dir = hit_direction
+	_last_hit_pos = hit_position
+	_last_hit_damage = final_amount
 
 	# Если урон нанес клиент в мультиплеере, перенаправляем запрос на авторитетный сервер
 	if is_inside_tree() and multiplayer and multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
@@ -868,32 +884,32 @@ func projectile_hit(damage: float, hit_direction: Vector3 = Vector3.ZERO, hit_po
 func _spawn_headshot_blood(pos: Vector3, hit_direction: Vector3) -> void:
 	if not is_inside_tree() or not get_tree() or not get_parent():
 		return
-	_spawn_hit_blood(pos, hit_direction)
+	_spawn_hit_blood(pos, hit_direction, true)
 	var p := CPUParticles3D.new()
 	p.name = "HeadshotSparks"
 	p.emitting = false
 	p.one_shot = true
 	p.explosiveness = 1.0
-	p.amount = 28
-	p.lifetime = 0.5
+	p.amount = 34
+	p.lifetime = 0.55
 	p.visibility_aabb = AABB(Vector3(-2.0, -2.0, -2.0), Vector3(4.0, 4.0, 4.0))
 	var spray_direction := Vector3.UP
 	if hit_direction.length_squared() > 0.01:
 		spray_direction += -hit_direction.normalized() * 0.6
 	p.direction = spray_direction.normalized()
-	p.spread = 55.0
-	p.initial_velocity_min = 4.0
-	p.initial_velocity_max = 8.0
-	p.gravity = Vector3(0.0, -12.0, 0.0)
-	p.color = Color(1.0, 0.85, 0.25, 1.0)
-	p.scale_amount_min = 1.8
-	p.scale_amount_max = 3.0
+	p.spread = 58.0
+	p.initial_velocity_min = 4.5
+	p.initial_velocity_max = 9.2
+	p.gravity = Vector3(0.0, -13.0, 0.0)
+	p.color = Color(1.0, 0.72, 0.18, 1.0)
+	p.scale_amount_min = 1.6
+	p.scale_amount_max = 2.8
 
 	var spark_material := StandardMaterial3D.new()
-	spark_material.albedo_color = Color(1.0, 0.9, 0.3, 1.0)
+	spark_material.albedo_color = Color(1.0, 0.78, 0.25, 1.0)
 	spark_material.emission_enabled = true
-	spark_material.emission = Color(1.0, 0.8, 0.2, 1.0)
-	spark_material.emission_energy_multiplier = 4.0
+	spark_material.emission = Color(1.0, 0.65, 0.15, 1.0)
+	spark_material.emission_energy_multiplier = 4.5
 
 	var spark_mesh := SphereMesh.new()
 	spark_mesh.radius = 0.025
@@ -908,7 +924,7 @@ func _spawn_headshot_blood(pos: Vector3, hit_direction: Vector3) -> void:
 	var timer := get_tree().create_timer(p.lifetime + 0.1)
 	timer.timeout.connect(func(): if is_instance_valid(p): p.queue_free())
 
-func _spawn_hit_blood(pos: Vector3, hit_direction: Vector3) -> void:
+func _spawn_hit_blood(pos: Vector3, hit_direction: Vector3, intense: bool = false) -> void:
 	if not is_inside_tree() or not get_tree() or not get_parent():
 		return
 	var p := CPUParticles3D.new()
@@ -916,26 +932,28 @@ func _spawn_hit_blood(pos: Vector3, hit_direction: Vector3) -> void:
 	p.emitting = false
 	p.one_shot = true
 	p.explosiveness = 1.0
-	p.amount = 24
-	p.lifetime = 0.7
-	p.visibility_aabb = AABB(Vector3(-2.0, -2.0, -2.0), Vector3(4.0, 4.0, 4.0))
-	var spray_direction := Vector3.UP
+	p.amount = 38 if intense else 26
+	p.lifetime = 0.78 if intense else 0.65
+	p.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
+	var spray_direction := Vector3.UP * 0.45
 	if hit_direction.length_squared() > 0.01:
-		spray_direction += -hit_direction.normalized() * 0.55
+		# Кровь брызжет и назад к стрелку, и на вылет
+		spray_direction += hit_direction.normalized() * 0.85
 	p.direction = spray_direction.normalized()
-	p.spread = 38.0
-	p.initial_velocity_min = 3.0
-	p.initial_velocity_max = 6.0
-	p.gravity = Vector3(0.0, -10.0, 0.0)
-	p.color = Color(0.8, 0.015, 0.035, 1.0)
+	p.spread = 46.0 if intense else 36.0
+	p.initial_velocity_min = 3.8 if intense else 2.8
+	p.initial_velocity_max = 8.4 if intense else 6.2
+	p.gravity = Vector3(0.0, -11.5, 0.0)
+	p.color = Color(0.42, 0.01, 0.015, 1.0)
 	p.scale_amount_min = 1.5
-	p.scale_amount_max = 2.5
+	p.scale_amount_max = 2.8 if intense else 2.2
 	var droplet_material := StandardMaterial3D.new()
-	droplet_material.albedo_color = Color(0.8, 0.015, 0.035, 1.0)
-	droplet_material.roughness = 0.35
+	droplet_material.albedo_color = Color(0.42, 0.01, 0.015, 1.0)
+	droplet_material.roughness = 0.12
+	droplet_material.metallic = 0.08
 	var droplet_mesh := SphereMesh.new()
-	droplet_mesh.radius = 0.03
-	droplet_mesh.height = 0.06
+	droplet_mesh.radius = 0.032
+	droplet_mesh.height = 0.064
 	droplet_mesh.material = droplet_material
 	# CPUParticles3D uses `mesh`; `draw_pass_1` belongs to GPUParticles3D.
 	p.mesh = droplet_mesh
@@ -946,6 +964,58 @@ func _spawn_hit_blood(pos: Vector3, hit_direction: Vector3) -> void:
 	var timer := get_tree().create_timer(p.lifetime + 0.1)
 	timer.timeout.connect(func(): if is_instance_valid(p): p.queue_free())
 
+	# Облачко тёмно-багрового кровавого аэрозоля
+	var s_fx := _get_sand_fx()
+	if s_fx and s_fx.get("tex_sand_puff"):
+		var mist := CPUParticles3D.new()
+		mist.name = "BloodMist"
+		mist.emitting = false
+		mist.one_shot = true
+		mist.explosiveness = 0.95
+		mist.amount = 8 if intense else 5
+		mist.lifetime = 0.45
+		mist.direction = spray_direction.normalized()
+		mist.spread = 55.0
+		mist.initial_velocity_min = 1.2
+		mist.initial_velocity_max = 3.0
+		mist.gravity = Vector3(0.0, -1.5, 0.0)
+		mist.scale_amount_min = 0.7
+		mist.scale_amount_max = 1.4
+		var grad := Gradient.new()
+		grad.colors = PackedColorArray([Color(0.45, 0.02, 0.03, 0.65), Color(0.28, 0.01, 0.015, 0.0)])
+		grad.offsets = PackedFloat32Array([0.0, 1.0])
+		mist.color_ramp = grad
+		var m_mat := StandardMaterial3D.new()
+		m_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m_mat.vertex_color_use_as_albedo = true
+		m_mat.albedo_texture = s_fx.tex_sand_puff
+		m_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m_mat.billboard_keep_scale = true
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.75, 0.75)
+		qm.material = m_mat
+		mist.mesh = qm
+		get_parent().add_child(mist)
+		mist.global_position = pos
+		mist.restart()
+		mist.emitting = true
+		var t_mist := get_tree().create_timer(mist.lifetime + 0.1)
+		t_mist.timeout.connect(func(): if is_instance_valid(mist): mist.queue_free())
+
+func _trigger_kill_hitstop() -> void:
+	if _hitstop_active or not is_inside_tree() or get_tree().paused:
+		return
+	if multiplayer.has_multiplayer_peer() and not multiplayer.get_peers().is_empty():
+		return
+	_hitstop_active = true
+	Engine.time_scale = 0.28
+	var t := get_tree().create_timer(0.038, true, false, true)
+	t.timeout.connect(func():
+		Engine.time_scale = 1.0
+		_hitstop_active = false
+	)
+
 func _die() -> void:
 	if is_dead:
 		return
@@ -954,10 +1024,39 @@ func _die() -> void:
 	velocity = Vector3.ZERO
 	shape.disabled = true
 
+	var is_overkill: bool = (health <= -30 or _last_hit_damage >= 55 or zombie_type == "Exploder")
+	if _last_hit_was_headshot and cyborg_model_3d and cyborg_model_3d.visible and cyborg_model_3d.has_method("decapitate"):
+		cyborg_model_3d.decapitate()
+
 	if cyborg_model_3d and cyborg_model_3d.visible:
 		cyborg_model_3d.update_animation(0.0, false, 0.0, false, false, true)
 
 	enemy_died.emit()
+
+	if is_inside_tree() and get_parent():
+		if _last_hit_was_headshot:
+			var head_pt := _last_hit_pos if _last_hit_pos != Vector3.ZERO else global_position + Vector3(0.0, 1.65, 0.0)
+			GoreGibClass.spawn_burst(get_parent(), head_pt, _last_hit_dir, 9, true, false)
+			_spawn_headshot_blood(head_pt, _last_hit_dir)
+			_trigger_kill_hitstop()
+		elif is_overkill:
+			GoreGibClass.spawn_burst(get_parent(), global_position + Vector3(0.0, 1.0, 0.0), _last_hit_dir, 12, false, true)
+			_trigger_kill_hitstop()
+		else:
+			GoreGibClass.spawn_burst(get_parent(), global_position + Vector3(0.0, 1.0, 0.0), _last_hit_dir, 4, false, false)
+
+	# Брызги крови на визор игрока при близком убийстве в стиле DOOM 2016
+	if is_inside_tree():
+		for p in get_tree().get_nodes_in_group("player"):
+			if p is Node3D and is_instance_valid(p) and not (p.get("is_dead") == true):
+				var p_dist: float = global_position.distance_to((p as Node3D).global_position)
+				var threshold: float = 7.5 if (is_overkill or _last_hit_was_headshot) else 4.5
+				if p_dist <= threshold:
+					var hud_n := p.get_node_or_null("HUD")
+					if hud_n and hud_n.has_method("add_screen_blood_splatter"):
+						hud_n.add_screen_blood_splatter(randi_range(2, 5))
+					if p.has_method("add_camera_shake"):
+						p.add_camera_shake(0.18, 0.16)
 
 	# Награда курьеру (динары и редкие запчасти) на сервере / в одиночке
 	if is_inside_tree() and (not multiplayer.has_multiplayer_peer() or multiplayer.is_server()):
@@ -968,10 +1067,14 @@ func _die() -> void:
 				p.grant_combat_loot(dinar_reward, part_reward)
 
 	# Растекающаяся лужа крови под телом поверженного киборга
-	var pool_scale: float = 2.4 if zombie_type == "Brute" else 1.65
+	var pool_scale: float = 2.8 if zombie_type == "Brute" else 2.1
 	var s_fx := _get_sand_fx()
 	if s_fx:
 		s_fx.add_blood_pool(global_position, pool_scale)
+		if is_overkill:
+			for k in range(3):
+				var ang := float(k) * (TAU / 3.0) + randf_range(-0.3, 0.3)
+				s_fx.add_blood_splatter(global_position + Vector3(cos(ang) * 1.4, 0.0, sin(ang) * 1.4), _last_hit_dir, 1.4)
 
 	if die_sound:
 		die_sound.play()

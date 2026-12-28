@@ -70,6 +70,7 @@ func _refresh_wallet_label() -> void:
 		return
 	var d: int = int(current_player.get("dinars")) if current_player and current_player.get("dinars") != null else 0
 	var p: int = int(current_player.get("scrap_parts")) if current_player and current_player.get("scrap_parts") != null else 0
+	var g: int = int(current_player.get("grenades")) if current_player and current_player.get("grenades") != null else 0
 	var caravan := get_tree().get_first_node_in_group("caravan")
 	var c_str: String = "Без груза"
 	if caravan and caravan.get("active_contract") is Dictionary:
@@ -78,7 +79,7 @@ func _refresh_wallet_label() -> void:
 			c_str = "%s (%d кг)" % [str(ct.get("title", "Груз")), int(ct.get("weight_kg", 0))]
 		elif ct.get("completed", false):
 			c_str = "Порожняком (груз сдан)"
-	wallet_label.text = "🪙 %d ДИН  ·  ⚙️ %d ЗАП  |  📦 %s" % [d, p, c_str]
+	wallet_label.text = "🪙 %d ДИН  ·  ⚙️ %d ЗАП  ·  💣 %d  |  📦 %s" % [d, p, g, c_str]
 
 func _recenter_panel() -> void:
 	if not panel or not is_inside_tree():
@@ -249,6 +250,21 @@ func _add_trader_items() -> void:
 					current_player.health_changed.emit(100)
 				if current_player.has_method("notify_hud"):
 					current_player.notify_hud("ЗДОРОВЬЕ ВОССТАНОВЛЕНО ДО 100 HP!", Color(0.3, 1.0, 0.45))
+			_populate_content(current_npc_type)
+	)
+
+	_create_action_card(
+		"💣 Связка осколочных гранат (+2) — 30 ДИН.",
+		"Мощный взрыв по площади (8.5м) против толпы киборгов. Бросок на [G].",
+		"КУПИТЬ (30 🪙)",
+		Color(1.0, 0.42, 0.25),
+		func():
+			if not _try_spend(30):
+				return
+			if current_player and current_player.has_method("add_grenades"):
+				current_player.add_grenades(2)
+			if current_player and current_player.has_method("notify_hud"):
+				current_player.notify_hud("💣 КУПЛЕНО +2 ГРАНАТЫ! БРОСОК НА [G]", Color(1.0, 0.55, 0.25))
 			_populate_content(current_npc_type)
 	)
 

@@ -73,6 +73,12 @@ var state : String
 @onready var input_management_component: InputManagementComponent = %InputManagementComponent
 
 var _cam_pitch : float = 0.0
+var _shake_intensity : float = 0.0
+var _shake_duration : float = 0.0
+var _shake_timer : float = 0.0
+var _last_shake_h : float = 0.0
+var _last_shake_v : float = 0.0
+var _last_shake_roll : float = 0.0
 
 func _ready() -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED) #set mouse mode as captured
@@ -109,6 +115,41 @@ func _process(delta : float) -> void:
 	zoom()
 	
 	mouse_mode()
+	
+	_process_camera_shake(delta)
+
+func add_camera_shake(intensity: float, duration: float = 0.25) -> void:
+	if intensity <= 0.0 or duration <= 0.0:
+		return
+	if _shake_timer <= 0.0 or intensity >= _shake_intensity * 0.65:
+		_shake_intensity = maxf(_shake_intensity, intensity)
+		_shake_duration = maxf(duration, 0.05)
+		_shake_timer = _shake_duration
+
+func _process_camera_shake(delta: float) -> void:
+	if not camera:
+		return
+	# Снимаем прошлое смещение тряски, чтобы не конфликтовать с bob() и tilt()
+	camera.h_offset -= _last_shake_h
+	camera.v_offset -= _last_shake_v
+	camera.rotation.z -= _last_shake_roll
+	_last_shake_h = 0.0
+	_last_shake_v = 0.0
+	_last_shake_roll = 0.0
+
+	if _shake_timer > 0.0:
+		_shake_timer = maxf(0.0, _shake_timer - delta)
+		var decay: float = (_shake_timer / maxf(_shake_duration, 0.01))
+		decay = decay * decay
+		var amp: float = _shake_intensity * decay
+		_last_shake_h = randf_range(-amp, amp) * 0.14
+		_last_shake_v = randf_range(-amp, amp) * 0.14
+		_last_shake_roll = randf_range(-amp, amp) * 0.045
+		camera.h_offset += _last_shake_h
+		camera.v_offset += _last_shake_v
+		camera.rotation.z += _last_shake_roll
+		if _shake_timer <= 0.0:
+			_shake_intensity = 0.0
 	
 func tilt(delta : float) -> void:
 	if state != "Fly" and state != "Slide" and state != "Wallrun":

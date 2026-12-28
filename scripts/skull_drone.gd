@@ -28,6 +28,8 @@ var hover_time              : float = 0.0
 # --- Сканирование и звуковые эффекты ---
 var scan_sound_timer        : float = 0.0
 var scan_check_timer        : float = 0.0
+var scan_wake_timer         : float = 0.0
+var _wake_toast_cd          : float = 0.0
 
 # --- Узлы модели и аудио ---
 var model                   : Node3D = null
@@ -188,7 +190,8 @@ func _process_orbit_and_scan(delta: float) -> void:
 		var can_scan: bool = dist_to_look <= 34.0 and not is_fleeing
 		_set_scanning(can_scan)
 
-	# Звуковое сопровождение активного сканирования
+	# Звуковое сопровождение и тактическое пробуждение спящих при активном сканировании
+	_wake_toast_cd = maxf(0.0, _wake_toast_cd - delta)
 	if is_scanning:
 		scan_sound_timer += delta
 		if scan_sound_timer >= 0.85:
@@ -196,6 +199,32 @@ func _process_orbit_and_scan(delta: float) -> void:
 			if scan_audio and scan_audio.stream:
 				scan_audio.pitch_scale = randf_range(0.96, 1.04)
 				scan_audio.play()
+
+		scan_wake_timer += delta
+		if scan_wake_timer >= 2.4:
+			scan_wake_timer = 0.0
+			_pulse_wake_dormant_enemies(center_pos)
+	else:
+		scan_wake_timer = 0.0
+
+func _pulse_wake_dormant_enemies(center_pos: Vector3) -> void:
+	if not is_inside_tree():
+		return
+	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
+		return
+	var woke_any: bool = false
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if e is Node3D and is_instance_valid(e) and e.get("is_dormant") == true:
+			var en := e as Node3D
+			if en.global_position.distance_to(center_pos) <= 30.0 or en.global_position.distance_to(global_position) <= 30.0:
+				if e.has_method("wake_up"):
+					e.wake_up(true)
+					woke_any = true
+	if woke_any and _wake_toast_cd <= 0.0:
+		_wake_toast_cd = 8.0
+		for p in get_tree().get_nodes_in_group("player"):
+			if is_instance_valid(p) and p.has_method("notify_hud"):
+				p.notify_hud("⚠️ ДРОН-ЧЕРЕП ПРОБУДИЛ СПЯЩИХ КИБОРГОВ!", Color(1.0, 0.35, 0.25))
 
 func _set_scanning(val: bool) -> void:
 	if is_scanning == val:

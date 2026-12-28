@@ -1,21 +1,21 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
-// Цвета песка
-uniform vec3 sand_light  : source_color = vec3(0.96, 0.84, 0.58);
-uniform vec3 sand_mid    : source_color = vec3(0.82, 0.66, 0.38);
-uniform vec3 sand_dark   : source_color = vec3(0.62, 0.46, 0.22);
+// Цвета песка (выжженная реалистичная пустошь)
+uniform vec3 sand_light  : source_color = vec3(0.64, 0.54, 0.40);
+uniform vec3 sand_mid    : source_color = vec3(0.48, 0.39, 0.28);
+uniform vec3 sand_dark   : source_color = vec3(0.30, 0.23, 0.16);
 
 // Цвета биомов (Красный каньон и Выжженная кибер-пустошь)
-uniform vec3 canyon_light : source_color = vec3(0.84, 0.48, 0.30);
-uniform vec3 canyon_mid   : source_color = vec3(0.66, 0.34, 0.20);
-uniform vec3 canyon_dark  : source_color = vec3(0.42, 0.19, 0.12);
+uniform vec3 canyon_light : source_color = vec3(0.56, 0.27, 0.18);
+uniform vec3 canyon_mid   : source_color = vec3(0.38, 0.17, 0.11);
+uniform vec3 canyon_dark  : source_color = vec3(0.20, 0.09, 0.06);
 
-uniform vec3 ash_light    : source_color = vec3(0.40, 0.38, 0.36);
-uniform vec3 ash_mid      : source_color = vec3(0.25, 0.24, 0.24);
-uniform vec3 ash_dark     : source_color = vec3(0.13, 0.12, 0.13);
+uniform vec3 ash_light    : source_color = vec3(0.26, 0.25, 0.24);
+uniform vec3 ash_mid      : source_color = vec3(0.16, 0.15, 0.15);
+uniform vec3 ash_dark     : source_color = vec3(0.08, 0.08, 0.08);
 
-uniform vec3 road_color   : source_color = vec3(0.54, 0.42, 0.26);
+uniform vec3 road_color   : source_color = vec3(0.34, 0.26, 0.18);
 
 // Масштаб: 1 единица мира = 1.0 / texture_scale тайлов
 uniform float texture_scale       : hint_range(0.01, 2.0) = 0.25;
@@ -108,9 +108,13 @@ void fragment() {
 	vec3 col = mix(b_dark, b_mid, smoothstep(0.2, 0.6, macro));
 	col      = mix(col, b_light, smoothstep(0.35, 0.75, r) * 0.65);
 
-	// Мелкий гравий / тёмные пятна
-	float spots = smoothstep(0.82, 0.88, fbm(uv * 0.8));
-	col = mix(col, b_dark * 0.7, spots * 0.35);
+	// Мелкий гравий / щебень / тёмные пятна гари и масла
+	float spots = smoothstep(0.80, 0.88, fbm(uv * 0.8));
+	float grit = vnoise(world_pos.xz * 7.5);
+	float scorch = smoothstep(0.66, 0.88, fbm(world_pos.xz * 0.06 + vec2(3.1, -5.4)));
+	col = mix(col, b_dark * 0.72, spots * 0.38);
+	col *= mix(0.88, 1.08, grit);
+	col = mix(col, b_dark * 0.45, scorch * 0.42);
 
 	// Утрамбованный тракт каравана по центру (X = 0) и колеи от колёс
 	float road_jitter = (fbm(vec2(world_pos.z * 0.045, 1.7)) - 0.5) * 1.1;
@@ -134,14 +138,17 @@ void fragment() {
 		col = mix(col, storm_dust, smoothstep(0.32, 0.85, drift) * sandstorm_intensity * 0.36);
 	}
 
-	// Рябь → нормаль (сглаженная на утрамбованной дороге)
+	// Рябь → нормаль (сглаженная на утрамбованной дороге, с микрозерном щебня)
 	float eff_ripple = ripple_strength * (1.0 - road_mask * 0.55);
 	vec3 n_ripple = ripple_normal(uv, eff_ripple);
 	vec3 n_dune   = ripple_normal(uv * 0.08, 0.3);
-	vec3 n_final  = normalize(mix(n_dune, n_ripple, 0.75));
+	float grit_dx = vnoise(world_pos.xz * 7.5 + vec2(0.08, 0.0)) - grit;
+	float grit_dz = vnoise(world_pos.xz * 7.5 + vec2(0.0, 0.08)) - grit;
+	vec3 n_grit   = normalize(vec3(-grit_dx * 1.4, -grit_dz * 1.4, 1.0));
+	vec3 n_final  = normalize(mix(mix(n_dune, n_ripple, 0.75), n_grit, 0.25));
 
 	ALBEDO       = col;
-	ROUGHNESS    = clamp(roughness_base - r * 0.18 + spots * 0.08 - glint * 0.35, 0.35, 1.0);
+	ROUGHNESS    = clamp(roughness_base - r * 0.14 + spots * 0.08 + (1.0 - grit) * 0.06 - glint * 0.25, 0.42, 1.0);
 	SPECULAR     = specular_amt;
 	NORMAL_MAP   = n_final * 0.5 + 0.5;
 	NORMAL_MAP_DEPTH = eff_ripple;

@@ -395,6 +395,12 @@ func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_positio
 		hit_sound.pitch_scale = randf_range(0.65, 0.85)
 		hit_sound.play()
 
+	if is_inside_tree():
+		for p in get_tree().get_nodes_in_group("player"):
+			if p is Node3D and is_instance_valid(p) and not (p.get("is_dead") == true):
+				if global_position.distance_to((p as Node3D).global_position) <= 12.0 and p.has_method("add_camera_shake"):
+					p.add_camera_shake(0.16, 0.18)
+
 	if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
 		sync_caravan_state.rpc(global_position, health, is_blocked, is_destroyed, walk_phase)
 
