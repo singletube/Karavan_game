@@ -4,8 +4,27 @@ var current_weapon : WeaponSlot
 var point_of_collision : Vector3 = Vector3.ZERO
 var rng : RandomNumberGenerator
 var _dry_fire_timer: float = 0.0
+var _jam_timer: float = 0.0
 
 @onready var weapon_manager : Node3D = %WeaponManager
+
+func _trigger_weapon_jam(is_broken: bool) -> void:
+	var now: float = Time.get_ticks_msec() / 1000.0
+	if now - _jam_timer < 0.45:
+		return
+	_jam_timer = now
+	weapon_manager.weapon_sound_management(preload("res://assets/audio/reload_click.wav"), 1.7)
+	if weapon_manager.hud and weapon_manager.hud.has_method("show_toast"):
+		var msg := "⚠️ ОРУЖИЕ СЛОМАНО! [T] ПОЧИНИТЬ (1 ЗАПЧ.)" if is_broken else "⚠️ КЛИН! ОРУЖИЕ ИЗНОШЕНО — [T] ПОЧИНИТЬ"
+		weapon_manager.hud.show_toast(msg, Color(1.0, 0.35, 0.25))
+
+func _alert_dormant_enemies_by_noise(noise_pos: Vector3, radius: float) -> void:
+	if not is_inside_tree():
+		return
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if e is Node3D and is_instance_valid(e) and e.get("is_dormant") == true:
+			if (e as Node3D).global_position.distance_to(noise_pos) <= radius and e.has_method("wake_up"):
+				e.wake_up(true)
 
 func _trigger_dry_fire_out_of_ammo() -> void:
 	var now: float = Time.get_ticks_msec() / 1000.0
@@ -32,6 +51,14 @@ func shoot() -> void:
 			if mag < res.nb_proj_shots_at_same_time and (res.all_ammo_in_mag or res_ammo <= 0):
 				_trigger_dry_fire_out_of_ammo()
 				return
+		if not is_inf:
+			if res.durability <= 0.0:
+				_trigger_weapon_jam(true)
+				return
+			if not is_chainsaw:
+				if (res.durability < 20.0 and randf() < 0.22) or (res.durability < 42.0 and randf() < 0.05):
+					_trigger_weapon_jam(false)
+					return
 
 	if !current_weapon.resources.is_shooting and (
 	#magazine isn't empty, and has >= ammo than the number of projectiles required for a shot
@@ -79,6 +106,10 @@ func shoot() -> void:
 					#call the fonction corresponding to the selected type
 					if current_weapon.resources.type == current_weapon.resources.TYPES.HITSCAN: hitscan_shot(point_of_collision)
 					elif current_weapon.resources.type == current_weapon.resources.TYPES.PROJECTILE: projectile_shot(point_of_collision)
+
+				if not is_inf_ammo and current_weapon.resources.has_method("get_wear_per_shot"):
+					current_weapon.resources.durability = maxf(0.0, current_weapon.resources.durability - current_weapon.resources.get_wear_per_shot())
+				_alert_dormant_enemies_by_noise(weapon_manager.global_position, 14.0 if current_weapon.resources.weapon_name == "Chainsaw" else 28.0)
 					
 				var player := weapon_manager.get_parent()
 				if player.has_method("play_legacy_muzzle_flash"):
@@ -165,7 +196,8 @@ func hitscan_shot(point_of_collision_hitscan : Vector3) -> void:
 		var distance_ratio := clampf(origin.distance_to(hit.position) / maxf(current_weapon.resources.max_range, 1.0), 0.0, 1.0)
 		var damage_curve: Curve = current_weapon.resources.damage_dropoff
 		var dropoff := damage_curve.sample(distance_ratio) if damage_curve else 1.0
-		var damage := maxf(1.0, current_weapon.resources.damage_per_proj * damage_scale * dropoff)
+		var cond_mult: float = current_weapon.resources.get_damage_multiplier() if current_weapon.resources.has_method("get_damage_multiplier") else 1.0
+		var damage := maxf(1.0, current_weapon.resources.damage_per_proj * damage_scale * dropoff * cond_mult)
 		if target.is_in_group("HitableObjects"):
 			damage /= 6.0
 		var was_headshot: bool = (collider is Node and (collider as Node).is_in_group("EnemiesHead"))
@@ -271,7 +303,8 @@ func projectile_shot(point_of_collision_projectile : Vector3) -> void:
 	#set projectile properties
 	proj_ins.global_transform = current_weapon.attack_point.global_transform
 	proj_ins.direction = projectile_direction
-	proj_ins.damage = current_weapon.resources.damage_per_proj
+	var cond_mult: float = current_weapon.resources.get_damage_multiplier() if current_weapon.resources.has_method("get_damage_multiplier") else 1.0
+	proj_ins.damage = current_weapon.resources.damage_per_proj * cond_mult
 	proj_ins.time_before_vanish = current_weapon.resources.proj_time_before_vanish
 	proj_ins.gravity_scale = current_weapon.resources.proj_gravity_val
 	proj_ins.is_explosive = current_weapon.resources.is_proj_explosive

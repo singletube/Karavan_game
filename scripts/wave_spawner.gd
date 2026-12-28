@@ -274,7 +274,7 @@ func _spawn_march_encounter(caravan: Node3D, boosted: bool) -> void:
 		var ey := DesertGenerator.get_height(ex, ez) + 0.8
 
 		var z_type := _pick_enemy_for_tier()
-		_spawn_single_enemy(z_type, Vector3(ex, ey, ez))
+		_spawn_single_enemy(z_type, Vector3(ex, ey, ez), "", randf() < 0.60)
 
 # Очистка зомби, отставших далеко позади каравана (караван ушел вперед по -Z)
 func _cleanup_stragglers(caravan: Node3D) -> void:
@@ -298,7 +298,10 @@ func _cleanup_stragglers(caravan: Node3D) -> void:
 							near_player = true
 							break
 				if not near_player:
-					if child.has_method("respawn_in_distance") and not child.get("is_dead"):
+					if child.get("is_dormant") == true:
+						child.queue_free()
+						enemies_alive = maxi(0, enemies_alive - 1)
+					elif child.has_method("respawn_in_distance") and not child.get("is_dead"):
 						child.respawn_in_distance()
 					else:
 						child.queue_free()
@@ -447,7 +450,7 @@ func spawn_dungeon_guardians(poi_node: Node, poi_type: String, world_pos: Vector
 			var offset := Vector3(randf_range(-3.0, 3.0), 0.0, randf_range(-3.0, 3.0))
 			var g_pos := world_pos + offset
 			g_pos.y = DesertGenerator.get_height(g_pos.x, g_pos.z) + 0.8
-			_spawn_single_enemy(z_type, g_pos, "Guardian_%s_%d" % [poi_type, _next_enemy_id()])
+			_spawn_single_enemy(z_type, g_pos, "Guardian_%s_%d" % [poi_type, _next_enemy_id()], randf() < 0.85)
 
 func _complete_assault() -> void:
 	wave_active = false
@@ -544,7 +547,7 @@ func sync_enemies_batch(batch: Array) -> void:
 		if e_node and is_instance_valid(e_node) and e_node.has_method("net_sync"):
 			e_node.net_sync(item[1], item[2], item[3], item[4], item[5], item[6] if item.size() > 6 else false)
 
-func _spawn_single_enemy(z_type: String, pos: Vector3, custom_name: String = "") -> void:
+func _spawn_single_enemy(z_type: String, pos: Vector3, custom_name: String = "", start_dormant: bool = false) -> void:
 	var enemy: CharacterBody3D = ENEMY_SCENE.instantiate() as CharacterBody3D
 	if not enemy:
 		return
@@ -561,16 +564,18 @@ func _spawn_single_enemy(z_type: String, pos: Vector3, custom_name: String = "")
 
 	enemies_container.add_child(enemy)
 	enemy.global_position = spawn_pos
+	if start_dormant and enemy.has_method("set_dormant"):
+		enemy.set_dormant(true)
 	enemies_alive += 1
 
 	if enemy.has_signal("enemy_died"):
 		enemy.enemy_died.connect(_on_enemy_died.bind(enemy))
 
 	if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
-		sync_spawn_enemy.rpc(enemy.name, z_type, spawn_pos)
+		sync_spawn_enemy.rpc(enemy.name, z_type, spawn_pos, start_dormant)
 
 @rpc("authority", "reliable")
-func sync_spawn_enemy(e_name: String, z_type: String, spawn_pos: Vector3) -> void:
+func sync_spawn_enemy(e_name: String, z_type: String, spawn_pos: Vector3, start_dormant: bool = false) -> void:
 	if enemies_container == null:
 		_setup_container()
 	if enemies_container.has_node(e_name):
@@ -583,6 +588,8 @@ func sync_spawn_enemy(e_name: String, z_type: String, spawn_pos: Vector3) -> voi
 	enemy.global_position = spawn_pos
 	enemies_container.add_child(enemy)
 	enemy.global_position = spawn_pos
+	if start_dormant and enemy.has_method("set_dormant"):
+		enemy.set_dormant(true)
 	enemies_alive += 1
 	if enemy.has_signal("enemy_died"):
 		enemy.enemy_died.connect(_on_enemy_died.bind(enemy))

@@ -11,27 +11,34 @@ const SND_PICKUP_PATH := "res://assets/audio/item_pickup.wav"
 enum LootType {
 	AMMO,
 	MEDKIT,
-	DONKEY_CARE
+	DONKEY_CARE,
+	SCRAP_PARTS,
+	DINARS_CACHE,
+	WEAPON_CACHE
 }
 
 # -------------------------------------------------------------------------
-# ФАБРИКА СЛУЧАЙНОГО НАБОРА ПРЕДМЕТОВ (ОТ 1 ДО 4 ШТУК В ДАНЖЕ)
+# ФАБРИКА СЛУЧАЙНОГО НАБОРА ПРЕДМЕТОВ (ОТ 2 ДО 4 ШТУК В ДАНЖЕ)
 # -------------------------------------------------------------------------
 static func spawn_dungeon_loot_set(parent: Node3D, dungeon_type: String) -> Array[Node3D]:
 	var items: Array[Node3D] = []
-	var count: int = randi_range(1, 4)
+	var count: int = randi_range(2, 4)
 
 	# Список доступных точек спавна в зависимости от архитектуры данжа
 	var spawn_points: Array[Vector3] = _get_dungeon_spawn_points(dungeon_type)
 	spawn_points.shuffle()
 
-	# Пул типов лута с честными весами
+	# Пул типов лута с акцентом на запчасти, динары и боезапас для вылазок
 	var loot_pool: Array[LootType] = [
 		LootType.AMMO,
 		LootType.MEDKIT,
 		LootType.DONKEY_CARE,
+		LootType.SCRAP_PARTS,
+		LootType.SCRAP_PARTS,
+		LootType.DINARS_CACHE,
+		LootType.DINARS_CACHE,
 		LootType.AMMO,
-		LootType.MEDKIT
+		LootType.WEAPON_CACHE
 	]
 
 	for i in range(mini(count, spawn_points.size())):
@@ -46,6 +53,12 @@ static func spawn_dungeon_loot_set(parent: Node3D, dungeon_type: String) -> Arra
 				item = create_medkit_pickup(p_pos)
 			LootType.DONKEY_CARE:
 				item = create_donkey_care_pickup(p_pos)
+			LootType.SCRAP_PARTS:
+				item = create_scrap_parts_pickup(p_pos)
+			LootType.DINARS_CACHE:
+				item = create_dinars_cache_pickup(p_pos)
+			LootType.WEAPON_CACHE:
+				item = create_weapon_cache_pickup(p_pos)
 
 		if item:
 			parent.add_child(item)
@@ -265,6 +278,116 @@ static func create_donkey_care_pickup(pos: Vector3) -> Node3D:
 
 	return root
 
+# =========================================================================
+# 4. ЗАПЧАСТИ (SCRAP PARTS PICKUP)
+# =========================================================================
+static func create_scrap_parts_pickup(pos: Vector3) -> Node3D:
+	var root := _create_pickup_base("ScrapPartsPickup", pos, LootType.SCRAP_PARTS, "[E] Взять запчасти (+3–5)")
+
+	var box_mesh := BoxMesh.new()
+	box_mesh.size = Vector3(0.46, 0.28, 0.34)
+	var mi := MeshInstance3D.new()
+	mi.mesh = box_mesh
+	mi.position = Vector3(0.0, 0.14, 0.0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.32, 0.26, 0.22)
+	mat.metallic = 0.88
+	mat.roughness = 0.42
+	mi.material_override = mat
+	root.add_child(mi)
+
+	var gear_mesh := CylinderMesh.new()
+	gear_mesh.top_radius = 0.14
+	gear_mesh.bottom_radius = 0.14
+	gear_mesh.height = 0.06
+	var mi_g := MeshInstance3D.new()
+	mi_g.mesh = gear_mesh
+	mi_g.position = Vector3(0.0, 0.30, 0.0)
+	var mat_g := StandardMaterial3D.new()
+	mat_g.albedo_color = Color(1.0, 0.58, 0.18)
+	mat_g.metallic = 0.75
+	mat_g.emission_enabled = true
+	mat_g.emission = Color(1.0, 0.52, 0.12) * 0.65
+	mi_g.material_override = mat_g
+	root.add_child(mi_g)
+
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.58, 0.18)
+	light.light_energy = 1.6
+	light.omni_range = 2.8
+	light.position = Vector3(0.0, 0.38, 0.0)
+	root.add_child(light)
+
+	return root
+
+# =========================================================================
+# 5. ТАЙНИК С ДИНАРАМИ (DINARS CACHE PICKUP)
+# =========================================================================
+static func create_dinars_cache_pickup(pos: Vector3) -> Node3D:
+	var root := _create_pickup_base("DinarsCachePickup", pos, LootType.DINARS_CACHE, "[E] Взять тайник с динарами")
+
+	var case_mesh := BoxMesh.new()
+	case_mesh.size = Vector3(0.36, 0.20, 0.26)
+	var mi := MeshInstance3D.new()
+	mi.mesh = case_mesh
+	mi.position = Vector3(0.0, 0.10, 0.0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.86, 0.68, 0.22)
+	mat.metallic = 0.92
+	mat.roughness = 0.24
+	mat.emission_enabled = true
+	mat.emission = Color(0.95, 0.78, 0.25) * 0.35
+	mi.material_override = mat
+	root.add_child(mi)
+
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.85, 0.25)
+	light.light_energy = 1.8
+	light.omni_range = 3.0
+	light.position = Vector3(0.0, 0.34, 0.0)
+	root.add_child(light)
+
+	return root
+
+# =========================================================================
+# 6. ОРУЖЕЙНЫЙ ТАЙНИК (WEAPON CACHE PICKUP)
+# =========================================================================
+static func create_weapon_cache_pickup(pos: Vector3) -> Node3D:
+	var root := _create_pickup_base("WeaponCachePickup", pos, LootType.WEAPON_CACHE, "[E] Оружейный тайник (ремонт 100% + патроны)")
+
+	var case_mesh := BoxMesh.new()
+	case_mesh.size = Vector3(0.68, 0.22, 0.34)
+	var mi := MeshInstance3D.new()
+	mi.mesh = case_mesh
+	mi.position = Vector3(0.0, 0.11, 0.0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.14, 0.20, 0.26)
+	mat.metallic = 0.82
+	mat.roughness = 0.35
+	mi.material_override = mat
+	root.add_child(mi)
+
+	var strip := BoxMesh.new()
+	strip.size = Vector3(0.69, 0.05, 0.35)
+	var mi_s := MeshInstance3D.new()
+	mi_s.mesh = strip
+	mi_s.position = Vector3(0.0, 0.14, 0.0)
+	var mat_s := StandardMaterial3D.new()
+	mat_s.albedo_color = Color(0.25, 0.90, 1.0)
+	mat_s.emission_enabled = true
+	mat_s.emission = Color(0.25, 0.90, 1.0) * 0.75
+	mi_s.material_override = mat_s
+	root.add_child(mi_s)
+
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.25, 0.90, 1.0)
+	light.light_energy = 1.9
+	light.omni_range = 3.2
+	light.position = Vector3(0.0, 0.38, 0.0)
+	root.add_child(light)
+
+	return root
+
 # -------------------------------------------------------------------------
 # ОБЩАЯ ЛОГИКА ПРЕДМЕТА (ПАРЯЩАЯ АНИМАЦИЯ, КОЛЛИЗИЯ И ПОДБОР)
 # -------------------------------------------------------------------------
@@ -376,6 +499,32 @@ func collect(player: Node) -> void:
 				ws.reduce_threat(25.0)
 			if player and player.has_method("notify_hud"):
 				player.notify_hud("🐴 ОСЁЛ НАКОРМЛЕН И ОТДОХНУЛ! (+150 HP КАРАВАНА)", Color(1.0, 0.85, 0.35))
+
+		3: # SCRAP_PARTS
+			var pts := randi_range(3, 5)
+			if player and player.has_method("add_parts"):
+				player.add_parts(pts)
+			if player and player.has_method("notify_hud"):
+				player.notify_hud("⚙️ НАЙДЕНО +%d ЗАПЧАСТЕЙ!" % pts, Color(1.0, 0.65, 0.25))
+
+		4: # DINARS_CACHE
+			var d := randi_range(35, 70)
+			if player and player.has_method("add_dinars"):
+				player.add_dinars(d)
+			if player and player.has_method("notify_hud"):
+				player.notify_hud("🪙 НАЙДЕНО +%d ДИНАР!" % d, Color(1.0, 0.88, 0.28))
+
+		5: # WEAPON_CACHE
+			if player:
+				var wm = player.get_node_or_null("WeaponManager")
+				if wm and wm.has_method("repair_current_weapon"):
+					wm.repair_current_weapon(100.0)
+				if player.has_method("add_ammo"):
+					player.add_ammo(45)
+				if player.has_method("add_parts"):
+					player.add_parts(2)
+				if player.has_method("notify_hud"):
+					player.notify_hud("🔫 ОРУЖЕЙНЫЙ ТАЙНИК! СТВОЛ ПОЧИНЕН И БОЕЗАПАС ПОПОЛНЕН", Color(0.35, 0.92, 1.0))
 
 	# Спавн золотистых искр подбора
 	var p := CPUParticles3D.new()

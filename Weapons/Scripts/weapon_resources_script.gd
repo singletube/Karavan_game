@@ -113,3 +113,41 @@ enum AXIS_TO_TILT_TYPES
 @export_group("Muzzle flash variables")
 @export var muzzle_flash_ref : PackedScene
 @export var show_muzzle_flash : bool
+
+@export_group("Durability & Upgrade variables")
+var durability : float = 100.0
+var max_durability : float = 100.0
+var upgrade_level : int = 0
+
+func get_durability_ratio() -> float:
+	return clampf(durability / maxf(max_durability, 1.0), 0.0, 1.0)
+
+func get_wear_per_shot() -> float:
+	var base: float = 0.5
+	match weapon_name:
+		"AssaultRifle":
+			base = 0.35
+		"Pistol":
+			base = 0.65
+		"Shotgun":
+			base = 1.15
+		"SniperRifle":
+			base = 1.45
+		"RocketLauncher":
+			base = 2.2
+		"Chainsaw":
+			base = 0.16
+	return base * maxf(0.45, 1.0 - float(upgrade_level) * 0.15)
+
+func get_damage_multiplier() -> float:
+	var upgrade_mult: float = 1.0 + float(upgrade_level) * 0.20
+	var ratio: float = get_durability_ratio()
+	var cond_mult: float = 1.0 if ratio >= 0.50 else (0.85 if ratio >= 0.20 else 0.65)
+	return upgrade_mult * cond_mult
+
+func repair(amount: float) -> void:
+	durability = minf(max_durability, durability + amount)
+
+func reset_runtime_state() -> void:
+	durability = max_durability
+	upgrade_level = 0

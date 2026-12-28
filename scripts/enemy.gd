@@ -60,6 +60,9 @@ var hurt_timer      := 0.0
 var walk_timer      := 0.0
 var walk_frame_i    := 0
 var is_dead         := false
+var is_dormant      : bool = false
+var wake_up_timer   : float = 0.0
+var _dormant_scan_timer: float = 0.0
 var player          : Node3D = null
 
 # --- Сетевая интерполяция для клиентов ---
@@ -70,7 +73,7 @@ var remote_is_atk   : bool = false
 var remote_is_hurt  : bool = false
 var remote_windup   : bool = false
 
-enum EnemyState { IDLE, CHASE, ATTACK, DEAD }
+enum EnemyState { IDLE, CHASE, ATTACK, DEAD, DORMANT }
 var state : EnemyState = EnemyState.IDLE
 
 func net_sync(pos: Vector3, rot_y: float, spd: float, is_atk: bool, is_hurt: bool, windup: bool = false) -> void:
@@ -82,6 +85,7 @@ func net_sync(pos: Vector3, rot_y: float, spd: float, is_atk: bool, is_hurt: boo
 	remote_windup = windup
 
 func _ready() -> void:
+	add_to_group("enemy")
 	if cyborg_model_3d:
 		cyborg_model_3d.hide()
 	_init_zombie_type()
@@ -181,8 +185,37 @@ func _physics_process(delta: float) -> void:
 			rotation.y = lerp_angle(rotation.y, target_rot_y, minf(delta * 16.0, 1.0))
 
 		if cyborg_model_3d and cyborg_model_3d.visible:
-			cyborg_model_3d.update_animation(delta, remote_spd > 0.1, remote_spd, remote_is_atk, remote_is_hurt, false, remote_windup)
+			cyborg_model_3d.update_animation(delta, remote_spd > 0.1, remote_spd, remote_is_atk, remote_is_hurt, false, remote_windup, is_dormant)
 
+		return
+
+	if is_dormant:
+		_apply_gravity(delta)
+		velocity.x = 0.0
+		velocity.z = 0.0
+		move_and_slide()
+		if cyborg_model_3d and cyborg_model_3d.visible:
+			cyborg_model_3d.update_animation(delta, false, 0.0, false, false, false, false, true)
+		_dormant_scan_timer += delta
+		if _dormant_scan_timer >= 0.25:
+			_dormant_scan_timer = 0.0
+			_check_dormant_proximity_wake()
+		return
+
+	if wake_up_timer > 0.0:
+		wake_up_timer = maxf(0.0, wake_up_timer - delta)
+		_apply_gravity(delta)
+		velocity.x = 0.0
+		velocity.z = 0.0
+		move_and_slide()
+		_update_target_and_state()
+		if cyborg_model_3d and cyborg_model_3d.visible:
+			cyborg_model_3d.update_animation(delta, false, 0.0, false, false, false, false, false)
+			if player and is_instance_valid(player):
+				var look_pos := Vector3(player.global_position.x, global_position.y, player.global_position.z)
+				if global_position.distance_squared_to(look_pos) > 0.05:
+					cyborg_model_3d.look_at(look_pos, Vector3.UP)
+					cyborg_model_3d.rotate_y(PI)
 		return
 
 	# Кулдаун удара плавно тикает каждый кадр независимо от состояния (бег/замах/покой)
@@ -619,9 +652,67 @@ func is_headshot_hit(hit_pos: Vector3) -> bool:
 
 	return false
 
+func set_dormant(val: bool) -> void:
+	is_dormant = val
+	if val:
+		state = EnemyState.DORMANT
+		velocity = Vector3.ZERO
+		is_winding_up = false
+		if cyborg_model_3d and cyborg_model_3d.has_method("set_dormant"):
+			cyborg_model_3d.set_dormant(true)
+	else:
+		state = EnemyState.IDLE
+		if cyborg_model_3d and cyborg_model_3d.has_method("set_dormant"):
+			cyborg_model_3d.set_dormant(false)
+
+func wake_up(alert_allies: bool = true) -> void:
+	if is_dead or not is_dormant:
+		return
+	is_dormant = false
+	state = EnemyState.CHASE
+	wake_up_timer = 0.65
+	if cyborg_model_3d and cyborg_model_3d.has_method("play_wake_up"):
+		cyborg_model_3d.play_wake_up()
+	if hit_sound:
+		hit_sound.stream = snd_groan
+		hit_sound.pitch_scale = randf_range(0.75, 0.95)
+		hit_sound.play()
+	if alert_allies and is_inside_tree():
+		for e in get_tree().get_nodes_in_group("enemy"):
+			if e != self and is_instance_valid(e) and e.get("is_dormant") == true:
+				if (e as Node3D).global_position.distance_to(global_position) <= 10.5 and e.has_method("wake_up"):
+					e.wake_up(false)
+	if is_inside_tree() and multiplayer and multiplayer.has_multiplayer_peer() and multiplayer.is_server():
+		rpc("sync_wake_up")
+
+@rpc("authority", "reliable")
+func sync_wake_up() -> void:
+	if is_dormant:
+		is_dormant = false
+		state = EnemyState.CHASE
+		wake_up_timer = 0.65
+		if cyborg_model_3d and cyborg_model_3d.has_method("play_wake_up"):
+			cyborg_model_3d.play_wake_up()
+
+func _check_dormant_proximity_wake() -> void:
+	if not is_inside_tree():
+		return
+	for p in get_tree().get_nodes_in_group("player"):
+		if p is Node3D and is_instance_valid(p) and not (p.get("is_dead") == true):
+			if global_position.distance_to((p as Node3D).global_position) <= 11.5:
+				wake_up(true)
+				return
+	var caravan := get_tree().get_first_node_in_group("caravan") as Node3D
+	if caravan and is_instance_valid(caravan) and not (caravan.get("is_destroyed") == true):
+		if global_position.distance_to(caravan.global_position) <= 14.5:
+			wake_up(true)
+			return
+
 func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO) -> bool:
 	if is_dead:
 		return false
+	if is_dormant:
+		wake_up(true)
 
 	var is_headshot := is_headshot_hit(hit_position)
 	var final_amount: int = int(round(amount * 2.5)) if is_headshot else amount
@@ -867,6 +958,14 @@ func _die() -> void:
 		cyborg_model_3d.update_animation(0.0, false, 0.0, false, false, true)
 
 	enemy_died.emit()
+
+	# Награда курьеру (динары и редкие запчасти) на сервере / в одиночке
+	if is_inside_tree() and (not multiplayer.has_multiplayer_peer() or multiplayer.is_server()):
+		var dinar_reward: int = 8 if zombie_type == "Brute" else (5 if zombie_type in ["Spitter", "Screamer", "Exploder"] else 3)
+		var part_reward: int = 1 if (zombie_type == "Brute" or randf() < 0.30) else 0
+		for p in get_tree().get_nodes_in_group("player"):
+			if is_instance_valid(p) and not (p.get("is_dead") == true) and p.has_method("grant_combat_loot"):
+				p.grant_combat_loot(dinar_reward, part_reward)
 
 	# Растекающаяся лужа крови под телом поверженного киборга
 	var pool_scale: float = 2.4 if zombie_type == "Brute" else 1.65

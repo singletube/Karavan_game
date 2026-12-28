@@ -9,11 +9,14 @@ signal ammo_changed(current: int, total: int)
 signal weapon_changed(w_name: String, tex: Texture2D, cur_ammo: int, tot_ammo: int)
 signal player_died
 signal flashlight_toggled(is_on: bool)
+signal resources_changed(new_dinars: int, new_parts: int)
 
 const LEGACY_FLASH_TEXTURE: Texture2D = preload("res://assets/textures/muzzle_flash.png")
 
 var health: int = 100
 var is_dead: bool = false
+var dinars: int = 40
+var scrap_parts: int = 4
 var target_pos: Vector3 = Vector3.ZERO
 var target_rot_y: float = 0.0
 var _last_weapon_id: int = -1
@@ -80,6 +83,7 @@ func _ready() -> void:
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 		get_node_or_null("HUD").show()
 		health_changed.emit(health)
+		resources_changed.emit(dinars, scrap_parts)
 		_publish_weapon_status(true)
 	else:
 		cam.current = false
@@ -257,6 +261,79 @@ func notify_hud(msg: String, col: Color = Color.WHITE) -> void:
 	if hud_node:
 		hud_node.show_toast(msg, col)
 
+func add_dinars(amount: int) -> void:
+	dinars = maxi(0, dinars + amount)
+	resources_changed.emit(dinars, scrap_parts)
+
+func add_parts(amount: int) -> void:
+	scrap_parts = maxi(0, scrap_parts + amount)
+	resources_changed.emit(dinars, scrap_parts)
+
+func spend_dinars(amount: int) -> bool:
+	if dinars < amount:
+		return false
+	dinars -= amount
+	resources_changed.emit(dinars, scrap_parts)
+	return true
+
+func spend_parts(amount: int) -> bool:
+	if scrap_parts < amount:
+		return false
+	scrap_parts -= amount
+	resources_changed.emit(dinars, scrap_parts)
+	return true
+
+func grant_combat_loot(dinar_amt: int, parts_amt: int) -> void:
+	if dinar_amt > 0:
+		dinars += dinar_amt
+	if parts_amt > 0:
+		scrap_parts += parts_amt
+	resources_changed.emit(dinars, scrap_parts)
+	if parts_amt > 0:
+		notify_hud("⚙️ +%d ЗАПЧАСТЬ, +%d ДИН." % [parts_amt, dinar_amt], Color(0.95, 0.80, 0.35))
+
+func try_repair_current_weapon() -> void:
+	var manager := get_node_or_null("WeaponManager") as WeaponManager
+	if not manager or not manager.current_weapon or not manager.current_weapon.resources:
+		return
+	var res := manager.current_weapon.resources
+	if res.durability >= res.max_durability - 0.5:
+		notify_hud("Оружие не требует ремонта", Color(0.75, 0.85, 0.95))
+		return
+	if scrap_parts < 1:
+		notify_hud("Нет запчастей! Ищите их в данжах", Color(1.0, 0.40, 0.30))
+		return
+	if manager.repair_current_weapon(55.0):
+		spend_parts(1)
+		var snd := load("res://assets/audio/reload_click.wav") as AudioStream
+		if snd:
+			manager.weapon_sound_management(snd, 1.2)
+		var pct := int(round(res.get_durability_ratio() * 100.0))
+		notify_hud("🔧 ОРУЖИЕ ПОЧИНЕНО (%d%%)" % pct, Color(0.45, 0.95, 0.55))
+
+func try_repair_caravan_field() -> void:
+	var caravan := get_tree().get_first_node_in_group("caravan") as Node3D
+	if not caravan or not is_instance_valid(caravan) or caravan.get("is_destroyed") == true:
+		return
+	if global_position.distance_to(caravan.global_position) > 6.5:
+		notify_hud("Подойдите ближе к повозке для ремонта", Color(1.0, 0.78, 0.35))
+		return
+	var cur_hp: int = int(caravan.get("health"))
+	var max_hp: int = int(caravan.get("MAX_HEALTH"))
+	if cur_hp >= max_hp:
+		notify_hud("Караван в полном порядке", Color(0.75, 0.85, 0.95))
+		return
+	if scrap_parts < 2:
+		notify_hud("Нужно 2 запчасти для ремонта каравана", Color(1.0, 0.40, 0.30))
+		return
+	spend_parts(2)
+	caravan.health = mini(max_hp, cur_hp + 150)
+	if caravan.has_signal("health_changed"):
+		caravan.health_changed.emit(caravan.health, max_hp)
+	if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
+		caravan.sync_caravan_state.rpc(caravan.global_position, caravan.health, caravan.is_blocked, caravan.is_destroyed, caravan.walk_phase)
+	notify_hud("🛠️ КАРАВАН ПОЧИНЕН В ПОЛЕ (+150 HP)", Color(0.45, 0.95, 0.55))
+
 func open_camp_dialogue(npc_type: int, npc_name: String) -> void:
 	var hud_node: HUD = get_node_or_null("HUD") as HUD
 	if hud_node and hud_node.has_method("open_camp_dialogue_ui"):
@@ -308,6 +385,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event.keycode == KEY_F5:
 		toggle_third_person()
+		get_viewport().set_input_as_handled()
+		return
+
+	if event.keycode == KEY_T:
+		try_repair_current_weapon()
+		get_viewport().set_input_as_handled()
+		return
+
+	if event.keycode == KEY_H:
+		try_repair_caravan_field()
 		get_viewport().set_input_as_handled()
 		return
 

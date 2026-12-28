@@ -32,6 +32,8 @@ var _attack_pending: bool = false
 # (сигнал animation_finished), чтобы зомби не «каротили и не дёргались».
 var _active_locked_anim: String = ""
 var _hit_pending: bool = false
+var is_dormant: bool = false
+var _dormant_flicker_t: float = 0.0
 
 # Базовый цвет свечения для данного киборга
 var glow_color: Color = Color(1.0, 0.08, 0.02)
@@ -119,6 +121,8 @@ func _clear_model() -> void:
 	_attack_pending = false
 	_active_locked_anim = ""
 	_hit_pending = false
+	is_dormant = false
+	_dormant_flicker_t = 0.0
 
 func _configure_animation_loops() -> void:
 	if not anim_player:
@@ -203,12 +207,31 @@ func _play_anim(p_name: String, blend: float = 0.1, custom_speed: float = 1.0) -
 func play_hit_reaction() -> void:
 	_hit_pending = true
 
+func set_dormant(val: bool) -> void:
+	is_dormant = val
+	for l in eye_lights:
+		if is_instance_valid(l):
+			l.light_energy = 0.06 if val else 2.4
+	for l in core_lights:
+		if is_instance_valid(l):
+			l.light_energy = 0.06 if val else 2.0
+	if val and anim_player and anim_player.has_animation("Idle"):
+		_play_anim("Idle", 0.1, 0.06)
+
+func play_wake_up() -> void:
+	set_dormant(false)
+	if anim_player and anim_player.has_animation("Roar"):
+		_active_locked_anim = "Roar"
+		_play_anim("Roar", 0.12, 1.35)
+		if anim_player.current_animation == "Roar":
+			anim_player.seek(0.0, true)
+
 ## Масштаб длины шага с учётом мирового масштаба модели (включая масштаб Enemy).
 func _get_stride_scale() -> float:
 	var s := global_transform.basis.get_scale()
 	return maxf(0.1, (absf(s.x) + absf(s.z)) * 0.5)
 
-func update_animation(_delta: float, moving: bool, move_speed: float, attacking: bool, hurt: bool, dead: bool, attack_windup: bool = false) -> void:
+func update_animation(_delta: float, moving: bool, move_speed: float, attacking: bool, hurt: bool, dead: bool, attack_windup: bool = false, dormant: bool = false) -> void:
 	if not anim_player:
 		return
 
@@ -248,6 +271,20 @@ func update_animation(_delta: float, moving: bool, move_speed: float, attacking:
 		return
 
 	if has_died:
+		return
+
+	# 1.2. Спящий (разряженный) киборг: почти застывшая поза и тусклое тление сенсоров
+	if dormant:
+		_active_locked_anim = ""
+		_dormant_flicker_t += _delta
+		var pulse_e: float = 0.28 if fmod(_dormant_flicker_t, 3.5) < 0.12 else 0.04
+		for l in eye_lights:
+			if is_instance_valid(l):
+				l.light_energy = pulse_e
+		for l in core_lights:
+			if is_instance_valid(l):
+				l.light_energy = 0.05
+		_play_anim("Idle", 0.15, 0.06)
 		return
 
 	# Пульсация ядра у Подрывника (Exploder) перед взрывом

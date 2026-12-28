@@ -264,6 +264,12 @@ func _die(hit_direction: Vector3 = Vector3.ZERO) -> void:
 		if spawner_ref.has_method("set_skull_drone_scanning"):
 			spawner_ref.set_skull_drone_scanning(false)
 
+	# Награда курьеру: динары и 1 запчасть с корпуса дрона (без патронов!)
+	if is_inside_tree() and (not multiplayer.has_multiplayer_peer() or multiplayer.is_server()):
+		for p in get_tree().get_nodes_in_group("player"):
+			if is_instance_valid(p) and not (p.get("is_dead") == true) and p.has_method("grant_combat_loot"):
+				p.grant_combat_loot(10, 1)
+
 	# 1. Звук взрыва кибер-черепа
 	if is_inside_tree() and get_tree() and get_tree().root:
 		var boom_audio := AudioStreamPlayer3D.new()

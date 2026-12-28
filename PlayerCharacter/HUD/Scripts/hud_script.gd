@@ -88,6 +88,12 @@ var atmosphere_vignette: TextureRect = null
 var _world_setup_ref: Node = null
 var _vignette_pulse: float = 0.0
 
+# --- Прочность оружия и ресурсы курьера ---
+var weapon_durability_label: Label = null
+var weapon_durability_bar: ProgressBar = null
+var courier_res_panel: PanelContainer = null
+var courier_res_label: Label = null
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("hud")
@@ -109,7 +115,11 @@ func _ready() -> void:
 		play_char.connect("player_died", _on_player_died)
 	if play_char.has_signal("flashlight_toggled"):
 		play_char.connect("flashlight_toggled", _on_flashlight_toggled)
+	if play_char.has_signal("resources_changed"):
+		play_char.connect("resources_changed", _on_resources_changed)
 	_on_health_changed(int(play_char.get("health")))
+	if play_char.get("dinars") != null and play_char.get("scrap_parts") != null:
+		_on_resources_changed(int(play_char.get("dinars")), int(play_char.get("scrap_parts")))
 	update_weapon_stack_display()
 	_connect_wave_spawner()
 	_connect_caravan()
@@ -195,6 +205,7 @@ func update_weapon_stack_display() -> void:
 func display_weapon_properties() -> void:
 	if weapon_manager.current_weapon:
 		var resource: WeaponResource = weapon_manager.current_weapon.resources
+		_update_durability_display(resource)
 		if resource.weapon_name == "Chainsaw":
 			weapon_name_label_text.text = "БЕНЗОПИЛА"
 			nb_ammo_in_mag_label_text.text = "∞"
@@ -317,6 +328,71 @@ func _build_game_hud() -> void:
 	health_bar.add_theme_stylebox_override("fill", bar_fill)
 	health_column.add_child(health_bar)
 	add_child(health_box)
+
+	# --- 1.5 ПАНЕЛЬ РЕСУРСОВ КУРЬЕРА (НАД ПАНЕЛЬЮ HP) ---
+	courier_res_panel = PanelContainer.new()
+	courier_res_panel.name = "CourierResourcesPanel"
+	courier_res_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	courier_res_panel.offset_left = 24.0
+	courier_res_panel.offset_top = -114.0
+	courier_res_panel.offset_right = 276.0
+	courier_res_panel.offset_bottom = -86.0
+
+	var res_style := StyleBoxFlat.new()
+	res_style.bg_color = Color(0.04, 0.035, 0.03, 0.72)
+	res_style.border_color = Color(0.85, 0.70, 0.35, 0.35)
+	res_style.set_border_width_all(1)
+	res_style.set_corner_radius_all(8)
+	res_style.content_margin_left = 12.0
+	res_style.content_margin_right = 12.0
+	res_style.content_margin_top = 4.0
+	res_style.content_margin_bottom = 4.0
+	courier_res_panel.add_theme_stylebox_override("panel", res_style)
+
+	courier_res_label = Label.new()
+	courier_res_label.text = "🪙 40 ДИН  ·  ⚙️ 4 ЗАП  [H] Повозка"
+	courier_res_label.add_theme_font_size_override("font_size", 12)
+	courier_res_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.58, 0.95))
+	courier_res_panel.add_child(courier_res_label)
+	add_child(courier_res_panel)
+
+	# --- 1.6 ИНДИКАТОР ПРОЧНОСТИ ОРУЖИЯ (НАД СЧЁТЧИКОМ ПАТРОНОВ) ---
+	var dur_box := VBoxContainer.new()
+	dur_box.name = "WeaponDurabilityBox"
+	dur_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	dur_box.offset_left = -220.0
+	dur_box.offset_top = -112.0
+	dur_box.offset_right = -24.0
+	dur_box.offset_bottom = -86.0
+	dur_box.add_theme_constant_override("separation", 3)
+	dur_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	weapon_durability_label = Label.new()
+	weapon_durability_label.text = "🔧 100% · [T] Ремонт"
+	weapon_durability_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	weapon_durability_label.add_theme_font_size_override("font_size", 12)
+	weapon_durability_label.add_theme_color_override("font_color", Color(0.55, 0.95, 0.65, 0.92))
+	weapon_durability_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	weapon_durability_label.add_theme_constant_override("shadow_offset_x", 1)
+	weapon_durability_label.add_theme_constant_override("shadow_offset_y", 1)
+	dur_box.add_child(weapon_durability_label)
+
+	weapon_durability_bar = ProgressBar.new()
+	weapon_durability_bar.min_value = 0.0
+	weapon_durability_bar.max_value = 100.0
+	weapon_durability_bar.value = 100.0
+	weapon_durability_bar.show_percentage = false
+	weapon_durability_bar.custom_minimum_size = Vector2(180.0, 4.0)
+	var d_bg := StyleBoxFlat.new()
+	d_bg.bg_color = Color(0.08, 0.08, 0.08, 0.75)
+	d_bg.set_corner_radius_all(2)
+	var d_fill := StyleBoxFlat.new()
+	d_fill.bg_color = Color(0.35, 0.90, 0.50, 0.95)
+	d_fill.set_corner_radius_all(2)
+	weapon_durability_bar.add_theme_stylebox_override("background", d_bg)
+	weapon_durability_bar.add_theme_stylebox_override("fill", d_fill)
+	dur_box.add_child(weapon_durability_bar)
+	add_child(dur_box)
 
 	# --- 2. МИНИМАЛИСТИЧНЫЙ ВИДЖЕТ КАРАВАНА (ВЕРХНИЙ ЦЕНТР, ПОД КОМПАСОМ) ---
 	var caravan_style := StyleBoxFlat.new()
@@ -778,6 +854,35 @@ func display_speed_lines(value : bool) -> void:
 	
 func round_to_3_decimals(value: float) -> float:
 	return round(value * 1000.0) / 1000.0
+
+func _on_resources_changed(new_dinars: int, new_parts: int) -> void:
+	if courier_res_label:
+		courier_res_label.text = "🪙 %d ДИН  ·  ⚙️ %d ЗАП  [H] Повозка" % [new_dinars, new_parts]
+
+func _update_durability_display(resource: WeaponResource) -> void:
+	if not resource or not weapon_durability_label or not weapon_durability_bar:
+		return
+	var ratio: float = resource.get_durability_ratio() if resource.has_method("get_durability_ratio") else 1.0
+	var pct: int = int(round(ratio * 100.0))
+	weapon_durability_bar.value = float(pct)
+
+	var col := Color(0.45, 0.95, 0.55, 0.95)
+	if pct <= 0:
+		col = Color(1.0, 0.22, 0.20, 1.0)
+		weapon_durability_label.text = "🔧 СЛОМАНО! [T] Ремонт"
+	elif pct < 20:
+		col = Color(1.0, 0.30, 0.22, 0.98)
+		weapon_durability_label.text = "🔧 %d%% (!ИЗНОС) · [T]" % pct
+	elif pct < 50:
+		col = Color(1.0, 0.78, 0.25, 0.95)
+		weapon_durability_label.text = "🔧 %d%% · [T] Ремонт" % pct
+	else:
+		weapon_durability_label.text = "🔧 %d%% · [T] Ремонт" % pct
+
+	weapon_durability_label.add_theme_color_override("font_color", col)
+	var fill_sb := weapon_durability_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	if fill_sb:
+		fill_sb.bg_color = col
 
 func _build_atmosphere_vignette() -> void:
 	var size := 128

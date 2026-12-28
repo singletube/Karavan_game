@@ -43,6 +43,8 @@ func initialize() -> void:
 	for weapon in weapon_container.get_children():
 		weapon.model.hide() #cache tous les modèles
 		weapon_list[weapon.resources.weapon_id] = weapon #add weapon slot sript, not weapon model
+		if weapon.resources.has_method("reset_runtime_state"):
+			weapon.resources.reset_runtime_state()
 		
 	#stok all urrently aessible weapons for the play har
 	for weapon in start_weapons:
@@ -59,6 +61,24 @@ func initialize() -> void:
 func add_ammo(percent: float = 0.5) -> void:
 	if ammo_manager and ammo_manager.has_method("refill_ammo"):
 		ammo_manager.call("refill_ammo", percent)
+	if hud and hud.has_method("display_weapon_properties"):
+		hud.display_weapon_properties()
+
+func repair_current_weapon(amount: float = 55.0) -> bool:
+	if current_weapon == null or current_weapon.resources == null:
+		return false
+	if current_weapon.resources.durability >= current_weapon.resources.max_durability - 0.5:
+		return false
+	current_weapon.resources.repair(amount)
+	if hud and hud.has_method("display_weapon_properties"):
+		hud.display_weapon_properties()
+	return true
+
+func repair_all_weapons() -> void:
+	for w_id in weapon_list:
+		var slot := weapon_list[w_id]
+		if slot and slot.resources and slot.resources.has_method("repair"):
+			slot.resources.repair(slot.resources.max_durability)
 	if hud and hud.has_method("display_weapon_properties"):
 		hud.display_weapon_properties()
 		
