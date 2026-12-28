@@ -13,7 +13,7 @@ import math
 import os
 import bpy
 import bmesh
-from mathutils import Vector, Matrix, Euler
+from mathutils import Vector, Matrix, Euler, Quaternion
 
 ROOT = r"c:\Users\user\Documents\идет-караван-из-ирана"
 CACHE_DIR = os.path.join(ROOT, "tools", "humans", "_rocketbox_cache")
@@ -164,16 +164,38 @@ def split_courier_mesh(mesh_obj):
     bm.free()
 
 
+def _set_fcurves_bezier(arm):
+    if not arm.animation_data or not arm.animation_data.action:
+        return
+    act = arm.animation_data.action
+    fcurves = getattr(act, "fcurves", None)
+    if fcurves is None and hasattr(act, "layers"):
+        fcurves = [
+            fc
+            for layer in act.layers
+            for strip in getattr(layer, "strips", [])
+            for bag in getattr(strip, "channelbags", [])
+            for fc in getattr(bag, "fcurves", [])
+        ]
+    if not fcurves:
+        return
+    for fc in fcurves:
+        for kp in fc.keyframe_points:
+            kp.interpolation = 'BEZIER'
+            kp.handle_left_type = 'AUTO_CLAMPED'
+            kp.handle_right_type = 'AUTO_CLAMPED'
+
+
 def build_animations(arm, include_friendly: bool = False):
-    """Build natural humanoid Idle, Walk, Run, Kick (and Idle_Friendly) via world-space bone delta rotations."""
+    """Build anatomically accurate humanoid Idle, Idle_Friendly, Walk, Run, Kick."""
     if not arm.animation_data:
         arm.animation_data_create()
 
-    # Clear existing actions
+    bpy.context.scene.render.fps = 24
+
     for act in list(bpy.data.actions):
         bpy.data.actions.remove(act, do_unlink=True)
 
-    # Reset pose
     for pb in arm.pose.bones:
         pb.matrix_basis.identity()
     bpy.context.view_layer.update()
@@ -186,6 +208,37 @@ def build_animations(arm, include_friendly: bool = False):
         R_bone = (arm.matrix_world @ pb.bone.matrix_local).to_3x3()
         pb.matrix_basis = (R_bone.inverted() @ R_world @ R_bone).to_4x4()
 
+    def set_pelvis_world_offset(dx: float = 0.0, dy: float = 0.0, dz: float = 0.0):
+        pb = arm.pose.bones.get("Bip01 Pelvis")
+        if not pb:
+            return
+        R_bone = (arm.matrix_world @ pb.bone.matrix_local).to_3x3()
+        pb.location = R_bone.inverted() @ Vector((dx, dy, dz))
+
+    def curl_relaxed_fingers(side_tag: str, deg: float = 20.0):
+        mw = arm.matrix_world
+        hand_pb = arm.pose.bones.get(f"Bip01 {side_tag} Hand")
+        f2_pb = arm.pose.bones.get(f"Bip01 {side_tag} Finger2")
+        f4_pb = arm.pose.bones.get(f"Bip01 {side_tag} Finger4")
+        if not (hand_pb and f2_pb and f4_pb):
+            return
+        h_pos = mw @ hand_pb.head
+        f2_pos = mw @ f2_pb.head
+        f4_pos = mw @ f4_pb.head
+        cur_fwd = (f2_pos - h_pos).normalized()
+        cur_pinky = (f4_pos - f2_pos).normalized()
+        cur_palm = (cur_fwd.cross(cur_pinky) if side_tag == "R" else cur_pinky.cross(cur_fwd)).normalized()
+        curl_axis_w = cur_fwd.cross(cur_palm).normalized()
+        for f_idx in (1, 2, 3, 4):
+            for seg, mult in (("", 0.7), ("1", 1.0), ("2", 0.7)):
+                pb = arm.pose.bones.get(f"Bip01 {side_tag} Finger{f_idx}{seg}")
+                if not pb:
+                    continue
+                R_b = (mw @ pb.matrix).to_3x3()
+                local_axis = (R_b.inverted() @ curl_axis_w).normalized()
+                pb.rotation_mode = 'QUATERNION'
+                pb.rotation_quaternion = pb.rotation_quaternion @ Quaternion(local_axis, math.radians(deg * mult))
+
     def reset_pose():
         for pb in arm.pose.bones:
             pb.matrix_basis.identity()
@@ -197,92 +250,137 @@ def build_animations(arm, include_friendly: bool = False):
             if pb.name == "Bip01 Pelvis":
                 pb.keyframe_insert(data_path="location", frame=frame)
 
-    def apply_relaxed_arms(arm_swing_l: float = 0.0, arm_swing_r: float = 0.0, elbow_bend: float = 14.0):
-        # Left arm is on -X side in Blender: negative Y rotation lowers arm down toward -Z!
-        # Right arm is on +X side in Blender: positive Y rotation lowers arm down toward -Z!
-        set_bone_world_rot("Bip01 L UpperArm", rx_deg=arm_swing_l, ry_deg=-34.0, rz_deg=0.0)
-        set_bone_world_rot("Bip01 R UpperArm", rx_deg=arm_swing_r, ry_deg=34.0, rz_deg=0.0)
-        set_bone_world_rot("Bip01 L Forearm", rx_deg=-elbow_bend, ry_deg=0.0, rz_deg=0.0)
-        set_bone_world_rot("Bip01 R Forearm", rx_deg=-elbow_bend, ry_deg=0.0, rz_deg=0.0)
+    def apply_relaxed_arms(arm_swing_l: float = 0.0, arm_swing_r: float = 0.0, elbow_l: float = 16.0, elbow_r: float = 16.0, spread: float = -30.0):
+        # Rocketbox rest pose is an A-pose (~38 deg out). -30 deg around Y on L (+30 on R) lowers arms cleanly to sides!
+        # +rx swings arm forward (+Y) and bends forearm forward (+Y)
+        set_bone_world_rot("Bip01 L UpperArm", rx_deg=arm_swing_l, ry_deg=spread, rz_deg=4.0)
+        set_bone_world_rot("Bip01 R UpperArm", rx_deg=arm_swing_r, ry_deg=-spread, rz_deg=-4.0)
+        set_bone_world_rot("Bip01 L Forearm", rx_deg=elbow_l, ry_deg=0.0, rz_deg=0.0)
+        set_bone_world_rot("Bip01 R Forearm", rx_deg=elbow_r, ry_deg=0.0, rz_deg=0.0)
+        bpy.context.view_layer.update()
+        curl_relaxed_fingers("L", 22.0)
+        curl_relaxed_fingers("R", 22.0)
 
-    # 1. Idle (60 frames loop)
+    # 1. Idle (96 frames = 4.0s loop) — natural breathing, weight shift & horizon look
     act_idle = bpy.data.actions.new("Idle")
     arm.animation_data.action = act_idle
-    for f, ph in ((1, 0.0), (16, 0.5 * math.pi), (31, math.pi), (46, 1.5 * math.pi), (60, 2.0 * math.pi)):
-        reset_pose()
-        s = math.sin(ph)
-        set_bone_world_rot("Bip01 Spine", rx_deg=1.5 * s)
-        set_bone_world_rot("Bip01 Spine1", rx_deg=1.2 * s)
-        set_bone_world_rot("Bip01 Head", rx_deg=-1.5 * s, rz_deg=2.0 * math.cos(ph))
-        apply_relaxed_arms(arm_swing_l=2.5 * s, arm_swing_r=-2.5 * s, elbow_bend=14.0 + 2.0 * s)
-        key_all(f)
-
-    # 2. Walk (32 frames loop)
-    act_walk = bpy.data.actions.new("Walk")
-    arm.animation_data.action = act_walk
-    for f, ph in ((1, 0.0), (9, 0.5 * math.pi), (17, math.pi), (25, 1.5 * math.pi), (32, 2.0 * math.pi)):
+    for f in (1, 17, 33, 49, 65, 81, 96):
+        ph = ((f - 1) / 95.0) * (2.0 * math.pi)
         reset_pose()
         s = math.sin(ph)
         c = math.cos(ph)
-        set_bone_world_rot("Bip01 Pelvis", rz_deg=4.0 * s)
-        set_bone_world_rot("Bip01 Spine1", rx_deg=-4.0, rz_deg=-4.5 * s)
-        # Legs: negative X swings leg forward (+Y)
-        l_thigh = -26.0 * s
-        r_thigh = 26.0 * s
-        l_knee = max(0.0, 38.0 * c)
-        r_knee = max(0.0, -38.0 * c)
+        s2 = math.sin(ph * 2.0)
+        set_pelvis_world_offset(dx=0.012 * s, dy=0.0, dz=0.004 * abs(c))
+        set_bone_world_rot("Bip01 Pelvis", ry_deg=1.8 * s)
+        set_bone_world_rot("Bip01 Spine", rx_deg=-1.8 + 1.4 * s2)
+        set_bone_world_rot("Bip01 Spine1", rx_deg=-1.2 + 1.6 * s2, ry_deg=-1.4 * s)
+        set_bone_world_rot("Bip01 Head", rx_deg=2.5 * math.sin(ph + 0.6), rz_deg=7.5 * s)
+        apply_relaxed_arms(arm_swing_l=2.0 * s, arm_swing_r=-2.0 * s, elbow_l=15.0 + 2.5 * s2, elbow_r=15.0 + 2.5 * s2)
+        key_all(f)
+    _set_fcurves_bezier(arm)
+
+    # 2. Idle_Friendly (96 frames = 4.0s loop) — warm attentive NPC stance with natural waist-level hand gesture
+    if include_friendly:
+        act_fr = bpy.data.actions.new("Idle_Friendly")
+        arm.animation_data.action = act_fr
+        for f in (1, 17, 33, 49, 65, 81, 96):
+            ph = ((f - 1) / 95.0) * (2.0 * math.pi)
+            reset_pose()
+            s = math.sin(ph)
+            c = math.cos(ph)
+            # Smooth conversational gesture peaking around frames 33..49
+            gest = max(0.0, math.sin(ph - 0.35))
+            set_pelvis_world_offset(dx=0.015 * s, dy=0.0, dz=0.005 * abs(c))
+            set_bone_world_rot("Bip01 Pelvis", ry_deg=2.0 * s)
+            set_bone_world_rot("Bip01 Spine", rx_deg=-2.0 + 1.2 * s)
+            set_bone_world_rot("Bip01 Spine1", rx_deg=-2.5 * gest, rz_deg=3.5 * c)
+            set_bone_world_rot("Bip01 Head", rx_deg=-3.5 * gest + 2.0 * s, rz_deg=6.0 * c)
+            apply_relaxed_arms(
+                arm_swing_l=3.0 * s,
+                arm_swing_r=4.0 + 14.0 * gest,
+                elbow_l=18.0 + 3.0 * s,
+                elbow_r=22.0 + 34.0 * gest,
+                spread=-30.0,
+            )
+            key_all(f)
+        _set_fcurves_bezier(arm)
+
+    # 3. Walk (32 frames = 1.33s loop) — +rx swings thigh/arm forward, -rx bends knee backward!
+    act_walk = bpy.data.actions.new("Walk")
+    arm.animation_data.action = act_walk
+    for f, ph in ((1, 0.0), (5, 0.25 * math.pi), (9, 0.5 * math.pi), (13, 0.75 * math.pi), (17, math.pi), (21, 1.25 * math.pi), (25, 1.5 * math.pi), (29, 1.75 * math.pi), (32, 2.0 * math.pi)):
+        reset_pose()
+        s = math.sin(ph)
+        c = math.cos(ph)
+        bob = 0.022 * max(0.0, abs(c) - 0.15)
+        set_pelvis_world_offset(dx=0.016 * s, dy=0.0, dz=bob)
+        set_bone_world_rot("Bip01 Pelvis", rz_deg=4.5 * s, ry_deg=2.2 * c)
+        set_bone_world_rot("Bip01 Spine", rx_deg=-2.5)
+        set_bone_world_rot("Bip01 Spine1", rx_deg=-3.0, rz_deg=-5.0 * s)
+        set_bone_world_rot("Bip01 Head", rx_deg=2.5, rz_deg=1.5 * s)
+        l_thigh = 28.0 * s
+        r_thigh = -28.0 * s
+        # Knee bends strictly backward (-rx)!
+        l_knee = -max(0.0, 46.0 * (-c)) - 6.0
+        r_knee = -max(0.0, 46.0 * c) - 6.0
         set_bone_world_rot("Bip01 L Thigh", rx_deg=l_thigh)
         set_bone_world_rot("Bip01 L Calf", rx_deg=l_knee)
         set_bone_world_rot("Bip01 L Foot", rx_deg=-0.35 * l_thigh)
         set_bone_world_rot("Bip01 R Thigh", rx_deg=r_thigh)
         set_bone_world_rot("Bip01 R Calf", rx_deg=r_knee)
         set_bone_world_rot("Bip01 R Foot", rx_deg=-0.35 * r_thigh)
-        apply_relaxed_arms(arm_swing_l=18.0 * s, arm_swing_r=-18.0 * s, elbow_bend=18.0)
+        # Opposite arm swing (+rx forward) & forward elbow bend (+rx)
+        apply_relaxed_arms(
+            arm_swing_l=-20.0 * s,
+            arm_swing_r=20.0 * s,
+            elbow_l=20.0 + 8.0 * max(0.0, -s),
+            elbow_r=20.0 + 8.0 * max(0.0, s),
+            spread=-30.0,
+        )
         key_all(f)
+    _set_fcurves_bezier(arm)
 
-    # 3. Run (20 frames loop)
+    # 4. Run (20 frames = 0.83s loop)
     act_run = bpy.data.actions.new("Run")
     arm.animation_data.action = act_run
-    for f, ph in ((1, 0.0), (6, 0.5 * math.pi), (11, math.pi), (16, 1.5 * math.pi), (20, 2.0 * math.pi)):
+    for f, ph in ((1, 0.0), (4, 0.3 * math.pi), (6, 0.5 * math.pi), (8, 0.7 * math.pi), (11, math.pi), (14, 1.3 * math.pi), (16, 1.5 * math.pi), (18, 1.7 * math.pi), (20, 2.0 * math.pi)):
         reset_pose()
         s = math.sin(ph)
         c = math.cos(ph)
-        set_bone_world_rot("Bip01 Pelvis", rx_deg=-8.0, rz_deg=6.0 * s)
-        set_bone_world_rot("Bip01 Spine1", rx_deg=-10.0, rz_deg=-7.0 * s)
-        l_thigh = -42.0 * s
-        r_thigh = 42.0 * s
-        l_knee = max(0.0, 62.0 * c) + 12.0
-        r_knee = max(0.0, -62.0 * c) + 12.0
+        bob = 0.038 * max(0.0, abs(c) - 0.1)
+        set_pelvis_world_offset(dx=0.014 * s, dy=0.0, dz=bob)
+        set_bone_world_rot("Bip01 Pelvis", rx_deg=-8.0, rz_deg=6.5 * s)
+        set_bone_world_rot("Bip01 Spine", rx_deg=-5.0)
+        set_bone_world_rot("Bip01 Spine1", rx_deg=-8.0, rz_deg=-7.5 * s)
+        set_bone_world_rot("Bip01 Head", rx_deg=8.0, rz_deg=2.0 * s)
+        l_thigh = 46.0 * s
+        r_thigh = -46.0 * s
+        l_knee = -max(0.0, 72.0 * (-c)) - 14.0
+        r_knee = -max(0.0, 72.0 * c) - 14.0
         set_bone_world_rot("Bip01 L Thigh", rx_deg=l_thigh)
         set_bone_world_rot("Bip01 L Calf", rx_deg=l_knee)
+        set_bone_world_rot("Bip01 L Foot", rx_deg=-0.30 * l_thigh)
         set_bone_world_rot("Bip01 R Thigh", rx_deg=r_thigh)
         set_bone_world_rot("Bip01 R Calf", rx_deg=r_knee)
-        apply_relaxed_arms(arm_swing_l=34.0 * s, arm_swing_r=-34.0 * s, elbow_bend=68.0)
+        set_bone_world_rot("Bip01 R Foot", rx_deg=-0.30 * r_thigh)
+        apply_relaxed_arms(arm_swing_l=-36.0 * s, arm_swing_r=36.0 * s, elbow_l=74.0, elbow_r=74.0, spread=-26.0)
         key_all(f)
+    _set_fcurves_bezier(arm)
 
-    # 4. Kick (16 frames one-shot)
+    # 5. Kick (18 frames one-shot) — chamber R leg (+thigh, -knee) then snap forward (+thigh)
     act_kick = bpy.data.actions.new("Kick")
     arm.animation_data.action = act_kick
     reset_pose(); apply_relaxed_arms(); key_all(1)
-    reset_pose(); apply_relaxed_arms(-18.0, 14.0, 35.0)
-    set_bone_world_rot("Bip01 R Thigh", rx_deg=-68.0); set_bone_world_rot("Bip01 R Calf", rx_deg=72.0)
-    key_all(5)
-    reset_pose(); apply_relaxed_arms(-25.0, 20.0, 40.0)
-    set_bone_world_rot("Bip01 R Thigh", rx_deg=-82.0); set_bone_world_rot("Bip01 R Calf", rx_deg=8.0)
-    key_all(9)
-    reset_pose(); apply_relaxed_arms(); key_all(16)
-
-    # 5. Idle_Friendly (for Traveler NPC — relaxed stance, no awkward raised arm!)
-    if include_friendly:
-        act_fr = bpy.data.actions.new("Idle_Friendly")
-        arm.animation_data.action = act_fr
-        for f, ph in ((1, 0.0), (16, 0.5 * math.pi), (31, math.pi), (46, 1.5 * math.pi), (60, 2.0 * math.pi)):
-            reset_pose()
-            s = math.sin(ph)
-            set_bone_world_rot("Bip01 Spine1", rx_deg=1.5 * s, rz_deg=3.0 * math.cos(ph))
-            set_bone_world_rot("Bip01 Head", rx_deg=-4.0 * s, rz_deg=6.0 * math.cos(ph))
-            apply_relaxed_arms(arm_swing_l=-4.0 + 3.0 * s, arm_swing_r=-12.0 + 5.0 * s, elbow_bend=28.0 + 6.0 * s)
-            key_all(f)
+    reset_pose(); apply_relaxed_arms(18.0, -14.0, 35.0, 35.0)
+    set_bone_world_rot("Bip01 Spine1", rx_deg=6.0)
+    set_bone_world_rot("Bip01 R Thigh", rx_deg=62.0); set_bone_world_rot("Bip01 R Calf", rx_deg=-75.0)
+    key_all(6)
+    reset_pose(); apply_relaxed_arms(25.0, -20.0, 42.0, 42.0)
+    set_bone_world_rot("Bip01 Spine1", rx_deg=10.0)
+    set_bone_world_rot("Bip01 R Thigh", rx_deg=82.0); set_bone_world_rot("Bip01 R Calf", rx_deg=-8.0)
+    key_all(10)
+    reset_pose(); apply_relaxed_arms(); key_all(18)
+    _set_fcurves_bezier(arm)
 
     # Register all actions as NLA tracks
     for act in bpy.data.actions:
@@ -317,7 +415,7 @@ def process_avatar(key: str) -> str:
         main_mesh = next(o for o in bpy.data.objects if o.type == 'MESH')
         split_courier_mesh(main_mesh)
 
-    build_animations(arm, include_friendly=(key == "traveler"))
+    build_animations(arm, include_friendly=True)
 
     out_glb = os.path.join(OUT_DIR, f"human_{key}.glb")
     os.makedirs(OUT_DIR, exist_ok=True)

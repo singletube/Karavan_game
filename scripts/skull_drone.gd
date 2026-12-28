@@ -9,7 +9,10 @@ var health                  : int   = 90
 var is_dead                 : bool  = false
 var is_fleeing              : bool  = false
 var is_scanning             : bool  = false
+var is_crashing             : bool  = false
 var flee_timer              : float = 0.0
+var crash_timer             : float = 0.0
+var crash_ang_vel           : Vector3 = Vector3.ZERO
 
 # Безопасные свойства для сетевой синхронизации и проверок состояния
 var attack_timer            : float = 0.0
@@ -93,6 +96,9 @@ func _find_spawner() -> void:
 		spawner_ref = get_tree().get_first_node_in_group("wave_spawner")
 
 func _physics_process(delta: float) -> void:
+	if is_crashing:
+		_process_crash(delta)
+		return
 	if is_dead:
 		return
 
@@ -119,7 +125,7 @@ func _check_should_flee() -> bool:
 	return false
 
 func start_flee() -> void:
-	if is_fleeing:
+	if is_fleeing or is_dead or is_crashing:
 		return
 	is_fleeing = true
 	_set_scanning(false)
@@ -181,6 +187,14 @@ func _process_orbit_and_scan(delta: float) -> void:
 		rotation.x = lerp_angle(rotation.x, -dir_to_look.y * 0.75, delta * 3.5)
 		# Легкий крен (roll) при поворотах по орбите
 		rotation.z = lerp_angle(rotation.z, -sin(orbit_angle) * 0.18, delta * 3.0)
+
+	# Логика сканирования: передаём цели в модель для наведения LiDAR-луча
+	if model:
+		var scan_pt := center_pos + Vector3(0.0, 0.8, 0.0)
+		if caravan and player:
+			var blend := 0.5 + 0.5 * sin(hover_time * 0.65)
+			scan_pt = caravan.global_position.lerp(player.global_position, blend) + Vector3(0.0, 0.8, 0.0)
+		model.scan_target_pos = scan_pt
 
 	# Логика сканирования: если игрок или караван в зоне видимости (< 32м)
 	scan_check_timer += delta
@@ -283,10 +297,22 @@ func hitscan_hit(damage: float, direction: Vector3, hit_position: Vector3) -> bo
 	return take_damage(int(damage), direction, hit_position)
 
 func _die(hit_direction: Vector3 = Vector3.ZERO) -> void:
-	if is_dead:
+	if is_dead or is_crashing:
 		return
+	_start_crash(hit_direction)
+
+
+func _start_crash(hit_direction: Vector3 = Vector3.ZERO) -> void:
 	is_dead = true
+	is_crashing = true
+	crash_timer = 0.0
 	_set_scanning(false)
+
+	# Убираем из вражеских групп, но оставляем skull_drone до удара о землю
+	remove_from_group("Enemies")
+	remove_from_group("enemy")
+	collision_layer = 0
+	collision_mask = 1 # Столкновение только с землёй/скалами
 
 	# Снимаем ускорение с волн
 	if spawner_ref and is_instance_valid(spawner_ref):
@@ -299,39 +325,113 @@ func _die(hit_direction: Vector3 = Vector3.ZERO) -> void:
 			if is_instance_valid(p) and not (p.get("is_dead") == true) and p.has_method("grant_combat_loot"):
 				p.grant_combat_loot(10, 1)
 
-	# 1. Звук взрыва кибер-черепа
-	if is_inside_tree() and get_tree() and get_tree().root:
+	# Отбрасывает в сторону от выстрела и закручивает в падение
+	var knock_dir := hit_direction.normalized() if hit_direction.length_squared() > 0.01 else Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)).normalized()
+	if knock_dir.length_squared() < 0.01:
+		knock_dir = Vector3.RIGHT
+	var side_dir := knock_dir.cross(Vector3.UP)
+	if side_dir.length_squared() < 0.01:
+		side_dir = Vector3.RIGHT
+	else:
+		side_dir = side_dir.normalized()
+	side_dir *= (1.0 if randf() < 0.5 else -1.0)
+
+	velocity = knock_dir * randf_range(9.5, 14.0) + side_dir * randf_range(4.5, 7.5) + Vector3.UP * randf_range(2.0, 3.8)
+	crash_ang_vel = Vector3(randf_range(-8.5, 8.5), randf_range(-11.0, 11.0), randf_range(-9.5, 9.5))
+
+	if model and model.has_method("start_crash"):
+		model.start_crash()
+
+	if hit_audio and hit_audio.stream:
+		hit_audio.pitch_scale = 0.72
+		hit_audio.play()
+	if flee_audio and flee_audio.stream:
+		flee_audio.pitch_scale = 1.1
+		flee_audio.play()
+
+
+func _process_crash(delta: float) -> void:
+	crash_timer += delta
+	velocity.y -= 15.5 * delta
+	velocity.x = lerpf(velocity.x, 0.0, delta * 0.35)
+	velocity.z = lerpf(velocity.z, 0.0, delta * 0.35)
+
+	rotation += crash_ang_vel * delta
+	if flee_audio and flee_audio.playing:
+		flee_audio.pitch_scale = maxf(0.42, lerpf(flee_audio.pitch_scale, 0.42, delta * 1.4))
+
+	move_and_slide()
+
+	var floor_y := DesertGenerator.get_height(global_position.x, global_position.z) + 0.52
+	if is_on_floor() or is_on_wall() or global_position.y <= floor_y or crash_timer >= 4.2:
+		_detonate_on_impact()
+
+
+func _detonate_on_impact() -> void:
+	is_crashing = false
+	var world_root: Node = get_tree().root if (is_inside_tree() and get_tree()) else get_parent()
+
+	if model and model.has_method("detach_smoke_trail") and world_root:
+		model.detach_smoke_trail(world_root)
+
+	if is_inside_tree() and world_root:
+		# 1. Звук взрыва при падении на песок
 		var boom_audio := AudioStreamPlayer3D.new()
 		boom_audio.name = "ExplosionAudio"
-		boom_audio.max_distance = 50.0
+		boom_audio.max_distance = 55.0
 		boom_audio.volume_db = 2.0
 		if ResourceLoader.exists("res://assets/audio/explosion.wav"):
 			boom_audio.stream = load("res://assets/audio/explosion.wav")
 		elif ResourceLoader.exists("res://assets/audio/explosion.mp3"):
 			boom_audio.stream = load("res://assets/audio/explosion.mp3")
-		get_tree().root.add_child(boom_audio)
+		world_root.add_child(boom_audio)
 		boom_audio.global_position = global_position
 		boom_audio.play()
 		boom_audio.finished.connect(boom_audio.queue_free)
 
-		# 2. Эффект взрыва: искры, пламя и дым
-		var p := CPUParticles3D.new()
-		p.name = "DroneExplosionParticles"
-		p.emitting = false
-		p.one_shot = true
-		p.explosiveness = 0.95
-		p.amount = 45
-		p.lifetime = 0.8
-		p.direction = Vector3.UP
-		p.spread = 180.0
-		p.initial_velocity_min = 4.0
-		p.initial_velocity_max = 8.5
-		p.gravity = Vector3(0.0, -8.0, 0.0)
-		p.color = Color(1.0, 0.45, 0.1, 1.0)
-		get_tree().root.add_child(p)
-		p.global_position = global_position
-		p.emitting = true
-		get_tree().create_timer(1.2).timeout.connect(p.queue_free)
+		# 2. Кратер на песке и тряска камеры рядом
+		var s_fx := get_node_or_null("/root/SandEffects")
+		if s_fx and s_fx.has_method("add_explosion_crater"):
+			s_fx.add_explosion_crater(global_position)
+		for p in get_tree().get_nodes_in_group("player"):
+			if p is Node3D and is_instance_valid(p) and not (p.get("is_dead") == true):
+				var p_dist: float = global_position.distance_to((p as Node3D).global_position)
+				if p_dist <= 20.0 and p.has_method("add_camera_shake"):
+					p.add_camera_shake(clampf(1.0 - p_dist / 20.0, 0.15, 1.0) * 0.25, 0.24)
 
-	# Дрон взрывается и уничтожается (без выпадения лута)
+		# 3. Огненный взрыв (GPUParticles3D) + разлёт обломков корпуса
+		var exp_p := GPUParticles3D.new()
+		exp_p.name = "DroneImpactExplosion"
+		exp_p.emitting = false
+		exp_p.one_shot = true
+		exp_p.explosiveness = 0.96
+		exp_p.amount = 42
+		exp_p.lifetime = 0.85
+		exp_p.visibility_aabb = AABB(Vector3(-4.0, -4.0, -4.0), Vector3(8.0, 8.0, 8.0))
+		var e_pmat := ParticleProcessMaterial.new()
+		e_pmat.direction = Vector3.UP
+		e_pmat.spread = 180.0
+		e_pmat.initial_velocity_min = 4.0
+		e_pmat.initial_velocity_max = 10.5
+		e_pmat.gravity = Vector3(0.0, -9.0, 0.0)
+		exp_p.process_material = e_pmat
+		var em := SphereMesh.new()
+		em.radius = 0.08
+		em.height = 0.16
+		var e_mat := StandardMaterial3D.new()
+		e_mat.albedo_color = Color(1.0, 0.50, 0.12)
+		e_mat.emission_enabled = true
+		e_mat.emission = Color(1.0, 0.35, 0.05)
+		e_mat.emission_energy_multiplier = 4.2
+		em.material = e_mat
+		exp_p.draw_pass_1 = em
+		world_root.add_child(exp_p)
+		exp_p.global_position = global_position
+		exp_p.emitting = true
+		get_tree().create_timer(1.2).timeout.connect(func(): if is_instance_valid(exp_p): exp_p.queue_free())
+
+		var gib_cls := load("res://scripts/gore_gib.gd")
+		if gib_cls:
+			gib_cls.spawn_burst(world_root, global_position + Vector3(0.0, 0.3, 0.0), Vector3.UP, 8, false, true)
+
 	queue_free()

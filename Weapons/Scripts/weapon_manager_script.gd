@@ -71,8 +71,8 @@ const POSTAPOC_WEAPON_CONFIG: Dictionary = {
 	"Chainsaw": {
 		"glb": "res://models/weapons_v2/fp_chainsaw.glb",
 		"display_name": "ПОТРОШИТЕЛЬ",
-		"hip_pos": Vector3(0.18, -0.17, -0.36),
-		"ads_pos": Vector3(0.18, -0.17, -0.36),
+		"hip_pos": Vector3(0.16, -0.18, -0.44),
+		"ads_pos": Vector3(0.16, -0.18, -0.44),
 		"kick_pos": Vector3(0.005, 0.005, 0.015),
 		"kick_rot": Vector3(0.02, 0.01, 0.02),
 		"fov_ads": 90.0,

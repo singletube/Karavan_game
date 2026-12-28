@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cvm82j1823sju"
-path="res://.godot/imported/human_commander_Map #64.jpg-e853465ba421af1825348acb92f98259.ctex"
+path.s3tc="res://.godot/imported/human_commander_Map #64.jpg-e853465ba421af1825348acb92f98259.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "bd31bd1b8e653d1924bbb91b540acdcf"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/humans/human_commander_Map #64.jpg"
-dest_files=["res://.godot/imported/human_commander_Map #64.jpg-e853465ba421af1825348acb92f98259.ctex"]
+dest_files=["res://.godot/imported/human_commander_Map #64.jpg-e853465ba421af1825348acb92f98259.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

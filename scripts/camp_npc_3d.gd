@@ -29,29 +29,110 @@ var l_arm: Node3D
 var prop_tool: Node3D
 var anim_phase: float = 0.0
 var anim_player: AnimationPlayer = null
+var _skeleton: Skeleton3D = null
+var _head_bone_idx: int = -1
+var _head_yaw_cur: float = 0.0
+var _head_pitch_cur: float = 0.0
 
 
 func _ready() -> void:
 	_build_model()
+	_build_collision()
+	call_deferred("_snap_to_ground")
+	if is_inside_tree():
+		get_tree().create_timer(0.25).timeout.connect(_snap_to_ground)
 
 
 func _process(delta: float) -> void:
 	anim_phase += delta * 1.8
+	_update_head_look(delta)
+
+
+func _build_collision() -> void:
+	var body := StaticBody3D.new()
+	body.name = "NPCCollision"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var col := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.32
+	cap.height = 1.75
+	col.shape = cap
+	col.position = Vector3(0.0, 0.88, 0.0)
+	body.add_child(col)
+	add_child(body)
+
+
+func _snap_to_ground() -> void:
+	if not is_inside_tree():
+		return
+	var gx: float = global_position.x
+	var gz: float = global_position.z
+	var target_y: float = DesertGenerator.get_height(gx, gz)
+
+	var space := get_world_3d().direct_space_state if get_world_3d() else null
+	if space:
+		var from_pt := Vector3(gx, maxf(global_position.y, target_y) + 2.2, gz)
+		var to_pt := Vector3(gx, minf(global_position.y, target_y) - 2.0, gz)
+		var query := PhysicsRayQueryParameters3D.create(from_pt, to_pt)
+		query.collision_mask = 1
+		query.collide_with_areas = false
+		var hit := space.intersect_ray(query)
+		if not hit.is_empty():
+			var n: Vector3 = hit.get("normal", Vector3.UP)
+			if n.y > 0.55:
+				target_y = maxf(target_y, (hit.get("position") as Vector3).y)
+
+	global_position.y = target_y
+
+
+func _update_head_look(delta: float) -> void:
+	if not _skeleton or _head_bone_idx == -1 or not is_inside_tree():
+		return
+	var nearest_p: Node3D = null
+	var min_d2: float = 81.0 # 9.0 m
+	for p in get_tree().get_nodes_in_group("player"):
+		if p is Node3D and is_instance_valid(p) and not (p.get("is_dead") == true):
+			var d2: float = global_position.distance_squared_to((p as Node3D).global_position)
+			if d2 < min_d2:
+				min_d2 = d2
+				nearest_p = p as Node3D
+
+	var target_yaw: float = 0.0
+	var target_pitch: float = 0.0
+	if nearest_p:
+		var local_p: Vector3 = to_local(nearest_p.global_position + Vector3(0.0, 1.55, 0.0))
+		# Модель смотрит в -Z в локальном пространстве
+		var fwd_dist: float = -local_p.z
+		if fwd_dist > 0.35:
+			target_yaw = clampf(atan2(-local_p.x, fwd_dist), -0.65, 0.65)
+			target_pitch = clampf(atan2(local_p.y - 1.62, Vector2(local_p.x, fwd_dist).length()), -0.25, 0.25)
+
+	_head_yaw_cur = lerpf(_head_yaw_cur, target_yaw, minf(delta * 5.0, 1.0))
+	_head_pitch_cur = lerpf(_head_pitch_cur, target_pitch, minf(delta * 5.0, 1.0))
+	if absf(_head_yaw_cur) > 0.004 or absf(_head_pitch_cur) > 0.004:
+		var q_rot := Quaternion.from_euler(Vector3(_head_pitch_cur, _head_yaw_cur, 0.0))
+		_skeleton.set_bone_pose_rotation(_head_bone_idx, _skeleton.get_bone_pose_rotation(_head_bone_idx) * q_rot)
 
 
 func _build_model() -> void:
 	var preset_name: String = PRESET_NAMES.get(npc_type, "Trader")
 	var model_root := HumanSurvivorCustomizer.instantiate_customized(preset_name)
 	if model_root == null:
-		push_warning("CampNPC3D: failed to instantiate human_survivor_template.glb for %s" % preset_name)
+		push_warning("CampNPC3D: failed to instantiate human model for %s" % preset_name)
 		return
 
 	add_child(model_root)
 	_enable_shadows_recursive(model_root)
 
+	_skeleton = model_root.find_child("Skeleton3D", true, false) as Skeleton3D
+	if _skeleton:
+		_head_bone_idx = _skeleton.find_bone("Bip01 Head")
+
 	anim_player = model_root.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if anim_player:
-		var target_anim: String = "Idle_Friendly" if npc_type == NPCType.TRAVELER else "Idle"
+		var use_friendly: bool = (npc_type == NPCType.TRAVELER or npc_type == NPCType.TRADER)
+		var target_anim: String = "Idle_Friendly" if use_friendly else "Idle"
 		var anim_name: StringName = _find_anim_name(anim_player, target_anim)
 		if anim_name == &"":
 			anim_name = _find_anim_name(anim_player, "Idle")
@@ -60,7 +141,7 @@ func _build_model() -> void:
 			if anim_res:
 				anim_res.loop_mode = Animation.LOOP_LINEAR
 			anim_player.play(anim_name)
-			anim_player.seek(randf() * 1.5, true)
+			anim_player.seek(randf() * 3.5, true)
 
 	if npc_type == NPCType.TRAVELER:
 		var lantern_pt := model_root.find_child("LanternPoint", true, false) as Node3D

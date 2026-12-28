@@ -138,14 +138,17 @@ def build_revolver() -> str:
     wc.make_empty("RightGripPoint", (0.0, -0.032, 0.028))
     wc.make_empty("LeftGripPoint", (-0.018, -0.050, 0.042))
     rfa.add_rocketbox_fp_arms(
-        right_grip_g=(0.0, -0.032, 0.028),
-        right_grip_dir_g=(0.0, -0.92, 0.38),
-        right_palm_normal_g=(-0.40, 0.15, -0.90),
+        right_grip_g=(0.0, -0.032, 0.026),
+        right_hand_fwd_g=(0.0, -0.18, -1.0),
+        right_palm_in_g=(-1.0, 0.0, 0.0),
         right_elbow_g=(0.14, -0.15, 0.34),
-        left_grip_g=(-0.018, -0.050, 0.042),
-        left_grip_dir_g=(0.25, -0.85, 0.45),
-        left_palm_normal_g=(0.55, 0.45, -0.70),
-        left_elbow_g=(-0.15, -0.16, 0.32),
+        left_grip_g=(-0.015, -0.095, 0.045),
+        left_hand_fwd_g=(0.75, 0.10, -0.65),
+        left_palm_in_g=(0.15, 0.94, 0.30),
+        left_elbow_g=(-0.15, -0.22, 0.34),
+        right_curl_deg=76.0,
+        left_curl_deg=78.0,
+        right_trigger_finger=True,
     )
 
     out_path = os.path.join(OUT_DIR, "fp_revolver.glb")
@@ -250,14 +253,17 @@ def build_wasteland_ak() -> str:
     wc.make_empty("RightGripPoint", (0.0, -0.035, 0.042))
     wc.make_empty("LeftGripPoint", (0.0, by - 0.006, -0.225))
     rfa.add_rocketbox_fp_arms(
-        right_grip_g=(0.0, -0.035, 0.042),
-        right_grip_dir_g=(0.0, -0.92, 0.38),
-        right_palm_normal_g=(-0.45, 0.15, -0.88),
+        right_grip_g=(0.0, -0.032, 0.040),
+        right_hand_fwd_g=(0.0, -0.15, -1.0),
+        right_palm_in_g=(-1.0, 0.0, 0.0),
         right_elbow_g=(0.15, -0.15, 0.36),
-        left_grip_g=(0.0, by - 0.006, -0.225),
-        left_grip_dir_g=(0.0, 0.0, -1.0),
-        left_palm_normal_g=(0.35, 0.85, -0.15),
+        left_grip_g=(0.0, by - 0.012, -0.225),
+        left_hand_fwd_g=(0.55, 0.28, -0.78),
+        left_palm_in_g=(0.15, 0.96, 0.15),
         left_elbow_g=(-0.16, -0.16, 0.30),
+        right_curl_deg=76.0,
+        left_curl_deg=66.0,
+        right_trigger_finger=True,
     )
 
     out_path = os.path.join(OUT_DIR, "fp_wasteland_ak.glb")
@@ -357,13 +363,16 @@ def build_scrap_shotgun() -> str:
     wc.make_empty("LeftGripPoint", (0.0, py, -0.285))
     rfa.add_rocketbox_fp_arms(
         right_grip_g=(0.0, 0.008, 0.125),
-        right_grip_dir_g=(0.0, -0.78, 0.62),
-        right_palm_normal_g=(-0.45, 0.20, -0.86),
+        right_hand_fwd_g=(0.0, -0.15, -1.0),
+        right_palm_in_g=(-1.0, 0.0, 0.0),
         right_elbow_g=(0.15, -0.15, 0.38),
-        left_grip_g=(0.0, py, -0.285),
-        left_grip_dir_g=(0.0, 0.0, -1.0),
-        left_palm_normal_g=(0.35, 0.85, -0.15),
+        left_grip_g=(0.0, py - 0.008, -0.285),
+        left_hand_fwd_g=(0.55, 0.28, -0.78),
+        left_palm_in_g=(0.15, 0.96, 0.15),
         left_elbow_g=(-0.16, -0.16, 0.30),
+        right_curl_deg=76.0,
+        left_curl_deg=66.0,
+        right_trigger_finger=True,
     )
 
     out_path = os.path.join(OUT_DIR, "fp_scrap_shotgun.glb")
@@ -456,14 +465,17 @@ def build_scrap_sniper() -> str:
     wc.make_empty("RightGripPoint", (0.0, -0.034, 0.072))
     wc.make_empty("LeftGripPoint", (0.0, 0.020, -0.250))
     rfa.add_rocketbox_fp_arms(
-        right_grip_g=(0.0, -0.034, 0.072),
-        right_grip_dir_g=(0.0, -0.92, 0.38),
-        right_palm_normal_g=(-0.45, 0.15, -0.88),
+        right_grip_g=(0.0, -0.032, 0.070),
+        right_hand_fwd_g=(0.0, -0.15, -1.0),
+        right_palm_in_g=(-1.0, 0.0, 0.0),
         right_elbow_g=(0.15, -0.15, 0.38),
-        left_grip_g=(0.0, 0.020, -0.250),
-        left_grip_dir_g=(0.0, 0.0, -1.0),
-        left_palm_normal_g=(0.35, 0.85, -0.15),
+        left_grip_g=(0.0, 0.012, -0.250),
+        left_hand_fwd_g=(0.55, 0.28, -0.78),
+        left_palm_in_g=(0.15, 0.96, 0.15),
         left_elbow_g=(-0.16, -0.16, 0.30),
+        right_curl_deg=76.0,
+        left_curl_deg=66.0,
+        right_trigger_finger=True,
     )
 
     out_path = os.path.join(OUT_DIR, "fp_scrap_sniper.glb")
@@ -549,14 +561,17 @@ def build_scrap_rpg() -> str:
     wc.make_empty("RightGripPoint", (0.0, -0.036, -0.005))
     wc.make_empty("LeftGripPoint", (0.0, -0.038, -0.205))
     rfa.add_rocketbox_fp_arms(
-        right_grip_g=(0.0, -0.036, -0.005),
-        right_grip_dir_g=(0.0, -0.94, 0.32),
-        right_palm_normal_g=(-0.45, 0.15, -0.88),
+        right_grip_g=(0.0, -0.034, -0.005),
+        right_hand_fwd_g=(0.0, -0.15, -1.0),
+        right_palm_in_g=(-1.0, 0.0, 0.0),
         right_elbow_g=(0.15, -0.15, 0.34),
-        left_grip_g=(0.0, -0.038, -0.205),
-        left_grip_dir_g=(0.0, -0.98, 0.18),
-        left_palm_normal_g=(0.45, 0.15, -0.88),
-        left_elbow_g=(-0.16, -0.17, 0.28),
+        left_grip_g=(0.0, -0.044, -0.205),
+        left_hand_fwd_g=(0.25, -0.10, -0.96),
+        left_palm_in_g=(0.92, 0.35, 0.15),
+        left_elbow_g=(-0.18, -0.19, 0.28),
+        right_curl_deg=76.0,
+        left_curl_deg=76.0,
+        right_trigger_finger=True,
     )
 
     out_path = os.path.join(OUT_DIR, "fp_scrap_rpg.glb")
@@ -644,14 +659,17 @@ def build_chainsaw() -> str:
     wc.make_empty("RightGripPoint", (0.0, 0.055, 0.175))
     wc.make_empty("LeftGripPoint", (-0.035, 0.106, -0.012))
     rfa.add_rocketbox_fp_arms(
-        right_grip_g=(0.0, 0.055, 0.175),
-        right_grip_dir_g=(0.0, 0.0, 1.0),
-        right_palm_normal_g=(-0.45, -0.85, 0.0),
-        right_elbow_g=(0.16, -0.14, 0.38),
-        left_grip_g=(-0.035, 0.106, -0.012),
-        left_grip_dir_g=(0.95, 0.25, -0.15),
-        left_palm_normal_g=(0.15, -0.85, -0.45),
-        left_elbow_g=(-0.18, -0.14, 0.30),
+        right_grip_g=(0.0, 0.028, 0.175),
+        right_hand_fwd_g=(0.0, -0.85, -0.52),
+        right_palm_in_g=(-0.95, 0.15, 0.25),
+        right_elbow_g=(0.18, -0.16, 0.38),
+        left_grip_g=(-0.068, 0.048, -0.015),
+        left_hand_fwd_g=(0.25, 0.65, -0.70),
+        left_palm_in_g=(0.92, -0.25, 0.25),
+        left_elbow_g=(-0.22, -0.18, 0.26),
+        right_curl_deg=76.0,
+        left_curl_deg=76.0,
+        right_trigger_finger=True,
     )
 
     out_path = os.path.join(OUT_DIR, "fp_chainsaw.glb")

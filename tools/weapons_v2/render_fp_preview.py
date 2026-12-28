@@ -12,6 +12,10 @@ WEAP_DIR = r"c:\Users\user\Documents\идет-караван-из-ирана\mod
 TESTS = [
     ("fp_revolver.glb", (0.16, -0.13, -0.40), "verify_fp_revolver.png"),
     ("fp_wasteland_ak.glb", (0.17, -0.14, -0.34), "verify_fp_ak.png"),
+    ("fp_scrap_shotgun.glb", (0.17, -0.14, -0.34), "verify_fp_shotgun.png"),
+    ("fp_scrap_sniper.glb", (0.18, -0.14, -0.34), "verify_fp_sniper.png"),
+    ("fp_scrap_rpg.glb", (0.20, -0.15, -0.34), "verify_fp_rpg.png"),
+    ("fp_chainsaw.glb", (0.16, -0.18, -0.44), "verify_fp_chainsaw.png"),
 ]
 
 

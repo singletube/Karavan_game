@@ -39,6 +39,16 @@ var _head_bone_idx: int = -1
 var head_hitbox: Area3D = null
 var _head_col_shape: CollisionShape3D = null
 
+# --- Расчленение и рэгдолл ---
+const ZombieRagdollClass = preload("res://scripts/zombie_ragdoll.gd")
+const GoreGibClass = preload("res://scripts/gore_gib.gd")
+var dismembered_limbs: Dictionary = {}
+var _bone_indices: Dictionary = {}
+var _limb_meshes: Dictionary = {}
+var _limb_is_cyber: Dictionary = {}
+var _ragdoll_active: bool = false
+var _ragdoll_ctrl: ZombieRagdoll = null
+
 # Базовый цвет свечения для данного киборга
 var glow_color: Color = Color(1.0, 0.08, 0.02)
 
@@ -96,6 +106,7 @@ func setup_type(type_name: String) -> void:
 
 	if skeleton:
 		_head_bone_idx = skeleton.find_bone("Head")
+		_cache_dismember_data(cfg)
 	else:
 		_head_bone_idx = -1
 
@@ -136,6 +147,12 @@ func _clear_model() -> void:
 	_head_bone_idx = -1
 	head_hitbox = null
 	_head_col_shape = null
+	dismembered_limbs.clear()
+	_bone_indices.clear()
+	_limb_meshes.clear()
+	_limb_is_cyber.clear()
+	_ragdoll_active = false
+	_ragdoll_ctrl = null
 
 func _configure_animation_loops() -> void:
 	if not anim_player:
@@ -265,20 +282,250 @@ func _disable_head_hitbox() -> void:
 	if _head_col_shape and is_instance_valid(_head_col_shape):
 		_head_col_shape.disabled = true
 
+func _cache_dismember_data(cfg: Dictionary) -> void:
+	for bname in ["Head", "Neck", "Chest", "Hips", "Clavicle.L", "UpperArm.L", "Forearm.L", "Clavicle.R", "UpperArm.R", "Forearm.R", "Thigh.L", "Shin.L", "Thigh.R", "Shin.R"]:
+		_bone_indices[bname] = skeleton.find_bone(bname)
+
+	var org: Dictionary = cfg.get("organic_limbs", {})
+	_limb_is_cyber = {
+		"head": true,
+		"arm_l": not bool(org.get("arm_l", true)),
+		"arm_r": not bool(org.get("arm_r", true)),
+		"leg_l": not bool(org.get("leg_l", true)),
+		"leg_r": not bool(org.get("leg_r", true)),
+	}
+	_limb_meshes = {
+		"head": [] as Array[MeshInstance3D],
+		"arm_l": [] as Array[MeshInstance3D],
+		"arm_r": [] as Array[MeshInstance3D],
+		"leg_l": [] as Array[MeshInstance3D],
+		"leg_r": [] as Array[MeshInstance3D],
+	}
+	for c in _model_instance.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		var n := mi.name
+		if n.begins_with("Slot_Head_") or n.begins_with("Slot_Jaw_"):
+			(_limb_meshes["head"] as Array[MeshInstance3D]).append(mi)
+		elif n == "Body_Arm_L" or n.begins_with("Slot_ArmL_") or n == "Slot_Pauldron_L":
+			(_limb_meshes["arm_l"] as Array[MeshInstance3D]).append(mi)
+		elif n == "Body_Arm_R" or n.begins_with("Slot_ArmR_") or n == "Slot_Pauldron_R":
+			(_limb_meshes["arm_r"] as Array[MeshInstance3D]).append(mi)
+		elif n == "Body_Leg_L" or n.begins_with("Slot_LegL_") or n == "Slot_Boot_L":
+			(_limb_meshes["leg_l"] as Array[MeshInstance3D]).append(mi)
+		elif n == "Body_Leg_R" or n.begins_with("Slot_LegR_") or n == "Slot_Boot_R":
+			(_limb_meshes["leg_r"] as Array[MeshInstance3D]).append(mi)
+
+
+func get_hit_zone(hit_pos: Vector3) -> String:
+	if hit_pos == Vector3.ZERO or not skeleton or not skeleton.is_inside_tree():
+		return "torso"
+	var zones := [
+		["head", "Head", 0.25],
+		["arm_l", "UpperArm.L", 0.28],
+		["arm_l", "Forearm.L", 0.28],
+		["arm_r", "UpperArm.R", 0.28],
+		["arm_r", "Forearm.R", 0.28],
+		["leg_l", "Thigh.L", 0.30],
+		["leg_l", "Shin.L", 0.30],
+		["leg_r", "Thigh.R", 0.30],
+		["leg_r", "Shin.R", 0.30],
+	]
+	var best_zone := "torso"
+	var best_dist := INF
+	for z in zones:
+		var bi: int = _bone_indices.get(z[1], -1)
+		if bi == -1:
+			continue
+		var wpos: Vector3 = skeleton.global_transform * skeleton.get_bone_global_pose(bi).origin
+		var d: float = hit_pos.distance_to(wpos)
+		if d <= float(z[2]) and d < best_dist:
+			best_dist = d
+			best_zone = z[0]
+	return best_zone
+
+
+func _hide_zone_meshes(zone: String) -> void:
+	var list: Array = _limb_meshes.get(zone, [])
+	for mi in list:
+		if is_instance_valid(mi):
+			(mi as MeshInstance3D).visible = false
+
+
+func _attach_bloody_stump(parent_bone: String, is_cyber: bool) -> void:
+	var att := _get_or_create_bone_att(parent_bone)
+	if not att:
+		return
+	var stump := Node3D.new()
+	stump.name = "BloodyStump_" + parent_bone
+
+	var flesh_cap := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.068
+	sm.height = 0.09
+	var f_mat := StandardMaterial3D.new()
+	f_mat.albedo_color = Color(0.36, 0.015, 0.02)
+	f_mat.roughness = 0.14
+	flesh_cap.mesh = sm
+	flesh_cap.material_override = f_mat
+	stump.add_child(flesh_cap)
+
+	var core_stub := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.024
+	cm.bottom_radius = 0.030
+	cm.height = 0.08
+	var c_mat := StandardMaterial3D.new()
+	if is_cyber:
+		c_mat.albedo_color = Color(0.28, 0.30, 0.34)
+		c_mat.metallic = 0.85
+		c_mat.roughness = 0.38
+		c_mat.emission_enabled = true
+		c_mat.emission = glow_color
+		c_mat.emission_energy_multiplier = 2.2
+	else:
+		c_mat.albedo_color = Color(0.72, 0.64, 0.54)
+		c_mat.roughness = 0.72
+	core_stub.mesh = cm
+	core_stub.material_override = c_mat
+	core_stub.position = Vector3(0.0, 0.035, 0.0)
+	stump.add_child(core_stub)
+
+	# Артериальный фонтан крови / искр (GPUParticles3D one_shot)
+	var spurt := GPUParticles3D.new()
+	spurt.name = "StumpSpurt"
+	spurt.amount = 22
+	spurt.lifetime = 0.65
+	spurt.one_shot = true
+	spurt.explosiveness = 0.35
+	spurt.local_coords = false
+	spurt.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
+	var pmat := ParticleProcessMaterial.new()
+	pmat.direction = Vector3(0.0, 1.0, 0.0)
+	pmat.spread = 38.0
+	pmat.initial_velocity_min = 2.8
+	pmat.initial_velocity_max = 6.0
+	pmat.gravity = Vector3(0.0, -13.0, 0.0)
+	spurt.process_material = pmat
+	var drop := SphereMesh.new()
+	drop.radius = 0.022
+	drop.height = 0.044
+	var dmat := StandardMaterial3D.new()
+	if is_cyber:
+		dmat.albedo_color = Color(1.0, 0.75, 0.2)
+		dmat.emission_enabled = true
+		dmat.emission = Color(1.0, 0.65, 0.15)
+		dmat.emission_energy_multiplier = 4.0
+	else:
+		dmat.albedo_color = Color(0.45, 0.01, 0.015)
+		dmat.roughness = 0.15
+	drop.material = dmat
+	spurt.draw_pass_1 = drop
+	stump.add_child(spurt)
+	att.add_child(stump)
+	spurt.emitting = true
+
+
+func sever_limb(zone: String, hit_dir: Vector3, parent_world: Node) -> bool:
+	if zone == "torso" or dismembered_limbs.get(zone, false):
+		return false
+	dismembered_limbs[zone] = true
+	var is_cyber: bool = bool(_limb_is_cyber.get(zone, false))
+
+	var origin := global_position + Vector3(0.0, 1.1, 0.0)
+	var bone_for_origin := "Chest"
+	var stump_parent := "Chest"
+	var collapse_bone := ""
+
+	match zone:
+		"head":
+			decapitate()
+			bone_for_origin = "Head"
+			stump_parent = "Neck"
+		"arm_l":
+			bone_for_origin = "UpperArm.L"
+			stump_parent = "Clavicle.L"
+			collapse_bone = "UpperArm.L"
+		"arm_r":
+			bone_for_origin = "UpperArm.R"
+			stump_parent = "Clavicle.R"
+			collapse_bone = "UpperArm.R"
+		"leg_l":
+			bone_for_origin = "Thigh.L"
+			stump_parent = "Hips"
+			collapse_bone = "Thigh.L"
+		"leg_r":
+			bone_for_origin = "Thigh.R"
+			stump_parent = "Hips"
+			collapse_bone = "Thigh.R"
+
+	if skeleton and skeleton.is_inside_tree():
+		var bi: int = _bone_indices.get(bone_for_origin, -1)
+		if bi != -1:
+			origin = skeleton.global_transform * skeleton.get_bone_global_pose(bi).origin
+		if collapse_bone != "":
+			var cbi: int = _bone_indices.get(collapse_bone, -1)
+			if cbi != -1:
+				skeleton.set_bone_pose_scale(cbi, Vector3(0.001, 0.001, 0.001))
+
+	_hide_zone_meshes(zone)
+	_attach_bloody_stump(stump_parent, is_cyber)
+	if parent_world and is_instance_valid(parent_world):
+		GoreGibClass.spawn_severed_limb(parent_world, origin, hit_dir, zone, is_cyber, glow_color)
+	return true
+
+
+func start_ragdoll(hit_zone: String, hit_dir: Vector3, hit_damage: int, body_scale: float = 1.0) -> void:
+	if _ragdoll_active or not skeleton or not _model_instance:
+		return
+	_disable_head_hitbox()
+	for light in eye_lights:
+		if is_instance_valid(light):
+			light.light_energy = 0.0
+	for light in core_lights:
+		if is_instance_valid(light):
+			light.light_energy = 0.0
+	_ragdoll_ctrl = ZombieRagdollClass.activate(
+		_model_instance,
+		skeleton,
+		anim_player,
+		dismembered_limbs,
+		hit_zone,
+		hit_dir,
+		hit_damage,
+		body_scale
+	)
+	if _ragdoll_ctrl != null:
+		_ragdoll_active = true
+		has_died = true
+		is_dead = true
+
+
 func decapitate() -> void:
 	is_decapitated = true
+	dismembered_limbs["head"] = true
+	_hide_zone_meshes("head")
 	_disable_head_hitbox()
 	for l in eye_lights:
 		if is_instance_valid(l):
 			l.light_energy = 0.0
 	if skeleton and _head_bone_idx != -1:
-		skeleton.set_bone_pose_scale(_head_bone_idx, Vector3(0.01, 0.01, 0.01))
+		skeleton.set_bone_pose_scale(_head_bone_idx, Vector3(0.001, 0.001, 0.001))
 
 func update_animation(_delta: float, moving: bool, move_speed: float, attacking: bool, hurt: bool, dead: bool, attack_windup: bool = false, dormant: bool = false) -> void:
+	if _ragdoll_active:
+		return
 	if not anim_player:
 		return
-	if is_decapitated and skeleton and _head_bone_idx != -1:
-		skeleton.set_bone_pose_scale(_head_bone_idx, Vector3(0.01, 0.01, 0.01))
+	if skeleton:
+		if is_decapitated and _head_bone_idx != -1:
+			skeleton.set_bone_pose_scale(_head_bone_idx, Vector3(0.001, 0.001, 0.001))
+		for pair in [["arm_l", "UpperArm.L"], ["arm_r", "UpperArm.R"], ["leg_l", "Thigh.L"], ["leg_r", "Thigh.R"]]:
+			var z: String = pair[0]
+			var bn: String = pair[1]
+			if dismembered_limbs.get(z, false):
+				var cbi: int = _bone_indices.get(bn, -1)
+				if cbi != -1:
+					skeleton.set_bone_pose_scale(cbi, Vector3(0.001, 0.001, 0.001))
 
 	# Новый замах (фронт нарастания) запускает клип Attack один раз. Флаг
 	# сохраняется, пока замах не будет реально проигран.

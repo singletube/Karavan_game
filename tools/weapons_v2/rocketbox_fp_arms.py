@@ -23,8 +23,8 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "humans"))
 import build_rocketbox_humans as brh
 
 
-def _solve_2bone_blender(arm_obj, upper_name: str, fore_name: str, hand_name: str, target_g, elbow_pole_g, palm_dir_g, grip_axis_g):
-    """Pose upper arm, forearm, and hand in Blender world space using exact 2-bone IK."""
+def _solve_2bone_blender(arm_obj, upper_name: str, fore_name: str, hand_name: str, target_g, elbow_pole_g, hand_fwd_g, palm_in_g):
+    """Pose upper arm, forearm, and hand in Blender world space using exact 2-bone IK + anatomical hand basis."""
     pb_u = arm_obj.pose.bones[upper_name]
     pb_f = arm_obj.pose.bones[fore_name]
     pb_h = arm_obj.pose.bones[hand_name]
@@ -49,11 +49,8 @@ def _solve_2bone_blender(arm_obj, upper_name: str, fore_name: str, hand_name: st
     else:
         S_eff = S
 
-    # Move upper arm head to S_eff in bone local space if shifted
     if (S_eff - S).length > 0.001:
         delta_w = S_eff - S
-        pb_u.location = (mw.to_3x3().inverted() @ delta_w)
-        # Convert to pose bone local space
         pb_u.location = (mw @ pb_u.bone.matrix_local).to_3x3().inverted() @ delta_w
 
     d = max(abs(L1 - L2) + 0.01, min((T_raw - S_eff).length, max_d))
@@ -78,7 +75,7 @@ def _solve_2bone_blender(arm_obj, upper_name: str, fore_name: str, hand_name: st
 
     bpy.context.view_layer.update()
 
-    # Rotate Forearm: current (H_cur - E_cur) -> (T - E)
+    # Rotate Forearm: current (H_cur - E_cur) -> (T - E_cur)
     E_cur = mw @ pb_f.head
     H_cur = mw @ pb_h.head
     q_f = (H_cur - E_cur).normalized().rotation_difference((T - E_cur).normalized())
@@ -88,34 +85,31 @@ def _solve_2bone_blender(arm_obj, upper_name: str, fore_name: str, hand_name: st
 
     bpy.context.view_layer.update()
 
-    # Align hand orientation with BOTH forward axis and palm normal (controls wrist roll!)
-    palm_b = dc.g2b(*palm_dir_g).normalized()
-    grip_b = dc.g2b(*grip_axis_g).normalized()
+    # Align hand orientation using explicit anatomical hand_fwd and palm_in vectors
     side_tag = "L" if "L " in hand_name else "R"
-
     H_cur = mw @ pb_h.head
     f2_pos = mw @ arm_obj.pose.bones[f"Bip01 {side_tag} Finger2"].head
     f4_pos = mw @ arm_obj.pose.bones[f"Bip01 {side_tag} Finger4"].head
 
     cur_fwd = (f2_pos - H_cur).normalized()
-    cur_curl = (f4_pos - f2_pos).normalized()
-    if side_tag == "L":
-        cur_curl = -cur_curl
-    cur_palm = cur_fwd.cross(cur_curl).normalized()
-    cur_curl = cur_palm.cross(cur_fwd).normalized()
+    cur_pinky = (f4_pos - f2_pos).normalized()
+    if side_tag == "R":
+        cur_palm = cur_fwd.cross(cur_pinky).normalized()
+        cur_pinky = cur_palm.cross(cur_fwd).normalized()
+    else:
+        cur_palm = cur_pinky.cross(cur_fwd).normalized()
+        cur_pinky = cur_fwd.cross(cur_palm).normalized()
 
-    # Desired hand forward wraps perpendicular to grip axis and into palm
-    des_palm = palm_b.normalized()
-    # For left support hand under forend, fingers wrap around right side of forend;
-    # for right grip hand, fingers wrap around front/left of pistol grip.
-    des_fwd = (des_palm * 0.35 + grip_b.cross(des_palm).normalized() * (0.85 if side_tag == "R" else -0.85)).normalized()
-    if (des_fwd.cross(des_palm)).length_squared < 1e-4:
-        des_fwd = (des_palm * 0.5 + Vector((0, 1, 0))).normalized()
-    des_curl = (des_fwd.cross(des_palm)).normalized()
-    des_fwd = (des_palm.cross(des_curl)).normalized()
+    des_fwd = dc.g2b(*hand_fwd_g).normalized()
+    des_palm = dc.g2b(*palm_in_g).normalized()
+    des_palm = (des_palm - des_fwd * des_palm.dot(des_fwd))
+    if des_palm.length_squared < 1e-6:
+        des_palm = Vector((0.0, 0.0, 1.0))
+    des_palm.normalize()
+    des_pinky = (des_palm.cross(des_fwd) if side_tag == "R" else des_fwd.cross(des_palm)).normalized()
 
-    M_cur = Matrix((cur_fwd, cur_palm, cur_curl)).transposed()
-    M_des = Matrix((des_fwd, des_palm, des_curl)).transposed()
+    M_cur = Matrix((cur_fwd, cur_palm, cur_pinky)).transposed()
+    M_des = Matrix((des_fwd, des_palm, des_pinky)).transposed()
     q_h = (M_des @ M_cur.inverted()).to_quaternion()
 
     R_h_cur = (mw @ pb_h.matrix).to_3x3()
@@ -123,29 +117,32 @@ def _solve_2bone_blender(arm_obj, upper_name: str, fore_name: str, hand_name: st
     pb_h.rotation_quaternion = pb_h.rotation_quaternion @ (R_h_cur.inverted() @ q_h.to_matrix() @ R_h_cur).to_quaternion()
 
 
-def _curl_fingers(arm_obj, side_tag: str, curl_deg: float = 88.0):
-    """Curl all 4 fingers tightly around the grip and wrap thumb snugly."""
-    # In Rocketbox Bip01, Finger1..4 curl around bone local Z (or Y depending on side).
-    # Let's curl around local Z (verified: in Rocketbox Bip01, finger flexion is +Z for L/R).
-    # Actually let's compute inward palm curl direction dynamically from Hand->Finger0 vs Hand->Finger2!
+def _curl_fingers(arm_obj, side_tag: str, curl_deg: float = 78.0, trigger_finger: bool = False):
+    """Curl fingers naturally INWARD toward the palm (never backward!)."""
     bpy.context.view_layer.update()
     mw = arm_obj.matrix_world
     hand_pb = arm_obj.pose.bones[f"Bip01 {side_tag} Hand"]
     f2_pb = arm_obj.pose.bones[f"Bip01 {side_tag} Finger2"]
+    f4_pb = arm_obj.pose.bones[f"Bip01 {side_tag} Finger4"]
     f0_pb = arm_obj.pose.bones[f"Bip01 {side_tag} Finger0"]
 
-    # Palm inward normal points roughly from back of hand toward thumb/palm side
     h_pos = mw @ hand_pb.head
     f2_pos = mw @ f2_pb.head
+    f4_pos = mw @ f4_pb.head
     f0_pos = mw @ f0_pb.head
-    # Cross of (f2 - h) and (f0 - h) gives palm normal; curl axis is roughly toward thumb-to-pinky!
-    f4_pos = mw @ arm_obj.pose.bones[f"Bip01 {side_tag} Finger4"].head
-    curl_axis_w = (f4_pos - f2_pos).normalized()
-    if side_tag == "L":
-        curl_axis_w = -curl_axis_w
+
+    cur_fwd = (f2_pos - h_pos).normalized()
+    cur_pinky = (f4_pos - f2_pos).normalized()
+    cur_palm = (cur_fwd.cross(cur_pinky) if side_tag == "R" else cur_pinky.cross(cur_fwd)).normalized()
+    # Positive rotation around (cur_fwd x cur_palm) curls cur_fwd directly INTO cur_palm for BOTH hands!
+    curl_axis_w = cur_fwd.cross(cur_palm).normalized()
 
     for f_idx in (1, 2, 3, 4):
-        for seg, deg_mult in (("", 0.68), ("1", 0.95), ("2", 0.72)):
+        if trigger_finger and f_idx == 1:
+            mults = (("", 0.50), ("1", 0.68), ("2", 0.45))
+        else:
+            mults = (("", 0.76), ("1", 0.96), ("2", 0.70))
+        for seg, deg_mult in mults:
             bname = f"Bip01 {side_tag} Finger{f_idx}{seg}"
             pb = arm_obj.pose.bones.get(bname)
             if not pb:
@@ -155,16 +152,15 @@ def _curl_fingers(arm_obj, side_tag: str, curl_deg: float = 88.0):
             pb.rotation_mode = 'QUATERNION'
             pb.rotation_quaternion = pb.rotation_quaternion @ Quaternion(local_axis, math.radians(curl_deg * deg_mult))
 
-    # Thumb: oppose and wrap inward toward index knuckle
-    for seg, deg_val in (("", 38.0), ("1", 42.0), ("2", 35.0)):
+    # Thumb: gentle natural inward wrap toward palm without clipping into index finger
+    opp_vec = (f2_pos - f0_pos).normalized()
+    thumb_axis_w = (curl_axis_w * 0.65 + opp_vec.cross(cur_palm).normalized() * 0.35).normalized()
+    for seg, deg_val in (("", 26.0), ("1", 32.0), ("2", 22.0)):
         bname = f"Bip01 {side_tag} Finger0{seg}"
         pb = arm_obj.pose.bones.get(bname)
         if not pb:
             continue
         R_b = (mw @ pb.matrix).to_3x3()
-        thumb_axis_w = (f2_pos - h_pos).normalized()
-        if side_tag == "R":
-            thumb_axis_w = -thumb_axis_w
         local_axis = (R_b.inverted() @ thumb_axis_w).normalized()
         pb.rotation_mode = 'QUATERNION'
         pb.rotation_quaternion = pb.rotation_quaternion @ Quaternion(local_axis, math.radians(deg_val))
@@ -172,13 +168,16 @@ def _curl_fingers(arm_obj, side_tag: str, curl_deg: float = 88.0):
 
 def add_rocketbox_fp_arms(
     right_grip_g,
-    right_grip_dir_g,
-    right_palm_normal_g,
+    right_hand_fwd_g,
+    right_palm_in_g,
     right_elbow_g,
     left_grip_g,
-    left_grip_dir_g,
-    left_palm_normal_g,
+    left_hand_fwd_g,
+    left_palm_in_g,
     left_elbow_g,
+    right_curl_deg: float = 78.0,
+    left_curl_deg: float = 68.0,
+    right_trigger_finger: bool = True,
 ):
     """Import Rocketbox courier arms, pose hands tightly on grips, strip body, and bake meshes."""
     before_objs = set(bpy.data.objects)
@@ -250,22 +249,24 @@ def add_rocketbox_fp_arms(
 
     # Pose arms and curl fingers tightly!
     # Offset grip target slightly outward/back along palm normal so palm cups around grip
-    pn_r = Vector(right_palm_normal_g).normalized()
-    pn_l = Vector(left_palm_normal_g).normalized()
+    pn_r = Vector(right_palm_in_g).normalized()
+    pn_l = Vector(left_palm_in_g).normalized()
+    fwd_r = Vector(right_hand_fwd_g).normalized()
+    fwd_l = Vector(left_hand_fwd_g).normalized()
     r_target = (
-        right_grip_g[0] - pn_r.x * 0.024 + 0.014,
-        right_grip_g[1] - pn_r.y * 0.024 + 0.008,
-        right_grip_g[2] - pn_r.z * 0.024 + 0.022,
+        right_grip_g[0] - pn_r.x * 0.024 - fwd_r.x * 0.026,
+        right_grip_g[1] - pn_r.y * 0.024 - fwd_r.y * 0.026,
+        right_grip_g[2] - pn_r.z * 0.024 - fwd_r.z * 0.026,
     )
     l_target = (
-        left_grip_g[0] - pn_l.x * 0.028 - 0.012,
-        left_grip_g[1] - pn_l.y * 0.028 - 0.008,
-        left_grip_g[2] - pn_l.z * 0.028 + 0.022,
+        left_grip_g[0] - pn_l.x * 0.026 - fwd_l.x * 0.024,
+        left_grip_g[1] - pn_l.y * 0.026 - fwd_l.y * 0.024,
+        left_grip_g[2] - pn_l.z * 0.026 - fwd_l.z * 0.024,
     )
-    _solve_2bone_blender(arm, "Bip01 R UpperArm", "Bip01 R Forearm", "Bip01 R Hand", r_target, right_elbow_g, right_palm_normal_g, right_grip_dir_g)
-    _solve_2bone_blender(arm, "Bip01 L UpperArm", "Bip01 L Forearm", "Bip01 L Hand", l_target, left_elbow_g, left_palm_normal_g, left_grip_dir_g)
-    _curl_fingers(arm, "R", curl_deg=92.0)
-    _curl_fingers(arm, "L", curl_deg=85.0)
+    _solve_2bone_blender(arm, "Bip01 R UpperArm", "Bip01 R Forearm", "Bip01 R Hand", r_target, right_elbow_g, right_hand_fwd_g, right_palm_in_g)
+    _solve_2bone_blender(arm, "Bip01 L UpperArm", "Bip01 L Forearm", "Bip01 L Hand", l_target, left_elbow_g, left_hand_fwd_g, left_palm_in_g)
+    _curl_fingers(arm, "R", curl_deg=right_curl_deg, trigger_finger=right_trigger_finger)
+    _curl_fingers(arm, "L", curl_deg=left_curl_deg, trigger_finger=False)
     bpy.context.view_layer.update()
 
     # Bake Armature modifier and clean up rig

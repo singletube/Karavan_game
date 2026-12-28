@@ -1866,12 +1866,12 @@ func on_interact_completed(player: Node) -> void:
 	# --- 3. ШТАБ КАПИТАНА БАШИРА И РАДИОМАЧТА (СПРАВА СПЕРЕДИ) ---
 	# Укрепленный бункер-блокпост с мешками песка, камуфляжной сеткой и 7-метровой антенной
 	var commander_pos := Vector3(8.2, 0.0, 10.5)
-	# Низкий бетонный цоколь бункера
-	_add_collidable_box(body, root, Vector3(5.2, 1.2, 5.8), mat_bunker_wall, commander_pos + Vector3(0.0, 0.6, 0.0))
+	# Низкий бетонный цоколь бункера (0.24 м высотой, чтобы NPC и стол стояли НА полу)
+	_add_collidable_box(body, root, Vector3(5.2, 0.24, 5.8), mat_bunker_wall, commander_pos + Vector3(0.0, 0.12, 0.0))
 	# Дуговой бруствер из мешков с песком
 	for sby in range(3):
-		_add_collidable_box(body, root, Vector3(4.8, 0.28, 0.55), mat_sandbag, commander_pos + Vector3(0.0, 1.2 + sby * 0.28, 2.6))
-		_add_collidable_box(body, root, Vector3(0.55, 0.28, 5.0), mat_sandbag, commander_pos + Vector3(-2.4, 1.2 + sby * 0.28, 0.0))
+		_add_collidable_box(body, root, Vector3(4.8, 0.28, 0.55), mat_sandbag, commander_pos + Vector3(0.0, 0.24 + 0.14 + sby * 0.28, 2.6))
+		_add_collidable_box(body, root, Vector3(0.55, 0.28, 5.0), mat_sandbag, commander_pos + Vector3(-2.4, 0.24 + 0.14 + sby * 0.28, 0.0))
 
 	# Стойки и камуфляжная армейская сетка
 	for cx in [-2.4, 2.4]:
@@ -1897,24 +1897,24 @@ func on_interact_completed(player: Node) -> void:
 	beacon_light.position = mast_pos + Vector3(0.0, 7.6, 0.0)
 	root.add_child(beacon_light)
 
-	# Большой оперативный стол с картой боевых действий
-	_add_collidable_box(body, root, Vector3(2.4, 0.85, 1.6), mat_beam_wood, commander_pos + Vector3(0.0, 0.42, 0.6))
-	_add_box(root, Vector3(1.8, 0.02, 1.2), mat_paper, commander_pos + Vector3(0.0, 0.87, 0.6)) # карта
+	# Большой оперативный стол с картой боевых действий (на цоколе +0.24)
+	_add_collidable_box(body, root, Vector3(2.4, 0.85, 1.6), mat_beam_wood, commander_pos + Vector3(0.0, 0.24 + 0.425, 0.6))
+	_add_box(root, Vector3(1.8, 0.02, 1.2), mat_paper, commander_pos + Vector3(0.0, 0.24 + 0.86, 0.6)) # карта
 
 	# Табельный пистолет командира и бинокль на карте
 	var c_gun := PropModels3D.create_pistol_prop()
-	c_gun.position = commander_pos + Vector3(0.5, 0.88, 0.7)
+	c_gun.position = commander_pos + Vector3(0.5, 0.24 + 0.87, 0.7)
 	c_gun.rotation.y = deg_to_rad(-25.0)
 	root.add_child(c_gun)
 
 	# Россыпь стреляных гильз у бруствера из мешков
 	var c_casings := PropModels3D.create_spent_casings_pile(0.55)
-	c_casings.position = commander_pos + Vector3(-1.8, 1.22, 2.2)
+	c_casings.position = commander_pos + Vector3(-1.8, 0.24 + 0.02, 2.2)
 	root.add_child(c_casings)
 
 	# Полевая армейская рация со светящимся экраном
-	_add_box(root, Vector3(0.65, 0.35, 0.45), mat_military_green, commander_pos + Vector3(-0.7, 1.05, 0.6))
-	_add_box(root, Vector3(0.25, 0.12, 0.04), mat_neon_sign, commander_pos + Vector3(-0.7, 1.10, 0.84)) # экран
+	_add_box(root, Vector3(0.65, 0.35, 0.45), mat_military_green, commander_pos + Vector3(-0.7, 0.24 + 1.04, 0.6))
+	_add_box(root, Vector3(0.25, 0.12, 0.04), mat_neon_sign, commander_pos + Vector3(-0.7, 0.24 + 1.09, 0.84)) # экран
 
 	# Фонарь штаба
 	var cmd_lamp := OmniLight3D.new()
@@ -1924,12 +1924,12 @@ func on_interact_completed(player: Node) -> void:
 	cmd_lamp.position = commander_pos + Vector3(0.0, 2.2, 0.6)
 	root.add_child(cmd_lamp)
 
-	# NPC 3: КОМАНДИР КАПИТАН БАШИР
+	# NPC 3: КОМАНДИР КАПИТАН БАШИР (стоит ровно на бетонном цоколе +0.24)
 	var npc_commander := _create_interactive_npc(
 		2,
 		"Капитан Башир",
 		"ВЗЯТЬ ЗАДАНИЕ У КАПИТАНА БАШИРА [E]",
-		commander_pos + Vector3(0.0, 0.0, 1.8),
+		commander_pos + Vector3(0.0, 0.24, 1.8),
 		deg_to_rad(180.0)
 	)
 	root.add_child(npc_commander)

@@ -1207,9 +1207,11 @@ func _spawn_roadside_traveler(chunk: Node3D, _coord: Vector2i, rng: RandomNumber
 	var names := ["Странник Карим", "Разведчица Лейла", "Старый курьер Тарик", "Кочевник Дауд", "Следопыт Амина"]
 	var npc_name: String = names[rng.randi() % names.size()]
 
+	var exact_y: float = get_terrain_height(chunk.position.x + side_x, chunk.position.z + tz)
 	var npc := CampNPC3DClass.new()
 	npc.npc_type = CampNPC3DClass.NPCType.TRAVELER
 	npc.npc_name = npc_name
+	npc.position.y = exact_y - camp_root.position.y
 	camp_root.add_child(npc)
 
 	# Маленький дорожный привал: костёр с углями и походный ящик

@@ -63,6 +63,8 @@ var _last_hit_was_headshot : bool    = false
 var _last_hit_dir          : Vector3 = Vector3.ZERO
 var _last_hit_pos          : Vector3 = Vector3.ZERO
 var _last_hit_damage       : int     = 0
+var _last_hit_zone         : String  = "torso"
+var _limb_damage           : Dictionary = {"arm_l": 0, "arm_r": 0, "leg_l": 0, "leg_r": 0}
 static var _hitstop_active : bool    = false
 var walk_frame_i    := 0
 var is_dead         := false
@@ -732,6 +734,12 @@ func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_positio
 	_last_hit_dir = hit_direction
 	_last_hit_pos = hit_position
 	_last_hit_damage = final_amount
+	if is_headshot:
+		_last_hit_zone = "head"
+	elif cyborg_model_3d and cyborg_model_3d.visible and cyborg_model_3d.has_method("get_hit_zone"):
+		_last_hit_zone = cyborg_model_3d.get_hit_zone(hit_position)
+	else:
+		_last_hit_zone = "torso"
 
 	# Если урон нанес клиент в мультиплеере, перенаправляем запрос на авторитетный сервер
 	if is_inside_tree() and multiplayer and multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
@@ -741,6 +749,20 @@ func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_positio
 
 	health -= final_amount
 	_play_hit_flinch(hit_direction, hit_position, is_headshot)
+
+	# Отстрел конечностей в бою при достаточном уроне по руке или ноге
+	if health > 0 and _limb_damage.has(_last_hit_zone) and cyborg_model_3d and cyborg_model_3d.visible and cyborg_model_3d.has_method("sever_limb"):
+		_limb_damage[_last_hit_zone] += final_amount
+		var threshold: int = maxi(26, int(max_hp * 0.34)) if _last_hit_zone.begins_with("arm") else maxi(32, int(max_hp * 0.40))
+		if int(_limb_damage[_last_hit_zone]) >= threshold:
+			if cyborg_model_3d.sever_limb(_last_hit_zone, hit_direction, get_parent()):
+				if _last_hit_zone.begins_with("arm"):
+					attack_dmg = maxi(5, int(round(attack_dmg * 0.72)))
+				elif _last_hit_zone.begins_with("leg"):
+					move_speed *= 0.42
+					var d_limbs: Dictionary = cyborg_model_3d.get("dismembered_limbs")
+					if d_limbs.get("leg_l", false) and d_limbs.get("leg_r", false):
+						health = 0
 
 	if health <= 0:
 		_die()
@@ -885,25 +907,26 @@ func _spawn_headshot_blood(pos: Vector3, hit_direction: Vector3) -> void:
 	if not is_inside_tree() or not get_tree() or not get_parent():
 		return
 	_spawn_hit_blood(pos, hit_direction, true)
-	var p := CPUParticles3D.new()
+	var p := GPUParticles3D.new()
 	p.name = "HeadshotSparks"
 	p.emitting = false
 	p.one_shot = true
 	p.explosiveness = 1.0
 	p.amount = 34
 	p.lifetime = 0.55
-	p.visibility_aabb = AABB(Vector3(-2.0, -2.0, -2.0), Vector3(4.0, 4.0, 4.0))
+	p.visibility_aabb = AABB(Vector3(-3.0, -3.0, -3.0), Vector3(6.0, 6.0, 6.0))
 	var spray_direction := Vector3.UP
 	if hit_direction.length_squared() > 0.01:
 		spray_direction += -hit_direction.normalized() * 0.6
-	p.direction = spray_direction.normalized()
-	p.spread = 58.0
-	p.initial_velocity_min = 4.5
-	p.initial_velocity_max = 9.2
-	p.gravity = Vector3(0.0, -13.0, 0.0)
-	p.color = Color(1.0, 0.72, 0.18, 1.0)
-	p.scale_amount_min = 1.6
-	p.scale_amount_max = 2.8
+	var pmat := ParticleProcessMaterial.new()
+	pmat.direction = spray_direction.normalized()
+	pmat.spread = 58.0
+	pmat.initial_velocity_min = 4.5
+	pmat.initial_velocity_max = 9.2
+	pmat.gravity = Vector3(0.0, -13.0, 0.0)
+	pmat.scale_min = 1.2
+	pmat.scale_max = 2.2
+	p.process_material = pmat
 
 	var spark_material := StandardMaterial3D.new()
 	spark_material.albedo_color = Color(1.0, 0.78, 0.25, 1.0)
@@ -915,38 +938,39 @@ func _spawn_headshot_blood(pos: Vector3, hit_direction: Vector3) -> void:
 	spark_mesh.radius = 0.025
 	spark_mesh.height = 0.05
 	spark_mesh.material = spark_material
-	p.mesh = spark_mesh
+	p.draw_pass_1 = spark_mesh
 
 	get_parent().add_child(p)
 	p.global_position = pos
 	p.restart()
 	p.emitting = true
-	var timer := get_tree().create_timer(p.lifetime + 0.1)
+	var timer := get_tree().create_timer(p.lifetime + 0.15)
 	timer.timeout.connect(func(): if is_instance_valid(p): p.queue_free())
 
 func _spawn_hit_blood(pos: Vector3, hit_direction: Vector3, intense: bool = false) -> void:
 	if not is_inside_tree() or not get_tree() or not get_parent():
 		return
-	var p := CPUParticles3D.new()
+	var p := GPUParticles3D.new()
 	p.name = "HitBlood"
 	p.emitting = false
 	p.one_shot = true
 	p.explosiveness = 1.0
 	p.amount = 38 if intense else 26
 	p.lifetime = 0.78 if intense else 0.65
-	p.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
+	p.visibility_aabb = AABB(Vector3(-3.0, -3.0, -3.0), Vector3(6.0, 6.0, 6.0))
 	var spray_direction := Vector3.UP * 0.45
 	if hit_direction.length_squared() > 0.01:
-		# Кровь брызжет и назад к стрелку, и на вылет
 		spray_direction += hit_direction.normalized() * 0.85
-	p.direction = spray_direction.normalized()
-	p.spread = 46.0 if intense else 36.0
-	p.initial_velocity_min = 3.8 if intense else 2.8
-	p.initial_velocity_max = 8.4 if intense else 6.2
-	p.gravity = Vector3(0.0, -11.5, 0.0)
-	p.color = Color(0.42, 0.01, 0.015, 1.0)
-	p.scale_amount_min = 1.5
-	p.scale_amount_max = 2.8 if intense else 2.2
+	var pmat := ParticleProcessMaterial.new()
+	pmat.direction = spray_direction.normalized()
+	pmat.spread = 46.0 if intense else 36.0
+	pmat.initial_velocity_min = 3.8 if intense else 2.8
+	pmat.initial_velocity_max = 8.4 if intense else 6.2
+	pmat.gravity = Vector3(0.0, -11.5, 0.0)
+	pmat.scale_min = 1.2
+	pmat.scale_max = 2.4 if intense else 1.8
+	p.process_material = pmat
+
 	var droplet_material := StandardMaterial3D.new()
 	droplet_material.albedo_color = Color(0.42, 0.01, 0.015, 1.0)
 	droplet_material.roughness = 0.12
@@ -955,36 +979,42 @@ func _spawn_hit_blood(pos: Vector3, hit_direction: Vector3, intense: bool = fals
 	droplet_mesh.radius = 0.032
 	droplet_mesh.height = 0.064
 	droplet_mesh.material = droplet_material
-	# CPUParticles3D uses `mesh`; `draw_pass_1` belongs to GPUParticles3D.
-	p.mesh = droplet_mesh
+	p.draw_pass_1 = droplet_mesh
+
 	get_parent().add_child(p)
 	p.global_position = pos
 	p.restart()
 	p.emitting = true
-	var timer := get_tree().create_timer(p.lifetime + 0.1)
+	var timer := get_tree().create_timer(p.lifetime + 0.15)
 	timer.timeout.connect(func(): if is_instance_valid(p): p.queue_free())
 
 	# Облачко тёмно-багрового кровавого аэрозоля
 	var s_fx := _get_sand_fx()
 	if s_fx and s_fx.get("tex_sand_puff"):
-		var mist := CPUParticles3D.new()
+		var mist := GPUParticles3D.new()
 		mist.name = "BloodMist"
 		mist.emitting = false
 		mist.one_shot = true
 		mist.explosiveness = 0.95
 		mist.amount = 8 if intense else 5
 		mist.lifetime = 0.45
-		mist.direction = spray_direction.normalized()
-		mist.spread = 55.0
-		mist.initial_velocity_min = 1.2
-		mist.initial_velocity_max = 3.0
-		mist.gravity = Vector3(0.0, -1.5, 0.0)
-		mist.scale_amount_min = 0.7
-		mist.scale_amount_max = 1.4
+		mist.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
+		var m_pmat := ParticleProcessMaterial.new()
+		m_pmat.direction = spray_direction.normalized()
+		m_pmat.spread = 55.0
+		m_pmat.initial_velocity_min = 1.2
+		m_pmat.initial_velocity_max = 3.0
+		m_pmat.gravity = Vector3(0.0, -1.5, 0.0)
+		m_pmat.scale_min = 0.7
+		m_pmat.scale_max = 1.4
 		var grad := Gradient.new()
 		grad.colors = PackedColorArray([Color(0.45, 0.02, 0.03, 0.65), Color(0.28, 0.01, 0.015, 0.0)])
 		grad.offsets = PackedFloat32Array([0.0, 1.0])
-		mist.color_ramp = grad
+		var grad_tex := GradientTexture1D.new()
+		grad_tex.gradient = grad
+		m_pmat.color_ramp = grad_tex
+		mist.process_material = m_pmat
+
 		var m_mat := StandardMaterial3D.new()
 		m_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -995,12 +1025,12 @@ func _spawn_hit_blood(pos: Vector3, hit_direction: Vector3, intense: bool = fals
 		var qm := QuadMesh.new()
 		qm.size = Vector2(0.75, 0.75)
 		qm.material = m_mat
-		mist.mesh = qm
+		mist.draw_pass_1 = qm
 		get_parent().add_child(mist)
 		mist.global_position = pos
 		mist.restart()
 		mist.emitting = true
-		var t_mist := get_tree().create_timer(mist.lifetime + 0.1)
+		var t_mist := get_tree().create_timer(mist.lifetime + 0.15)
 		t_mist.timeout.connect(func(): if is_instance_valid(mist): mist.queue_free())
 
 func _trigger_kill_hitstop() -> void:
@@ -1025,11 +1055,23 @@ func _die() -> void:
 	shape.disabled = true
 
 	var is_overkill: bool = (health <= -30 or _last_hit_damage >= 55 or zombie_type == "Exploder")
-	if _last_hit_was_headshot and cyborg_model_3d and cyborg_model_3d.visible and cyborg_model_3d.has_method("decapitate"):
-		cyborg_model_3d.decapitate()
-
 	if cyborg_model_3d and cyborg_model_3d.visible:
-		cyborg_model_3d.update_animation(0.0, false, 0.0, false, false, true)
+		if _last_hit_was_headshot and cyborg_model_3d.has_method("sever_limb"):
+			cyborg_model_3d.sever_limb("head", _last_hit_dir, get_parent())
+		elif _last_hit_zone != "torso" and (_last_hit_damage >= 28 or is_overkill) and cyborg_model_3d.has_method("sever_limb"):
+			cyborg_model_3d.sever_limb(_last_hit_zone, _last_hit_dir, get_parent())
+
+		if is_overkill and cyborg_model_3d.has_method("sever_limb"):
+			var extra_zones := ["arm_l", "arm_r", "leg_l", "leg_r"]
+			extra_zones.shuffle()
+			var extra_count := randi_range(1, 2)
+			for k in range(extra_count):
+				cyborg_model_3d.sever_limb(extra_zones[k], _last_hit_dir, get_parent())
+
+		if cyborg_model_3d.has_method("start_ragdoll"):
+			cyborg_model_3d.start_ragdoll(_last_hit_zone, _last_hit_dir, _last_hit_damage, scale.y)
+		else:
+			cyborg_model_3d.update_animation(0.0, false, 0.0, false, false, true)
 
 	enemy_died.emit()
 
@@ -1083,10 +1125,10 @@ func _die() -> void:
 	await get_tree().create_timer(0.35).timeout
 	sprite.frame = FRAME_DEAD
 
-	await get_tree().create_timer(15.0).timeout
+	await get_tree().create_timer(12.0).timeout
 	var fade_tween: Tween = create_tween().set_parallel(true)
 	fade_tween.tween_property(sprite, "modulate:a", 0.0, 2.0)
 	if cyborg_model_3d and cyborg_model_3d.visible:
-		fade_tween.tween_property(cyborg_model_3d, "scale", Vector3.ZERO, 2.0)
+		fade_tween.tween_property(self, "global_position:y", global_position.y - 1.2, 2.0)
 	await fade_tween.finished
 	queue_free()

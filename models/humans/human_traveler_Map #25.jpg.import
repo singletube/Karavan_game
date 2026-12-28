@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://6r3ebmolw2lo"
-path="res://.godot/imported/human_traveler_Map #25.jpg-9a19c81517cd3920a93cc8069f6cc911.ctex"
+path.s3tc="res://.godot/imported/human_traveler_Map #25.jpg-9a19c81517cd3920a93cc8069f6cc911.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "af124a10c4c3395eb4f32b29cc043ee0"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/humans/human_traveler_Map #25.jpg"
-dest_files=["res://.godot/imported/human_traveler_Map #25.jpg-9a19c81517cd3920a93cc8069f6cc911.ctex"]
+dest_files=["res://.godot/imported/human_traveler_Map #25.jpg-9a19c81517cd3920a93cc8069f6cc911.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
