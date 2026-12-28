@@ -95,22 +95,23 @@ def build_revolver() -> str:
     )
     wc.add_box(bm_brass, (0.005, 0.018, 0.006), (0, -0.004, -0.032), rot_deg_g=(25, 0, 0))
 
-    # MovingPart: 6-chamber fluted cylinder + brass cartridge rims
+    # MovingPart: 6-chamber fluted cylinder centered at its own axis (0, cyl_y, -0.053)
     cyl_y = by - 0.004
-    wc.add_cyl(bm_moving, 0.025, 0.025, 24, (0, cyl_y, -0.022), (0, cyl_y, -0.084))
-    wc.add_cyl(bm_moving, 0.007, 0.007, 12, (0, cyl_y, -0.016), (0, cyl_y, -0.088))  # center pin
+    cyl_z = -0.053
+    wc.add_cyl(bm_moving, 0.025, 0.025, 24, (0, 0, 0.031), (0, 0, -0.031))
+    wc.add_cyl(bm_moving, 0.007, 0.007, 12, (0, 0, 0.037), (0, 0, -0.035))  # center pin
     for i in range(6):
         ang = math.radians(i * 60.0 + 30.0)
         cx = math.sin(ang) * 0.0155
-        cy = cyl_y + math.cos(ang) * 0.0155
-        # Brass cartridge rim at rear of chamber
-        wc.add_cyl(bm_brass, 0.0062, 0.0062, 12, (cx, cy, -0.019), (cx, cy, -0.023))
-        wc.add_cyl(bm_brass, 0.0052, 0.0052, 12, (cx, cy, -0.023), (cx, cy, -0.082))
-        # Flute rib between chambers
+        cy_off = math.cos(ang) * 0.0155
+        # Brass cartridge rim at rear of chamber (stays at exact world pos)
+        wc.add_cyl(bm_brass, 0.0062, 0.0062, 12, (cx, cyl_y + cy_off, -0.019), (cx, cyl_y + cy_off, -0.023))
+        wc.add_cyl(bm_brass, 0.0052, 0.0052, 12, (cx, cyl_y + cy_off, -0.023), (cx, cyl_y + cy_off, -0.082))
+        # Flute rib between chambers (local to MovingPart)
         fang = math.radians(i * 60.0)
         fx = math.sin(fang) * 0.0245
-        fy = cyl_y + math.cos(fang) * 0.0245
-        wc.add_cyl(bm_moving, 0.0032, 0.0032, 8, (fx, fy, -0.026), (fx, fy, -0.080))
+        fy = math.cos(fang) * 0.0245
+        wc.add_cyl(bm_moving, 0.0032, 0.0032, 8, (fx, fy, 0.027), (fx, fy, -0.027))
 
     # Cloth-taped walnut grip
     wc.add_tube_path(
@@ -128,7 +129,8 @@ def build_revolver() -> str:
     wc.finalize_part("Revolver_Grip", bm_wood, mats["walnut"], smooth=True, uv_tile=0.30)
     wc.finalize_part("Revolver_Tape", bm_tape, mats["cloth_tape"], smooth=True, uv_tile=0.25)
     wc.finalize_part("Revolver_Tritium", bm_trit, mats["tritium_green"], smooth=True, uv_tile=0.2)
-    wc.finalize_part("MovingPart", bm_moving, mats["blued_steel"], smooth=True, uv_tile=0.30)
+    moving_obj = wc.finalize_part("MovingPart", bm_moving, mats["blued_steel"], smooth=True, uv_tile=0.30)
+    moving_obj.location = dc.g2b(0.0, cyl_y, cyl_z)
 
     wc.make_empty("MuzzlePoint", (0.0, by, -0.286))
     wc.make_empty("EjectPoint", (0.04, 0.04, -0.05))

@@ -90,6 +90,9 @@ var atmosphere_vignette: TextureRect = null
 var _world_setup_ref: Node = null
 var _vignette_pulse: float = 0.0
 
+# --- Снайперский оптический прицел ПСО-1 ---
+var sniper_scope_ctrl: Control = null
+
 # --- Новый безрамочный постапокалиптический HUD оружия и патронов ---
 var postapoc_ammo_hud: VBoxContainer = null
 var ammo_weapon_name_lbl: Label = null
@@ -767,6 +770,15 @@ func _build_combat_feedback_ui() -> void:
 	hitmarker_ctrl.hide()
 	add_child(hitmarker_ctrl)
 
+	# Снайперский оптический прицел (поверх виньетки, под индикаторами попаданий)
+	sniper_scope_ctrl = Control.new()
+	sniper_scope_ctrl.name = "SniperScopeOverlay"
+	sniper_scope_ctrl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sniper_scope_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sniper_scope_ctrl.draw.connect(_draw_sniper_scope)
+	sniper_scope_ctrl.hide()
+	add_child(sniper_scope_ctrl)
+
 	# Динамический прицел (реагирует на бег, прыжок, присед и отдачу)
 	dynamic_crosshair = Control.new()
 	dynamic_crosshair.name = "DynamicCrosshair"
@@ -900,6 +912,17 @@ func _draw_ammo_pips() -> void:
 		ammo_pips_ctrl.draw_rect(Rect2(x, 1.0, pip_w, h - 2.0), active_col if filled else empty_col)
 
 func _update_dynamic_crosshair(delta: float) -> void:
+	var is_scoped_sniper: bool = false
+	if weapon_manager and weapon_manager.get("is_aiming") == true and weapon_manager.current_weapon and weapon_manager.current_weapon.resources:
+		if weapon_manager.current_weapon.resources.weapon_name == "SniperRifle":
+			var cam := play_char.get("cam") as Camera3D if play_char else null
+			if cam and cam.fov < 45.0:
+				is_scoped_sniper = true
+	if sniper_scope_ctrl:
+		sniper_scope_ctrl.visible = is_scoped_sniper
+		if is_scoped_sniper:
+			sniper_scope_ctrl.queue_redraw()
+
 	if not dynamic_crosshair:
 		return
 	if weapon_manager and weapon_manager.get("is_aiming") == true:
@@ -918,6 +941,68 @@ func _update_dynamic_crosshair(delta: float) -> void:
 	target_gap += _crosshair_bloom
 	_crosshair_gap = lerpf(_crosshair_gap, target_gap, minf(1.0, delta * 18.0))
 	dynamic_crosshair.queue_redraw()
+
+func _draw_sniper_scope() -> void:
+	if not sniper_scope_ctrl:
+		return
+	var sz: Vector2 = sniper_scope_ctrl.size
+	var c := sz * 0.5
+	var r: float = minf(sz.x, sz.y) * 0.43
+
+	# Чёрная маска корпуса оптики за пределами линзы
+	var mask_col := Color(0.01, 0.01, 0.012, 0.98)
+	sniper_scope_ctrl.draw_rect(Rect2(0.0, 0.0, sz.x, maxf(0.0, c.y - r)), mask_col)
+	sniper_scope_ctrl.draw_rect(Rect2(0.0, c.y + r, sz.x, maxf(0.0, sz.y - (c.y + r))), mask_col)
+	sniper_scope_ctrl.draw_rect(Rect2(0.0, c.y - r, maxf(0.0, c.x - r), r * 2.0), mask_col)
+	sniper_scope_ctrl.draw_rect(Rect2(c.x + r, c.y - r, maxf(0.0, sz.x - (c.x + r)), r * 2.0), mask_col)
+
+	# Угловые скругления маски круга
+	var segs: int = 64
+	var outer_r: float = r * 1.45
+	for i in range(segs):
+		var a0: float = float(i) * (TAU / float(segs))
+		var a1: float = float(i + 1) * (TAU / float(segs))
+		var p0 := c + Vector2(cos(a0), sin(a0)) * r
+		var p1 := c + Vector2(cos(a1), sin(a1)) * r
+		var p2 := c + Vector2(cos(a1), sin(a1)) * outer_r
+		var p3 := c + Vector2(cos(a0), sin(a0)) * outer_r
+		sniper_scope_ctrl.draw_colored_polygon(PackedVector2Array([p0, p1, p2, p3]), mask_col)
+
+	# Металлическое кольцо объектива и лёгкая виньетка по краю линзы
+	sniper_scope_ctrl.draw_arc(c, r, 0.0, TAU, 64, Color(0.12, 0.13, 0.14, 1.0), 6.0)
+	sniper_scope_ctrl.draw_arc(c, r - 4.0, 0.0, TAU, 64, Color(0.0, 0.0, 0.0, 0.45), 8.0)
+
+	# Сетка ПСО-1 (тёмная основа + подсвеченный центральный шеврон)
+	var wire := Color(0.06, 0.06, 0.06, 0.86)
+	var glow := Color(1.0, 0.22, 0.14, 0.96)
+	# Горизонтальные нити с разрывом в центре
+	sniper_scope_ctrl.draw_line(Vector2(c.x - r * 0.88, c.y), Vector2(c.x - 14.0, c.y), wire, 1.6)
+	sniper_scope_ctrl.draw_line(Vector2(c.x + 14.0, c.y), Vector2(c.x + r * 0.88, c.y), wire, 1.6)
+	# Боковые тысячные риски
+	for ti in range(1, 5):
+		var tx: float = 24.0 * float(ti)
+		var th: float = 7.0 if (ti % 2 == 0) else 4.0
+		sniper_scope_ctrl.draw_line(Vector2(c.x - tx, c.y - th), Vector2(c.x - tx, c.y + th), wire, 1.2)
+		sniper_scope_ctrl.draw_line(Vector2(c.x + tx, c.y - th), Vector2(c.x + tx, c.y + th), wire, 1.2)
+
+	# Главный светящийся шеврон прицеливания ровно в центре (c)
+	sniper_scope_ctrl.draw_line(Vector2(c.x - 9.0, c.y + 9.0), c, glow, 2.2)
+	sniper_scope_ctrl.draw_line(c, Vector2(c.x + 9.0, c.y + 9.0), glow, 2.2)
+	# Дополнительные дальномерные угольники снизу
+	for di in range(1, 4):
+		var dy: float = float(di) * 26.0
+		var dw: float = 6.5
+		sniper_scope_ctrl.draw_line(Vector2(c.x - dw, c.y + dy + dw), Vector2(c.x, c.y + dy), wire, 1.5)
+		sniper_scope_ctrl.draw_line(Vector2(c.x, c.y + dy), Vector2(c.x + dw, c.y + dy + dw), wire, 1.5)
+	sniper_scope_ctrl.draw_line(Vector2(c.x, c.y + 105.0), Vector2(c.x, c.y + r * 0.88), wire, 2.0)
+
+	# Дальномерная парабола в левом нижнем квадранте линзы
+	var rf_base := c + Vector2(-r * 0.56, r * 0.42)
+	sniper_scope_ctrl.draw_line(rf_base, rf_base + Vector2(90.0, 0.0), wire, 1.4)
+	for ri in range(4):
+		var rx: float = float(ri) * 26.0
+		var rh: float = 36.0 / (1.0 + float(ri) * 0.45)
+		sniper_scope_ctrl.draw_line(rf_base + Vector2(rx, 0.0), rf_base + Vector2(rx, -rh), wire, 1.2)
 
 func _draw_dynamic_crosshair() -> void:
 	if not dynamic_crosshair:

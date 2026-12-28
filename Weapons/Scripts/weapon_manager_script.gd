@@ -49,7 +49,7 @@ const POSTAPOC_WEAPON_CONFIG: Dictionary = {
 		"ads_pos": Vector3(0.0, -0.085, -0.18),
 		"kick_pos": Vector3(0.0, 0.026, 0.095),
 		"kick_rot": Vector3(0.20, 0.02, -0.03),
-		"fov_ads": 38.0,
+		"fov_ads": 20.0,
 		"shell_type": "brass",
 		"mag_size": 5,
 		"damage": 125.0,
@@ -97,6 +97,7 @@ var is_aiming : bool = false
 var _muzzle_lights: Dictionary = {} # WeaponSlot -> OmniLight3D
 var _eject_points: Dictionary = {}  # WeaponSlot -> Node3D
 var _moving_parts: Dictionary = {}  # WeaponSlot -> Node3D
+var _moving_part_base_pos: Dictionary = {} # WeaponSlot -> Vector3
 var _base_fov: float = 90.0
 
 @export_group("Keybind variables")
@@ -133,6 +134,9 @@ func get_weapon_config(w_name: String) -> Dictionary:
 func get_moving_part(slot: WeaponSlot) -> Node3D:
 	return _moving_parts.get(slot, null) as Node3D
 
+func get_moving_part_base_pos(slot: WeaponSlot) -> Vector3:
+	return _moving_part_base_pos.get(slot, Vector3.ZERO)
+
 func _set_viewmodel_layers_recursive(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
@@ -151,11 +155,14 @@ func _rebuild_slot_with_postapoc_glb(slot: WeaponSlot) -> void:
 	slot.resources.damage_per_proj = float(cfg.get("damage", slot.resources.damage_per_proj))
 	slot.resources.time_between_shots = float(cfg.get("fire_rate", slot.resources.time_between_shots))
 	if w_name != "Chainsaw":
-		var mag: int = int(cfg.get("mag_size", slot.resources.total_ammo_in_mag_ref))
-		slot.resources.total_ammo_in_mag_ref = mag
-		slot.resources.total_ammo_in_mag = mag
-		# Ensure nb_parts_needed divides mag evenly for Shotgun / Sniper / etc.
-		if slot.resources.nb_parts_needed > 1 and (mag % slot.resources.nb_parts_needed) != 0:
+		var pellets: int = maxi(1, slot.resources.nb_proj_shots_at_same_time)
+		var mag_shots: int = int(cfg.get("mag_size", 6))
+		slot.resources.total_ammo_in_mag_ref = mag_shots * pellets
+		slot.resources.total_ammo_in_mag = mag_shots * pellets
+		if w_name == "Shotgun":
+			slot.resources.nb_parts_needed = mag_shots
+			slot.resources.reload_time_per_part = 0.28
+		else:
 			slot.resources.nb_parts_needed = 1
 
 	# Strip legacy cartoon FBX/ArrayMesh child nodes
@@ -207,6 +214,7 @@ func _rebuild_slot_with_postapoc_glb(slot: WeaponSlot) -> void:
 			_eject_points[slot] = eject_node
 		if moving_node:
 			_moving_parts[slot] = moving_node
+			_moving_part_base_pos[slot] = moving_node.position
 
 		# Muzzle flash OmniLight3D (Layer 2 only)
 		var m_light := OmniLight3D.new()
@@ -227,6 +235,11 @@ func _rebuild_slot_with_postapoc_glb(slot: WeaponSlot) -> void:
 		slot.muzzle_flash_spawner = fallback_atk
 
 func initialize() -> void:
+	# Zero out container offset so ADS sights align dead-center with camera ray
+	if weapon_container:
+		weapon_container.position = Vector3.ZERO
+		weapon_container.rotation = Vector3.ZERO
+
 	for weapon in weapon_container.get_children():
 		if weapon is WeaponSlot:
 			if weapon.resources and weapon.resources.has_method("reset_runtime_state"):
@@ -402,14 +415,18 @@ func _process(delta : float) -> void:
 	else:
 		is_aiming = false
 
-	# Smooth ADS FOV zoom
+	# Smooth ADS FOV zoom + hide 3D Sniper viewmodel when scoped
 	if main_cam and viewport_cam:
 		var target_fov: float = _base_fov
+		var scoped_sniper: bool = false
 		if is_aiming and current_weapon and current_weapon.resources:
 			var cfg := get_weapon_config(current_weapon.resources.weapon_name)
 			target_fov = float(cfg.get("fov_ads", 70.0))
+			scoped_sniper = (current_weapon.resources.weapon_name == "SniperRifle")
 		main_cam.fov = lerpf(main_cam.fov, target_fov, minf(1.0, delta * 14.0))
 		viewport_cam.fov = lerpf(viewport_cam.fov, minf(target_fov + 10.0, _base_fov), minf(1.0, delta * 14.0))
+		if current_weapon and current_weapon.model:
+			current_weapon.model.visible = not (scoped_sniper and main_cam.fov < 45.0)
 
 	rotate_relative_to_viewport_camera()
 
@@ -434,7 +451,10 @@ func change_weapon(next_weapon : int) -> void:
 		await exit_weapon(next_weapon)
 
 func rotate_relative_to_viewport_camera() -> void:
-	global_rotation = viewport_cam.global_rotation
+	if main_cam:
+		global_transform = main_cam.global_transform
+	elif viewport_cam:
+		global_transform = viewport_cam.global_transform
 
 func display_muzzle_flash() -> void:
 	if current_weapon.resources.muzzle_flash_ref and current_weapon.muzzle_flash_spawner:

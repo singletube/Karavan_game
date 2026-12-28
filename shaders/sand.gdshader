@@ -114,9 +114,10 @@ void fragment() {
 	vec3 a_alb = mix(texture(ash_albedo_tex, uv_detail * 0.75).rgb, texture(ash_albedo_tex, uv_macro * 0.6).rgb, 0.45);
 	vec3 a_nrm = texture(ash_normal_tex, uv_detail * 0.75).xyz * 2.0 - 1.0;
 
-	// Цветовое тонирование биомов поверх реальной текстуры (без пересвета)
+	// Цветовое тонирование биомов поверх реальной текстуры (без пересвета, с рельефом склонов дюн)
 	float macro_var = fbm(world_pos.xz * 0.035);
-	vec3 desert_col = sand_tex_col * mix(sand_mid, sand_light, macro_var) * 1.02;
+	float dune_ridge = clamp(dot(normalize(world_norm), normalize(vec3(0.45, 0.85, -0.25))), 0.65, 1.15);
+	vec3 desert_col = sand_tex_col * mix(sand_mid, sand_light, macro_var) * 1.02 * dune_ridge;
 	vec3 canyon_col = mix(sand_tex_col * canyon_light * 1.05, r_alb * canyon_mid * 1.15, 0.65);
 	vec3 ash_col    = a_alb * mix(ash_mid, ash_light, macro_var) * 1.15;
 

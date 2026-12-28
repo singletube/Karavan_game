@@ -83,44 +83,39 @@ func get_raw_terrain_height(wx: float, wz: float) -> float:
 	var wind_u: float = wx * cos(ang) + wz * sin(ang)
 	var wind_v: float = -wx * sin(ang) + wz * cos(ang)
 
-	# Длинные очень пологие песчаные увалы (длина волны ~260м, перепад всего 0.65м)
-	var swell1: float = sin(wind_u * 0.024 + seed_f) * 0.65
-	# Мягкие поперечные волны (длина ~150м, перепад 0.35м)
-	var swell2: float = cos(wind_v * 0.042 + seed_f * 1.3) * 0.35
-	# Естественная легкая рябь бархана (длина ~60м, перепад всего 0.12м)
-	var swell3: float = sin((wind_u * 0.10 + wind_v * 0.07) + seed_f * 0.7) * 0.12
+	# Выразительные плавные песчаные барханы (асимметричные волны пустыни ±2.8м)
+	var swell1: float = sin(wind_u * 0.026 + seed_f) * 1.45 + sin(wind_u * 0.052 + seed_f) * 0.32
+	var swell2: float = cos(wind_v * 0.038 + seed_f * 1.3) * 0.85
+	var swell3: float = sin((wind_u * 0.085 + wind_v * 0.065) + seed_f * 0.7) * 0.24
 
-	var gentle_dunes: float = swell1 + swell2 + swell3 # Общий перепад ±1.1м - очень пологий и мягкий
+	var gentle_dunes: float = swell1 + swell2 + swell3
 
-	# 2. Редкие одиночные песчаные холмы / гряды вдали от дороги (occasional distant low hills)
-	# Масштаб 380-480м, появляются только изредка
-	var m1: float = sin(wx * 0.0078 + wz * 0.0052 + seed_f * 0.4)
-	var m2: float = cos(wx * 0.0061 - wz * 0.0094 + seed_f * 0.8)
-	var mount_sample: float = m1 * m2 # от -1.0 до 1.0
+	# Редкие песчаные гряды и далёкие столовые горы вдали от дороги
+	var m1: float = sin(wx * 0.0082 + wz * 0.0056 + seed_f * 0.4)
+	var m2: float = cos(wx * 0.0064 - wz * 0.0092 + seed_f * 0.8)
+	var mount_sample: float = m1 * m2
 
 	var big_mountain: float = 0.0
-	if mount_sample > 0.45:
-		var norm_peak: float = (mount_sample - 0.45) / 0.55 # от 0.0 до 1.0
-		# Формируем плавную куполообразную вершину
+	if mount_sample > 0.38:
+		var norm_peak: float = (mount_sample - 0.38) / 0.62
 		norm_peak = norm_peak * norm_peak * (3.0 - 2.0 * norm_peak)
-		big_mountain = pow(norm_peak, 1.8) * 4.5 # Высота холмов ограничена ~4.5 метрами
+		big_mountain = pow(norm_peak, 1.65) * 11.5
 
-	# Холмы не приближаются к дороге каравана (|wx| < 24м), вырастая плавно вдали
-	var road_mount_mask: float = clampf((absf(wx) - 24.0) / 30.0, 0.0, 1.0)
+	# Гряды плавно поднимаются вдали от дороги каравана (|wx| > 26м)
+	var road_mount_mask: float = clampf((absf(wx) - 26.0) / 34.0, 0.0, 1.0)
 	road_mount_mask = road_mount_mask * road_mount_mask * (3.0 - 2.0 * road_mount_mask)
 	big_mountain *= road_mount_mask
 
 	var wild_h: float = gentle_dunes + big_mountain
 
-	# 2.1 Особенности биомов террейна вдали от центра тракта
-	# А. Красный Каньон (Z от -550м до -1250м): ступенчатые террасы и монолитные стены ущелья
+	# А. Красный Каньон (Z от -550м до -1250м): плавные естественные террасы без угловатых ступенек
 	if wz <= -550.0 and wz >= -1250.0:
 		var canyon_blend: float = clampf((-550.0 - wz) / 80.0, 0.0, 1.0) * clampf((wz - (-1250.0)) / 80.0, 0.0, 1.0)
-		if absf(wx) > 7.5:
-			var cliff_t: float = clampf((absf(wx) - 7.5) / 15.0, 0.0, 1.0)
-			var step_f: float = floor(cliff_t * 3.5) / 3.5
-			var mesa_noise: float = sin(wz * 0.035 + seed_f * 2.1) * 1.5 + cos(wx * 0.025 + seed_f) * 1.0
-			var canyon_wall: float = (step_f * 5.4 + mesa_noise) * canyon_blend
+		if absf(wx) > 9.0:
+			var cliff_t: float = clampf((absf(wx) - 9.0) / 22.0, 0.0, 1.0)
+			var smooth_terrace: float = cliff_t * cliff_t * (3.0 - 2.0 * cliff_t)
+			var mesa_noise: float = sin(wz * 0.032 + seed_f * 2.1) * 1.4 + cos(wx * 0.022 + seed_f) * 1.1
+			var canyon_wall: float = (smooth_terrace * 6.8 + mesa_noise * cliff_t) * canyon_blend
 			wild_h += canyon_wall
 
 	# Б. Токсичная Кибер-Пустошь (Z от -1250м до -1850м): кислотные провалы, радиоактивные кратеры

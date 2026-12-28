@@ -487,65 +487,47 @@ static func create_rifle_prop() -> Node3D:
 # =========================================================================
 # 5. ДЕТАЛИЗИРОВАННЫЙ ЧЕРЕП ЧЕЛОВЕКА И КИБОРГА (SKULL & CYBORG TROPHY)
 # =========================================================================
+static var _skull_human_scene: PackedScene = null
+static var _skull_cyborg_scene: PackedScene = null
+
 static func create_skull_human() -> Node3D:
-	_ensure_materials()
 	var root := Node3D.new()
 	root.name = "PropSkullHuman"
 
-	# Черепная коробка (сферический свод)
-	_sph(root, 0.13, mat_bone_ivory, Vector3(0, 0.13, 0))
-	# Височные и лобные кости
-	_box(root, Vector3(0.18, 0.14, 0.16), mat_bone_ivory, Vector3(0, 0.11, 0.02))
+	if _skull_human_scene == null and ResourceLoader.exists("res://models/props/prop_skull_human.glb"):
+		_skull_human_scene = load("res://models/props/prop_skull_human.glb") as PackedScene
+	if _skull_human_scene:
+		var inst := _skull_human_scene.instantiate() as Node3D
+		if inst:
+			_enable_shadows_recursive(inst)
+			root.add_child(inst)
+			return root
 
-	# Лицевая часть и верхняя челюсть
-	_box(root, Vector3(0.13, 0.09, 0.12), mat_bone_ivory, Vector3(0, 0.05, -0.08))
-
-	# Глазницы (глубокие черные впадины)
-	_box(root, Vector3(0.04, 0.04, 0.04), mat_tire_rubber, Vector3(-0.045, 0.09, -0.12))
-	_box(root, Vector3(0.04, 0.04, 0.04), mat_tire_rubber, Vector3(0.045, 0.09, -0.12))
-
-	# Грушевидное носовое отверстие
-	_box(root, Vector3(0.02, 0.03, 0.03), mat_tire_rubber, Vector3(0, 0.06, -0.13))
-
-	# Зубные ряды
-	for t in range(6):
-		var tx: float = -0.04 + float(t) * 0.016
-		_box(root, Vector3(0.012, 0.018, 0.015), mat_bone_ivory, Vector3(tx, 0.01, -0.12))
-
+	_ensure_materials()
+	_sph(root, 0.12, mat_bone_ivory, Vector3(0, 0.12, 0))
 	return root
 
 static func create_skull_cyborg() -> Node3D:
-	_ensure_materials()
 	var root := Node3D.new()
 	root.name = "PropSkullCyborg"
 
-	# Левая половина — выбеленная кость
-	_box(root, Vector3(0.09, 0.14, 0.16), mat_bone_ivory, Vector3(-0.045, 0.11, 0))
-	_box(root, Vector3(0.04, 0.04, 0.04), mat_tire_rubber, Vector3(-0.045, 0.09, -0.09)) # обычная глазница
+	if _skull_cyborg_scene == null and ResourceLoader.exists("res://models/props/prop_skull_cyborg.glb"):
+		_skull_cyborg_scene = load("res://models/props/prop_skull_cyborg.glb") as PackedScene
+	if _skull_cyborg_scene:
+		var inst := _skull_cyborg_scene.instantiate() as Node3D
+		if inst:
+			_enable_shadows_recursive(inst)
+			root.add_child(inst)
+			var eye_light := OmniLight3D.new()
+			eye_light.light_color = Color(1.0, 0.12, 0.12)
+			eye_light.light_energy = 1.4
+			eye_light.omni_range = 2.5
+			eye_light.position = Vector3(-0.045, 0.11, 0.12)
+			root.add_child(eye_light)
+			return root
 
-	# Правая половина — обнаженный титановый эндоскелет киборга
-	_box(root, Vector3(0.09, 0.14, 0.16), mat_cyber_chrome, Vector3(0.045, 0.11, 0))
-
-	# Зловещий светящийся красный оптический окуляр в правой глазнице
-	var eye_bezel := _cyl(root, 0.03, 0.028, 0.028, mat_cyber_chrome, Vector3(0.045, 0.09, -0.08), Vector3(PI * 0.5, 0, 0), 8)
-	_cyl(eye_bezel, 0.02, 0.02, 0.02, mat_cyber_glow_red, Vector3(0, 0.015, 0), Vector3.ZERO, 8)
-
-	var eye_light := OmniLight3D.new()
-	eye_light.light_color = Color(1.0, 0.1, 0.1)
-	eye_light.light_energy = 1.6
-	eye_light.omni_range = 2.5
-	eye_light.position = Vector3(0.045, 0.09, -0.12)
-	root.add_child(eye_light)
-
-	# Металлическая челюсть с титановыми зубами-имплантами
-	_box(root, Vector3(0.12, 0.04, 0.10), mat_cyber_chrome, Vector3(0, 0.01, -0.06))
-
-	# Свисающие пучки разорванных нейронных проводов
-	for w in range(4):
-		var wx: float = 0.02 + float(w) * 0.02
-		var w_mat = mat_wire_copper if w % 2 == 0 else mat_wire_insulation
-		_cyl(root, 0.18, 0.005, 0.005, w_mat, Vector3(wx, -0.08, -0.02), Vector3(randf_range(-0.2, 0.2), 0, randf_range(-0.3, 0.3)), 4)
-
+	_ensure_materials()
+	_sph(root, 0.12, mat_cyber_chrome, Vector3(0, 0.12, 0))
 	return root
 
 static func create_cyborg_spike_trophy() -> Node3D:

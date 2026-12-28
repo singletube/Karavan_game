@@ -645,13 +645,29 @@ static func create_oasis() -> Node3D:
 
 	_add_cyl(root, 0.22, 7.4, 7.8, mat_sandstone, Vector3(0.0, 0.10, 0.0))
 
-	# Камни по кромке водоема (твердые препятствия с коллизией)
+	# Камни по кромке водоема (скульптурные скалы с коллизией)
+	var oasis_rocks := [
+		"res://models/props/desert_rock_1.glb",
+		"res://models/props/desert_rock_2.glb",
+		"res://models/props/desert_rock_3.glb",
+	]
 	for i in range(10):
 		var stone_ang: float = float(i) * (TAU / 10.0) + 0.15
-		var sx: float = cos(stone_ang) * 7.1
-		var sz: float = sin(stone_ang) * 7.1
-		var s_rad: float = randf_range(0.35, 0.65)
-		_add_collidable_box(body, root, Vector3(s_rad * 1.8, s_rad * 1.1, s_rad * 1.5), mat_sandstone_dark, Vector3(sx, s_rad * 0.45, sz), Vector3(deg_to_rad(randf_range(-12.0, 12.0)), randf_range(0.0, TAU), 0.0))
+		var sx: float = cos(stone_ang) * 7.2
+		var sz: float = sin(stone_ang) * 7.2
+		var s_sc: float = randf_range(0.24, 0.36)
+		var r_holder := Node3D.new()
+		r_holder.position = Vector3(sx, -0.05, sz)
+		r_holder.rotation = Vector3(deg_to_rad(randf_range(-8.0, 8.0)), randf_range(0.0, TAU), 0.0)
+		r_holder.scale = Vector3(s_sc, s_sc, s_sc)
+		root.add_child(r_holder)
+		_attach_dungeon_glb(r_holder, oasis_rocks[i % oasis_rocks.size()], false)
+		var r_col := CollisionShape3D.new()
+		var r_shp := BoxShape3D.new()
+		r_shp.size = Vector3(s_sc * 3.2, s_sc * 2.0, s_sc * 2.8)
+		r_col.shape = r_shp
+		r_col.position = Vector3(sx, s_sc * 0.75, sz)
+		body.add_child(r_col)
 
 	# Пошаговые плоские камни в мелкой воде оазиса (Stepping Stones)
 	var step_stones := [Vector3(1.2, 0.14, -2.4), Vector3(2.4, 0.14, -1.2), Vector3(3.2, 0.14, 0.4)]
@@ -686,23 +702,13 @@ static func create_oasis() -> Node3D:
 	for pp in palm_positions:
 		_create_palm_tree(root, pp)
 
-	# 3. Бедуинский шатер кочевников (Nomad Tent Camp)
+	# 3. Бедуинский шатер кочевников (скульптурный шатёр с ковром и самоваром из Blender GLB)
 	var tent_center := Vector3(-2.2, 0.0, 5.2)
-	var pole_offsets := [
-		Vector3(-2.0, 0.0, -1.8),
-		Vector3(2.0, 0.0, -1.8),
-		Vector3(-2.0, 0.0, 1.8),
-		Vector3(2.0, 0.0, 1.8)
-	]
-	for po in pole_offsets:
-		_add_collidable_cyl(body, root, 2.5, 0.07, 0.07, mat_beam_wood, tent_center + po + Vector3(0.0, 1.25, 0.0))
+	var tent_holder := Node3D.new()
+	tent_holder.position = tent_center
+	root.add_child(tent_holder)
+	_attach_dungeon_glb(tent_holder, "res://models/props/oasis_tent.glb", false)
 
-	_add_box(root, Vector3(4.4, 0.06, 4.0), mat_carpet, tent_center + Vector3(0.0, 2.55, 0.0), Vector3(deg_to_rad(4.0), 0.0, deg_to_rad(-3.0)))
-	_add_box(root, Vector3(3.4, 0.04, 3.2), mat_carpet, tent_center + Vector3(0.0, 0.02, 0.0))
-
-	# Подвесной резной латунный фонарь под куполом шатра
-	_add_cyl(root, 0.35, 0.02, 0.02, mat_gold_treasure, tent_center + Vector3(0.0, 2.3, 0.0))
-	_add_box(root, Vector3(0.24, 0.35, 0.24), mat_gold_treasure, tent_center + Vector3(0.0, 2.05, 0.0))
 	var lantern_light := OmniLight3D.new()
 	lantern_light.light_color = Color(1.0, 0.82, 0.40)
 	lantern_light.light_energy = 2.4
@@ -710,26 +716,19 @@ static func create_oasis() -> Node3D:
 	lantern_light.position = tent_center + Vector3(0.0, 2.0, 0.0)
 	root.add_child(lantern_light)
 
-	# Низкий восточный столик для чая (Tea Table)
-	_add_collidable_box(body, root, Vector3(1.2, 0.32, 0.8), mat_beam_wood, tent_center + Vector3(-0.6, 0.16, 0.0))
-	# Латунный самовар / чайник и чаши на столике
-	_add_cyl(root, 0.25, 0.10, 0.14, mat_gold_treasure, tent_center + Vector3(-0.6, 0.44, 0.0))
-	_add_cyl(root, 0.12, 0.05, 0.04, mat_clay_dark, tent_center + Vector3(-0.35, 0.38, 0.15))
-	_add_cyl(root, 0.12, 0.05, 0.04, mat_clay_dark, tent_center + Vector3(-0.35, 0.38, -0.15))
-
-	# Мягкие пуфы и подушки вокруг ковра
-	_add_box(root, Vector3(0.65, 0.20, 0.65), mat_cushion, tent_center + Vector3(-1.3, 0.10, 0.0), Vector3(0.0, deg_to_rad(15.0), 0.0))
-	_add_box(root, Vector3(0.60, 0.20, 0.60), mat_cushion, tent_center + Vector3(-0.6, 0.10, -1.0), Vector3(0.0, deg_to_rad(-20.0), 0.0))
-	_add_box(root, Vector3(0.60, 0.20, 0.60), mat_cushion, tent_center + Vector3(-0.6, 0.10, 1.0), Vector3(0.0, deg_to_rad(10.0), 0.0))
-
 	# Дорожные тюки / седельные мешки, прислоненные к опоре шатра
 	_add_box(root, Vector3(0.55, 0.65, 0.45), mat_sandbag, tent_center + Vector3(1.8, 0.32, -1.5), Vector3(deg_to_rad(-15.0), deg_to_rad(25.0), 0.0))
 
-	# Кострище с углями и каменным кольцом
+	# Кострище с углями и каменным кольцом из скульптурных камней
 	var fire_pos := tent_center + Vector3(2.8, 0.0, 0.8)
 	for i in range(7):
 		var fa: float = float(i) * (TAU / 7.0)
-		_add_collidable_box(body, root, Vector3(0.4, 0.25, 0.35), mat_sandstone_dark, fire_pos + Vector3(cos(fa) * 0.8, 0.12, sin(fa) * 0.8))
+		var f_stone := Node3D.new()
+		f_stone.position = fire_pos + Vector3(cos(fa) * 0.8, -0.02, sin(fa) * 0.8)
+		f_stone.rotation.y = fa + 0.5
+		f_stone.scale = Vector3(0.11, 0.11, 0.11)
+		root.add_child(f_stone)
+		_attach_dungeon_glb(f_stone, oasis_rocks[i % oasis_rocks.size()], false)
 	_add_cyl(root, 0.8, 0.08, 0.08, mat_burnt_metal, fire_pos + Vector3(0.0, 0.12, 0.0), Vector3(0.0, deg_to_rad(35.0), PI * 0.5))
 	_add_cyl(root, 0.8, 0.08, 0.08, mat_burnt_metal, fire_pos + Vector3(0.0, 0.14, 0.0), Vector3(0.0, deg_to_rad(-45.0), PI * 0.5))
 	var fire_light := OmniLight3D.new()
@@ -760,32 +759,10 @@ static func create_oasis() -> Node3D:
 # ВСПОМОГАТЕЛЬНЫЕ ЭЛЕМЕНТЫ: ПАЛЬМА И СУНДУК С ПРИПАСАМИ
 # =========================================================================
 static func _create_palm_tree(parent: Node3D, pos: Vector3) -> void:
-	var palm := Node3D.new()
+	var palm := PropModels3D.create_palm_tree(randf_range(5.8, 7.2))
 	palm.position = pos
+	palm.rotation.y = randf_range(0.0, TAU)
 	parent.add_child(palm)
-
-	var trunk_h: float = randf_range(5.6, 7.2)
-	var lean_ang: float = deg_to_rad(randf_range(6.0, 12.0))
-	var rot_y: float = randf_range(0.0, TAU)
-	_add_cyl(palm, trunk_h, 0.28, 0.52, mat_palm_trunk, Vector3(0.0, trunk_h * 0.5, 0.0), Vector3(lean_ang, rot_y, 0.0))
-
-	# Кольца коры на стволе
-	for i in range(4):
-		var ring_y: float = 1.0 + float(i) * 1.2
-		_add_cyl(palm, 0.12, 0.44 - float(i) * 0.03, 0.46 - float(i) * 0.03, mat_beam_wood, Vector3(0.0, ring_y, 0.0), Vector3(lean_ang, rot_y, 0.0))
-
-	# Крона из 8 листьев наверху
-	var crown_pos := Vector3(sin(rot_y) * sin(lean_ang) * (trunk_h * 0.5), trunk_h, cos(rot_y) * sin(lean_ang) * (trunk_h * 0.5))
-	for i in range(8):
-		var leaf_ang: float = float(i) * (TAU / 8.0)
-		var lx: float = cos(leaf_ang) * 1.8
-		var lz: float = sin(leaf_ang) * 1.8
-		_add_box(palm, Vector3(0.48, 0.08, 3.8), mat_palm_frond, crown_pos + Vector3(lx, -0.4, lz), Vector3(deg_to_rad(28.0), leaf_ang, 0.0))
-
-	# Гроздь кокосов
-	for i in range(3):
-		var coconut_ang: float = float(i) * (TAU / 3.0)
-		_add_cyl(palm, 0.35, 0.18, 0.18, mat_sandstone_dark, crown_pos + Vector3(cos(coconut_ang) * 0.35, -0.45, sin(coconut_ang) * 0.35))
 
 	# Твердая статическая коллизия ствола пальмы (невозможно пройти сквозь)
 	var body := StaticBody3D.new()
@@ -795,7 +772,7 @@ static func _create_palm_tree(parent: Node3D, pos: Vector3) -> void:
 	var col := CollisionShape3D.new()
 	var cyl := CylinderShape3D.new()
 	cyl.height = 4.8
-	cyl.radius = 0.60
+	cyl.radius = 0.48
 	col.shape = cyl
 	col.position = Vector3(0.0, 2.4, 0.0)
 	body.add_child(col)
@@ -1071,19 +1048,8 @@ func _spawn_debris_particles() -> void:
 	c_script.reload()
 	root.set_script(c_script)
 
-	# 1. Первая разбитая ржавая машина (Blender GLB)
-	var car1 := Node3D.new()
-	car1.position = Vector3(-1.4, -0.05, 0.0)
-	car1.rotation = Vector3(deg_to_rad(6.0), deg_to_rad(35.0), deg_to_rad(-8.0))
-	root.add_child(car1)
-	_attach_dungeon_glb(car1, "res://models/props/wrecked_pickup.glb", false)
-
-	# 2. Вторая перевернутая машина поперек правой стороны дороги (Blender GLB)
-	var car2 := Node3D.new()
-	car2.position = Vector3(1.5, -0.05, 0.4)
-	car2.rotation = Vector3(deg_to_rad(12.0), deg_to_rad(-40.0), deg_to_rad(15.0))
-	root.add_child(car2)
-	_attach_dungeon_glb(car2, "res://models/props/wrecked_pickup.glb", false)
+	# Реалистичная баррикада из разбитых машин, бетонных блоков и мешков с песком (Blender GLB)
+	_attach_dungeon_glb(root, "res://models/props/wreck_blockade.glb", false)
 
 	# 3. Взрывоопасная бочка в эпицентре завала
 	var barrel := _add_cyl(root, 0.95, 0.34, 0.34, mat_barrel_red, Vector3(0.0, 0.48, -0.1))
