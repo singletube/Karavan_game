@@ -272,7 +272,7 @@ func is_headshot_hit(hit_position: Vector3) -> bool:
 		return true
 	return false
 
-func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO) -> bool:
+func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> bool:
 	if is_dead:
 		return false
 
@@ -293,8 +293,11 @@ func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_positio
 		_die(hit_direction)
 	return is_headshot
 
-func hitscan_hit(damage: float, direction: Vector3, hit_position: Vector3) -> bool:
-	return take_damage(int(damage), direction, hit_position)
+func hitscan_hit(damage: float, direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO, weapon_name: String = "") -> bool:
+	return take_damage(int(damage), direction, hit_position, weapon_name)
+
+func projectile_hit(damage: float, direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO, weapon_name: String = "") -> bool:
+	return take_damage(int(damage), direction, hit_position, weapon_name)
 
 func _die(hit_direction: Vector3 = Vector3.ZERO) -> void:
 	if is_dead or is_crashing:

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bq8uxcovhc05u"
-path="res://.godot/imported/fp_revolver_walnut_wood.jpg-a97ee25a5a228de0241bec06d7413a0e.ctex"
+path.s3tc="res://.godot/imported/fp_revolver_walnut_wood.jpg-a97ee25a5a228de0241bec06d7413a0e.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d25a6544b2c8c87fb3701c2bdb264453"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/weapons_v2/fp_revolver_walnut_wood.jpg"
-dest_files=["res://.godot/imported/fp_revolver_walnut_wood.jpg-a97ee25a5a228de0241bec06d7413a0e.ctex"]
+dest_files=["res://.godot/imported/fp_revolver_walnut_wood.jpg-a97ee25a5a228de0241bec06d7413a0e.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

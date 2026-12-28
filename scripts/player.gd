@@ -489,7 +489,7 @@ func notify_hud(msg: String, col: Color = Color.WHITE) -> void:
 	if hud and hud.has_method("show_toast"):
 		hud.show_toast(msg, col)
 
-func take_damage(amount: int) -> void:
+func take_damage(amount: int, _hit_direction: Vector3 = Vector3.ZERO, _hit_position: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
 	if is_dead:
 		return
 

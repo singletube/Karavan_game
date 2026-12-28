@@ -299,13 +299,13 @@ func on_interact_completed(player: Node) -> void:
 	else:
 		clear_local(false)
 
-func hitscan_hit(damage: float, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO) -> void:
+func hitscan_hit(damage: float, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
 	take_damage(int(damage))
 
-func projectile_hit(damage: float, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO) -> void:
+func projectile_hit(damage: float, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
 	take_damage(int(damage))
 
-func take_damage(amt: int) -> void:
+func take_damage(amt: int, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
 	if is_cleared:
 		return
 	health -= amt
@@ -993,13 +993,13 @@ func on_interact_completed(player: Node) -> void:
 	else:
 		clear_local(false)
 
-func hitscan_hit(damage: float, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO) -> void:
+func hitscan_hit(damage: float, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
 	take_damage(int(damage))
 
-func projectile_hit(damage: float, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO) -> void:
+func projectile_hit(damage: float, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
 	take_damage(int(damage))
 
-func take_damage(amt: int) -> void:
+func take_damage(amt: int, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
 	if is_cleared:
 		return
 	health -= amt
@@ -1164,13 +1164,13 @@ func on_interact_completed(player: Node) -> void:
 	else:
 		clear_local(false)
 
-func hitscan_hit(damage: float, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO) -> void:
+func hitscan_hit(damage: float, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
 	take_damage(int(damage))
 
-func projectile_hit(damage: float, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO) -> void:
+func projectile_hit(damage: float, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
 	take_damage(int(damage))
 
-func take_damage(amt: int) -> void:
+func take_damage(amt: int, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
 	if is_cleared:
 		return
 	health -= amt

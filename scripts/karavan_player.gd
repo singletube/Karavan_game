@@ -644,7 +644,7 @@ func add_ammo(amount: int = 60) -> void:
 	if wm and wm.has_method("add_ammo"):
 		wm.add_ammo(0.5)
 
-func take_damage(amount: int, _hit_direction: Vector3 = Vector3.ZERO, _hit_position: Vector3 = Vector3.ZERO) -> void:
+func take_damage(amount: int, _hit_direction: Vector3 = Vector3.ZERO, _hit_position: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
 	if is_dead:
 		return
 	if get_node_or_null("/root/GodModeManager") and get_node("/root/GodModeManager").player_god_mode:

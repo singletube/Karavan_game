@@ -376,7 +376,7 @@ func set_in_camp(in_camp: bool) -> void:
 		status_text = "ПРИВАЛ В ЛАГЕРЕ ВЫЖИВШИХ"
 	caravan_blocked_status.emit(is_blocked, status_text if is_blocked else "")
 
-func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO) -> void:
+func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
 	if is_destroyed:
 		return
 	if get_node_or_null("/root/GodModeManager") and get_node("/root/GodModeManager").caravan_god_mode:
@@ -420,11 +420,11 @@ func request_caravan_damage(amount: int, hit_direction: Vector3, hit_position: V
 	if multiplayer.is_server():
 		take_damage(amount, hit_direction, hit_position)
 
-func hitscan_hit(damage: float, hit_direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO) -> void:
-	take_damage(int(damage), hit_direction, hit_position)
+func hitscan_hit(damage: float, hit_direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO, weapon_name: String = "") -> void:
+	take_damage(int(damage), hit_direction, hit_position, weapon_name)
 
-func projectile_hit(damage: float, hit_direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO) -> void:
-	take_damage(int(damage), hit_direction, hit_position)
+func projectile_hit(damage: float, hit_direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO, weapon_name: String = "") -> void:
+	take_damage(int(damage), hit_direction, hit_position, weapon_name)
 
 func _spawn_wood_splinters(pos: Vector3, hit_direction: Vector3) -> void:
 	var p := CPUParticles3D.new()
