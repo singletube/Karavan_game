@@ -159,6 +159,10 @@ static func _add_cyl(parent: Node3D, height: float, top_r: float, bot_r: float, 
 
 static var _dead_tree_scenes: Array[PackedScene] = []
 static var _stone_cairn_scene: PackedScene = null
+static var _wrecked_pickup_scene: PackedScene = null
+static var _desert_bush_scene: PackedScene = null
+static var _desert_bones_scene: PackedScene = null
+static var _tumbleweed_scene: PackedScene = null
 
 static func _load_glb_scene(path: String) -> PackedScene:
 	if ResourceLoader.exists(path):
@@ -197,45 +201,23 @@ static func create_dead_tree_3d() -> Node3D:
 	return root
 
 # =========================================================================
-# 2. 3D РАЗБИТАЯ РЖАВАЯ МАШИНА (Кузов, капот, кабина, кузов пикапа, 4 колеса)
+# 2. 3D РАЗБИТАЯ РЖАВАЯ МАШИНА (BLENDER GLB)
 # =========================================================================
 static func create_wrecked_car_3d() -> Node3D:
-	_ensure_materials()
 	var root := Node3D.new()
 	root.name = "WreckedCar3D"
 
-	# Рама / шасси
+	if _wrecked_pickup_scene == null:
+		_wrecked_pickup_scene = _load_glb_scene("res://models/props/wrecked_pickup.glb")
+	if _wrecked_pickup_scene:
+		var inst := _wrecked_pickup_scene.instantiate() as Node3D
+		if inst:
+			_enable_glb_shadows(inst)
+			root.add_child(inst)
+			return root
+
+	_ensure_materials()
 	_add_box(root, Vector3(3.6, 0.35, 1.7), mat_metal, Vector3(0, 0.35, 0))
-
-	# Капот пикапа
-	_add_box(root, Vector3(1.3, 0.6, 1.6), mat_rust, Vector3(1.1, 0.7, 0))
-
-	# Разбитая кабина (с вырезом для лобового стекла)
-	_add_box(root, Vector3(1.1, 0.85, 1.55), mat_rust, Vector3(-0.1, 1.05, 0))
-	# Крыша кабины со вмятиной
-	_add_box(root, Vector3(1.2, 0.1, 1.6), mat_metal, Vector3(-0.1, 1.5, 0), Vector3(0.05, 0, -0.06))
-
-	# Кузов пикапа сзади
-	_add_box(root, Vector3(1.2, 0.5, 1.6), mat_rust, Vector3(-1.25, 0.65, 0))
-	_add_box(root, Vector3(0.1, 0.45, 1.6), mat_metal, Vector3(-1.85, 0.65, 0)) # задний борт
-
-	# Бамперы
-	_add_box(root, Vector3(0.2, 0.25, 1.8), mat_metal, Vector3(1.8, 0.35, 0))
-	_add_box(root, Vector3(0.2, 0.25, 1.8), mat_metal, Vector3(-1.85, 0.35, 0))
-
-	# 4 полуспущенных, покосившихся колеса
-	var wheel_offsets: Array[Vector3] = [
-		Vector3(1.1, 0.38, 0.88),
-		Vector3(1.1, 0.38, -0.88),
-		Vector3(-1.1, 0.38, 0.88),
-		Vector3(-1.1, 0.38, -0.88),
-	]
-	for wo in wheel_offsets:
-		var tilt_z: float = randf_range(-0.15, 0.15)
-		_add_cyl(root, 0.32, 0.36, 0.36, mat_tire, wo, Vector3(PI / 2.0, 0, tilt_z), 12)
-		# Колесный диск
-		_add_cyl(root, 0.34, 0.18, 0.18, mat_rust, wo, Vector3(PI / 2.0, 0, tilt_z), 8)
-
 	return root
 
 # =========================================================================
@@ -245,76 +227,43 @@ static func create_cactus_3d() -> Node3D:
 	return PropModels3D.create_cactus_detailed()
 
 # =========================================================================
-# 4. 3D ЧЕРЕП И КОСТИ В ПЕСКЕ (ЧЕРЕП КИБОРГА / ЧЕЛОВЕКА + РЕБРА)
+# 4. 3D ЧЕРЕП И КОСТИ В ПЕСКЕ (BLENDER GLB)
 # =========================================================================
 static func create_skull_bones_3d() -> Node3D:
-	_ensure_materials()
 	var root := Node3D.new()
 	root.name = "Bones3D"
 
-	# В 50% случаев — зловещий череп киборга с красным глазом, в 50% — бычий/человеческий череп
-	if randf() < 0.55:
-		var cyb_skull := PropModels3D.create_skull_cyborg()
-		cyb_skull.position = Vector3(0, 0.04, 0.1)
-		cyb_skull.rotation = Vector3(deg_to_rad(randf_range(-15, 15)), deg_to_rad(randf_range(0, 360)), deg_to_rad(randf_range(-20, 20)))
-		root.add_child(cyb_skull)
-	else:
-		# Черепная коробка быка с рогами
-		_add_box(root, Vector3(0.35, 0.28, 0.45), mat_bone, Vector3(0, 0.06, 0))
-		_add_box(root, Vector3(0.24, 0.20, 0.35), mat_bone, Vector3(0, 0.02, 0.35))
-		_add_box(root, Vector3(0.08, 0.08, 0.08), mat_metal, Vector3(-0.14, 0.10, 0.10))
-		_add_box(root, Vector3(0.08, 0.08, 0.08), mat_metal, Vector3(0.14, 0.10, 0.10))
-		_add_cyl(root, 0.45, 0.05, 0.10, mat_horn, Vector3(-0.35, 0.16, -0.05), Vector3(0.2, 0.4, -1.0))
-		_add_cyl(root, 0.30, 0.02, 0.05, mat_horn, Vector3(-0.55, 0.30, 0.05), Vector3(-0.2, 0.6, -0.6))
-		_add_cyl(root, 0.45, 0.05, 0.10, mat_horn, Vector3(0.35, 0.16, -0.05), Vector3(0.2, -0.4, 1.0))
-		_add_cyl(root, 0.30, 0.02, 0.05, mat_horn, Vector3(0.55, 0.30, 0.05), Vector3(-0.2, -0.6, 0.6))
+	if _desert_bones_scene == null:
+		_desert_bones_scene = _load_glb_scene("res://models/props/desert_bones.glb")
+	if _desert_bones_scene:
+		var inst := _desert_bones_scene.instantiate() as Node3D
+		if inst:
+			_enable_glb_shadows(inst)
+			root.add_child(inst)
+			return root
 
-	# Рядом торчащие из песка ребра
-	for r in range(4):
-		var rib_z: float = -0.3 - float(r) * 0.22
-		var rib_w: float = 0.55 - float(r) * 0.05
-		_add_cyl(root, 0.45, 0.04, 0.04, mat_bone, Vector3(-rib_w * 0.5, 0.06, rib_z), Vector3(0, 0, -0.7))
-		_add_cyl(root, 0.45, 0.04, 0.04, mat_bone, Vector3(rib_w * 0.5, 0.06, rib_z), Vector3(0, 0, 0.7))
-
+	_ensure_materials()
+	_add_cyl(root, 0.45, 0.04, 0.04, mat_bone, Vector3(0.0, 0.06, 0.0))
 	return root
 
 # =========================================================================
-# 5. 3D ПЕРЕКАТИ-ПОЛЕ (Пересекающиеся объемные каркасные кольца из прутьев)
+# 5. 3D ПЕРЕКАТИ-ПОЛЕ (BLENDER GLB)
 # =========================================================================
 static func create_tumbleweed_3d() -> Node3D:
-	_ensure_materials()
 	var root := Node3D.new()
 	root.name = "Tumbleweed3D"
 
-	# Создаем сферу из переплетенных ветвей и торов/ободов
-	var radii: Array[float] = [0.42, 0.40, 0.38, 0.44]
-	var rotations: Array[Vector3] = [
-		Vector3(0, 0, 0),
-		Vector3(PI / 2.0, 0, 0),
-		Vector3(0, 0, PI / 2.0),
-		Vector3(PI / 4.0, PI / 4.0, 0),
-		Vector3(-PI / 4.0, PI / 3.0, PI / 6.0),
-		Vector3(PI / 3.0, -PI / 4.0, -PI / 3.0)
-	]
+	if _tumbleweed_scene == null:
+		_tumbleweed_scene = _load_glb_scene("res://models/props/tumbleweed.glb")
+	if _tumbleweed_scene:
+		var inst := _tumbleweed_scene.instantiate() as Node3D
+		if inst:
+			_enable_glb_shadows(inst)
+			root.add_child(inst)
+			return root
 
-	for rot in rotations:
-		# Создаем кольцо из тонких сегментов
-		var segments: int = 8
-		var r: float = 0.40
-		for s in range(segments):
-			var a1: float = float(s) * (TAU / float(segments))
-			var a2: float = float(s + 1) * (TAU / float(segments))
-			var mid_a: float = (a1 + a2) * 0.5
-			var pos := Vector3(cos(mid_a) * r, sin(mid_a) * r, 0)
-			var length: float = r * (TAU / float(segments)) * 1.05
-			var cyl := _add_cyl(root, length, 0.022, 0.022, mat_straw, pos, Vector3(0, 0, mid_a + PI / 2.0), 5)
-			# Поворачиваем вокруг центра
-			if rot.length_squared() > 0.0001:
-				cyl.transform = Transform3D().rotated(rot.normalized(), rot.length()) * cyl.transform
-
-	# Внутренний сгусток сухих веток в сердцевине
-	_add_box(root, Vector3(0.24, 0.24, 0.24), mat_straw, Vector3.ZERO, Vector3(0.4, 0.7, 0.2))
-
+	_ensure_materials()
+	_add_cyl(root, 0.4, 0.02, 0.02, mat_straw, Vector3.ZERO)
 	return root
 
 # =========================================================================
@@ -370,24 +319,23 @@ static func create_telegraph_pole_3d() -> Node3D:
 	return root
 
 # =========================================================================
-# 8. СУХОЙ ПУСТЫННЫЙ КУСТАРНИК (DESERT SCRUB BUSH)
+# 8. СУХОЙ ПУСТЫННЫЙ КУСТАРНИК (BLENDER GLB)
 # =========================================================================
 static func create_desert_bush_3d() -> Node3D:
-	_ensure_materials()
 	var root := Node3D.new()
 	root.name = "DesertBush3D"
 
-	# Куст из нескольких переплетенных сухих веток и сферических шапок
-	for i in range(5):
-		var ang: float = float(i) * (TAU / 5.0) + randf_range(-0.2, 0.2)
-		var rad: float = randf_range(0.25, 0.45)
-		var b_pos := Vector3(cos(ang) * rad, randf_range(0.2, 0.45), sin(ang) * rad)
-		var b_sz := Vector3(randf_range(0.5, 0.75), randf_range(0.4, 0.6), randf_range(0.5, 0.75))
-		_add_box(root, b_sz, mat_scrub_bush, b_pos, Vector3(randf_range(-0.3, 0.3), ang, randf_range(-0.3, 0.3)))
+	if _desert_bush_scene == null:
+		_desert_bush_scene = _load_glb_scene("res://models/props/desert_bush.glb")
+	if _desert_bush_scene:
+		var inst := _desert_bush_scene.instantiate() as Node3D
+		if inst:
+			_enable_glb_shadows(inst)
+			root.add_child(inst)
+			return root
 
-	# Центральный сухой стволик у земли
-	_add_cyl(root, 0.4, 0.05, 0.08, mat_bark, Vector3(0.0, 0.2, 0.0), Vector3(0.1, 0.2, 0.0))
-
+	_ensure_materials()
+	_add_cyl(root, 0.4, 0.05, 0.08, mat_bark, Vector3(0.0, 0.2, 0.0))
 	return root
 
 # =========================================================================

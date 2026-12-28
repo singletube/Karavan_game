@@ -2,16 +2,102 @@ extends Node3D
 
 class_name WeaponManager
 
-var weapon_stack : Array[int] #weapons current wielded by play char
-var weapon_list : Dictionary[int, WeaponSlot] #all weapons available in the game (key = weapon id, value = weapon slot)
-@export var start_weapons : Array[WeaponSlot] #the weapons the player character will start with
+const POSTAPOC_WEAPON_CONFIG: Dictionary = {
+	"Pistol": {
+		"glb": "res://models/weapons_v2/fp_revolver.glb",
+		"display_name": "РЖАВЫЙ РЕВОЛЬВЕР .44",
+		"hip_pos": Vector3(0.18, -0.18, -0.28),
+		"ads_pos": Vector3(0.0, -0.085, -0.22),
+		"kick_pos": Vector3(0.0, 0.018, 0.065),
+		"kick_rot": Vector3(0.15, 0.02, -0.03),
+		"fov_ads": 70.0,
+		"shell_type": "none",
+		"mag_size": 6,
+		"damage": 44.0,
+		"fire_rate": 0.30,
+	},
+	"AssaultRifle": {
+		"glb": "res://models/weapons_v2/fp_wasteland_ak.glb",
+		"display_name": "КАЛАШ ПУСТОШИ",
+		"hip_pos": Vector3(0.19, -0.19, -0.30),
+		"ads_pos": Vector3(0.0, -0.085, -0.22),
+		"kick_pos": Vector3(0.004, 0.010, 0.048),
+		"kick_rot": Vector3(0.065, 0.015, -0.02),
+		"fov_ads": 64.0,
+		"shell_type": "brass",
+		"mag_size": 30,
+		"damage": 28.0,
+		"fire_rate": 0.115,
+	},
+	"Shotgun": {
+		"glb": "res://models/weapons_v2/fp_scrap_shotgun.glb",
+		"display_name": "ТРАНШЕЙНЫЙ ДРОБОВИК",
+		"hip_pos": Vector3(0.19, -0.19, -0.30),
+		"ads_pos": Vector3(0.0, -0.085, -0.22),
+		"kick_pos": Vector3(0.008, 0.024, 0.085),
+		"kick_rot": Vector3(0.18, 0.02, -0.04),
+		"fov_ads": 72.0,
+		"shell_type": "red_shell",
+		"mag_size": 6,
+		"damage": 18.0,
+		"fire_rate": 0.62,
+	},
+	"SniperRifle": {
+		"glb": "res://models/weapons_v2/fp_scrap_sniper.glb",
+		"display_name": "ВИНТОВКА «ВЕНТИЛЬ»",
+		"hip_pos": Vector3(0.20, -0.19, -0.32),
+		"ads_pos": Vector3(0.0, -0.085, -0.18),
+		"kick_pos": Vector3(0.0, 0.026, 0.095),
+		"kick_rot": Vector3(0.20, 0.02, -0.03),
+		"fov_ads": 38.0,
+		"shell_type": "brass",
+		"mag_size": 5,
+		"damage": 125.0,
+		"fire_rate": 0.85,
+	},
+	"RocketLauncher": {
+		"glb": "res://models/weapons_v2/fp_scrap_rpg.glb",
+		"display_name": "ТРУБА-ГРАНАТОМЁТ",
+		"hip_pos": Vector3(0.22, -0.20, -0.30),
+		"ads_pos": Vector3(0.04, -0.10, -0.24),
+		"kick_pos": Vector3(0.01, 0.025, 0.11),
+		"kick_rot": Vector3(0.16, 0.0, -0.03),
+		"fov_ads": 74.0,
+		"shell_type": "none",
+		"mag_size": 1,
+		"damage": 220.0,
+		"fire_rate": 1.15,
+	},
+	"Chainsaw": {
+		"glb": "res://models/weapons_v2/fp_chainsaw.glb",
+		"display_name": "ПОТРОШИТЕЛЬ",
+		"hip_pos": Vector3(0.20, -0.22, -0.30),
+		"ads_pos": Vector3(0.20, -0.22, -0.30),
+		"kick_pos": Vector3(0.005, 0.005, 0.015),
+		"kick_rot": Vector3(0.02, 0.01, 0.02),
+		"fov_ads": 90.0,
+		"shell_type": "none",
+		"mag_size": 9999,
+		"damage": 24.0,
+		"fire_rate": 0.08,
+	},
+}
 
-var current_weapon : WeaponSlot = null #current weapon (weapon slot)
+var weapon_stack : Array[int]
+var weapon_list : Dictionary[int, WeaponSlot]
+@export var start_weapons : Array[WeaponSlot]
+
+var current_weapon : WeaponSlot = null
 var weapon_index : int = 0
 
-#weapon changes variables
 var can_change_weapons : bool = true
 var can_use_weapon : bool = true
+var is_aiming : bool = false
+
+var _muzzle_lights: Dictionary = {} # WeaponSlot -> OmniLight3D
+var _eject_points: Dictionary = {}  # WeaponSlot -> Node3D
+var _moving_parts: Dictionary = {}  # WeaponSlot -> Node3D
+var _base_fov: float = 90.0
 
 @export_group("Keybind variables")
 var shoot_action : StringName
@@ -21,6 +107,7 @@ var weapon_wheel_down_action : StringName
 
 @onready var camera_recoil_holder: CameraRecoilHolder = %CameraRecoilHolder
 @onready var viewport_cam: ViewportCamera = %ViewportCam
+@onready var main_cam: Camera3D = %Camera
 @onready var weapon_container : Node3D = %WeaponContainer
 @onready var shoot_manager : Node3D = %ShootManager
 @onready var reload_manager : Node3D = %ReloadManager
@@ -36,27 +123,190 @@ var weapon_wheel_down_action : StringName
 signal weapon_stack_updated
 
 func _ready() -> void:
+	if main_cam:
+		_base_fov = main_cam.fov
 	await initialize()
-	
+
+func get_weapon_config(w_name: String) -> Dictionary:
+	return POSTAPOC_WEAPON_CONFIG.get(w_name, POSTAPOC_WEAPON_CONFIG["AssaultRifle"])
+
+func get_moving_part(slot: WeaponSlot) -> Node3D:
+	return _moving_parts.get(slot, null) as Node3D
+
+func _set_viewmodel_layers_recursive(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.layers = 2
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for c: Node in node.get_children():
+		_set_viewmodel_layers_recursive(c)
+
+func _rebuild_slot_with_postapoc_glb(slot: WeaponSlot) -> void:
+	if not slot or not slot.resources:
+		return
+	var w_name: String = slot.resources.weapon_name
+	var cfg: Dictionary = get_weapon_config(w_name)
+
+	# Tune post-apoc combat stats & clear legacy animation names
+	slot.resources.damage_per_proj = float(cfg.get("damage", slot.resources.damage_per_proj))
+	slot.resources.time_between_shots = float(cfg.get("fire_rate", slot.resources.time_between_shots))
+	if w_name != "Chainsaw":
+		var mag: int = int(cfg.get("mag_size", slot.resources.total_ammo_in_mag_ref))
+		slot.resources.total_ammo_in_mag_ref = mag
+		slot.resources.total_ammo_in_mag = mag
+		# Ensure nb_parts_needed divides mag evenly for Shotgun / Sniper / etc.
+		if slot.resources.nb_parts_needed > 1 and (mag % slot.resources.nb_parts_needed) != 0:
+			slot.resources.nb_parts_needed = 1
+
+	# Strip legacy cartoon FBX/ArrayMesh child nodes
+	for child: Node in slot.get_children():
+		child.queue_free()
+
+	# Normalize slot transform if it is a Node3D in the scene
+	slot.set("transform", Transform3D.IDENTITY)
+
+	# Dedicated Node3D rig inside WeaponSlot so slot.model is always a valid Node3D
+	var rig := Node3D.new()
+	rig.name = "PostApocRig"
+	slot.add_child(rig)
+	slot.model = rig
+
+	var hip_pos: Vector3 = cfg.get("hip_pos", Vector3(0.19, -0.19, -0.30))
+	rig.position = hip_pos
+	rig.rotation = Vector3.ZERO
+	slot.resources.pos_val = [hip_pos, Vector3.ZERO]
+
+	# Instantiate high-poly post-apocalyptic Blender GLB
+	var glb_path: String = str(cfg.get("glb", ""))
+	var inst: Node3D = null
+	if not glb_path.is_empty() and ResourceLoader.exists(glb_path):
+		var sc := load(glb_path) as PackedScene
+		if sc:
+			inst = sc.instantiate() as Node3D
+
+	if inst:
+		inst.name = "PostApocModel"
+		rig.add_child(inst)
+		_set_viewmodel_layers_recursive(inst)
+
+		var muzzle_node := inst.find_child("MuzzlePoint", true, false) as Node3D
+		var eject_node := inst.find_child("EjectPoint", true, false) as Node3D
+		var moving_node := inst.find_child("MovingPart", true, false) as Node3D
+
+		var atk := Marker3D.new()
+		atk.name = "AttackPoint"
+		rig.add_child(atk)
+		if muzzle_node:
+			atk.position = muzzle_node.position
+		else:
+			atk.position = Vector3(0.0, 0.04, -0.45)
+		slot.attack_point = atk
+		slot.muzzle_flash_spawner = atk
+
+		if eject_node:
+			_eject_points[slot] = eject_node
+		if moving_node:
+			_moving_parts[slot] = moving_node
+
+		# Muzzle flash OmniLight3D (Layer 2 only)
+		var m_light := OmniLight3D.new()
+		m_light.name = "ViewmodelMuzzleLight"
+		m_light.layers = 2
+		m_light.light_color = Color(1.0, 0.68, 0.28)
+		m_light.light_energy = 5.5
+		m_light.omni_range = 3.2
+		m_light.position = atk.position + Vector3(0.0, 0.02, -0.05)
+		m_light.visible = false
+		rig.add_child(m_light)
+		_muzzle_lights[slot] = m_light
+	else:
+		var fallback_atk := Marker3D.new()
+		fallback_atk.position = Vector3(0.0, 0.04, -0.45)
+		rig.add_child(fallback_atk)
+		slot.attack_point = fallback_atk
+		slot.muzzle_flash_spawner = fallback_atk
+
 func initialize() -> void:
-	#stok all weapons
 	for weapon in weapon_container.get_children():
-		weapon.model.hide() #cache tous les modèles
-		weapon_list[weapon.resources.weapon_id] = weapon #add weapon slot sript, not weapon model
-		if weapon.resources.has_method("reset_runtime_state"):
-			weapon.resources.reset_runtime_state()
-		
-	#stok all urrently aessible weapons for the play har
+		if weapon is WeaponSlot:
+			if weapon.resources and weapon.resources.has_method("reset_runtime_state"):
+				weapon.resources.reset_runtime_state()
+			_rebuild_slot_with_postapoc_glb(weapon)
+			if weapon.model:
+				weapon.model.hide()
+			weapon_list[weapon.resources.weapon_id] = weapon
+
 	for weapon in start_weapons:
 		weapon_stack.append(weapon.resources.weapon_id)
-		force_attack_point_transform_values(weapon.attack_point)
+		if weapon.attack_point:
+			force_attack_point_transform_values(weapon.attack_point)
 	weapon_stack_updated.emit()
-	
-	#enter first weapon
+
 	if weapon_stack.size() > 0:
 		await enter_weapon(weapon_stack[0])
 	else:
-		push_error("Play har has no weapons in his inventory")
+		push_error("Player has no weapons in inventory")
+
+func flash_muzzle_light() -> void:
+	if not current_weapon:
+		return
+	var ml := _muzzle_lights.get(current_weapon, null) as OmniLight3D
+	if ml and is_instance_valid(ml):
+		ml.visible = true
+		var tw := create_tween()
+		tw.tween_interval(0.05)
+		tw.tween_callback(func(): if is_instance_valid(ml): ml.visible = false)
+
+func spawn_ejected_shell() -> void:
+	if not current_weapon or not current_weapon.resources:
+		return
+	var cfg: Dictionary = get_weapon_config(current_weapon.resources.weapon_name)
+	var s_type: String = str(cfg.get("shell_type", "none"))
+	if s_type == "none":
+		return
+	var eject_node := _eject_points.get(current_weapon, null) as Node3D
+	if not eject_node or not is_instance_valid(eject_node):
+		return
+
+	var shell := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	if s_type == "red_shell":
+		cyl.top_radius = 0.009
+		cyl.bottom_radius = 0.009
+		cyl.height = 0.048
+	else:
+		cyl.top_radius = 0.005
+		cyl.bottom_radius = 0.0055
+		cyl.height = 0.032
+	cyl.radial_segments = 8
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.72, 0.14, 0.10) if s_type == "red_shell" else Color(0.86, 0.68, 0.25)
+	mat.metallic = 0.25 if s_type == "red_shell" else 0.92
+	mat.roughness = 0.45 if s_type == "red_shell" else 0.24
+	cyl.material = mat
+	shell.mesh = cyl
+	shell.layers = 2
+	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	weapon_container.add_child(shell)
+	shell.global_transform = eject_node.global_transform
+	shell.rotation.z = PI * 0.5
+
+	var vel := Vector3(randf_range(1.2, 2.0), randf_range(1.4, 2.2), randf_range(0.1, 0.5))
+	var spin := Vector3(randf_range(-18.0, 18.0), randf_range(-14.0, 14.0), randf_range(-20.0, 20.0))
+	var elapsed := {"t": 0.0}
+	var tw := create_tween()
+	tw.tween_method(func(dt_norm: float):
+		if not is_instance_valid(shell):
+			return
+		var t: float = dt_norm * 0.52
+		var dt: float = maxf(0.0, t - elapsed["t"])
+		elapsed["t"] = t
+		vel.y -= 9.8 * dt
+		shell.position += vel * dt
+		shell.rotation += spin * dt
+	, 0.0, 1.0, 0.52)
+	tw.chain().tween_callback(func(): if is_instance_valid(shell): shell.queue_free())
 
 func add_ammo(percent: float = 0.5) -> void:
 	if ammo_manager and ammo_manager.has_method("refill_ammo"):
@@ -102,117 +352,117 @@ func upgrade_weapon_by_id(w_id: int) -> Dictionary:
 	if hud and hud.has_method("display_weapon_properties"):
 		hud.display_weapon_properties()
 	return {"weapon_name": res.weapon_name, "upgrade_level": res.upgrade_level, "was_max": was_max}
-		
+
 func exit_weapon(next_weapon : int) -> void:
-	#this function manage the first part of the weapon switching mechanic
-	#in this part, the current weapon is disabled (unequiped and taked down)
 	can_change_weapons = false
 	can_use_weapon = false
+	is_aiming = false
 	if current_weapon.resources.is_shooting: current_weapon.resources.is_shooting = false
 	if current_weapon.resources.is_reloading: current_weapon.resources.is_reloading = false
-		
-	if current_weapon.resources.unequip_anim_name != "":
-		anim_manager.play_animation("UnequipAnim%s" % current_weapon.resources.weapon_name, current_weapon.resources.unequip_anim_speed, false)
-	await get_tree().create_timer(current_weapon.resources.unequip_time).timeout
-		
-	current_weapon.model.hide()
-		
+
+	anim_manager.play_animation("UnequipAnim%s" % current_weapon.resources.weapon_name, 1.0, false)
+	await get_tree().create_timer(minf(0.16, current_weapon.resources.unequip_time)).timeout
+
+	if current_weapon.model:
+		current_weapon.model.hide()
 	await enter_weapon(next_weapon)
-	
+
 func enter_weapon(next_weapon : int) -> void:
-	#this function manage the second part of the weapon switching mechanic
-	#in this part, the next weapon is enabled (equiped and set up)
 	current_weapon = weapon_list[next_weapon]
-	next_weapon = 0
-	current_weapon.model.show()
-	
+	if current_weapon.model:
+		current_weapon.model.show()
+
 	shoot_manager.get_current_weapon(current_weapon)
 	reload_manager.get_current_weapon(current_weapon)
 	anim_manager.get_current_weapon(current_weapon)
-	
-	await weapon_sound_management(current_weapon.resources.equip_sound, current_weapon.resources.equip_sound_speed)
-	
-	anim_player.playback_default_blend_time = current_weapon.resources.anim_blend_time
-	
-	if current_weapon.resources.equip_anim_name != "":
-		anim_manager.play_animation("EquipAnim%s" % current_weapon.resources.weapon_name, current_weapon.resources.equip_anim_speed, false)
-	await get_tree().create_timer(current_weapon.resources.equip_time).timeout
-	
+
+	if current_weapon.resources.equip_sound:
+		await weapon_sound_management(current_weapon.resources.equip_sound, current_weapon.resources.equip_sound_speed)
+
+	anim_manager.play_animation("EquipAnim%s" % current_weapon.resources.weapon_name, 1.0, false)
+	await get_tree().create_timer(minf(0.18, current_weapon.resources.equip_time)).timeout
+
 	if current_weapon.resources.is_shooting: current_weapon.resources.is_shooting = false
 	if current_weapon.resources.is_reloading: current_weapon.resources.is_reloading = false
 	can_use_weapon = true
 	can_change_weapons = true
-	
-	weapon_stack_updated.emit() #let in here for now, since there isn't any mechanic that can influence the weapon stack (for example a pick and drop weapon mechanic)
-	
-func _process(_delta : float) -> void:
+	weapon_stack_updated.emit()
+
+func _process(delta : float) -> void:
 	if current_weapon and current_weapon.resources and can_use_weapon:
+		var can_ads: bool = (
+			Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED
+			and not get_tree().paused
+			and not current_weapon.resources.is_reloading
+			and current_weapon.resources.weapon_name != "Chainsaw"
+		)
+		is_aiming = can_ads and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 		await weapon_inputs()
-		
 		reload_manager.auto_reload()
-		
+	else:
+		is_aiming = false
+
+	# Smooth ADS FOV zoom
+	if main_cam and viewport_cam:
+		var target_fov: float = _base_fov
+		if is_aiming and current_weapon and current_weapon.resources:
+			var cfg := get_weapon_config(current_weapon.resources.weapon_name)
+			target_fov = float(cfg.get("fov_ads", 70.0))
+		main_cam.fov = lerpf(main_cam.fov, target_fov, minf(1.0, delta * 14.0))
+		viewport_cam.fov = lerpf(viewport_cam.fov, minf(target_fov + 10.0, _base_fov), minf(1.0, delta * 14.0))
+
 	rotate_relative_to_viewport_camera()
-		
+
 func weapon_inputs() -> void:
 	if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
 		return
 	if Input.is_action_pressed(shoot_action): shoot_manager.shoot()
-			
 	if Input.is_action_just_pressed(reload_action): reload_manager.reload()
-	
+
 	if Input.is_action_just_pressed(weapon_wheel_up_action):
 		if can_change_weapons and !current_weapon.resources.is_shooting and !current_weapon.resources.is_reloading:
-			weapon_index = min(weapon_index + 1, weapon_stack.size() - 1) #from first element of weapon stack to last element 
+			weapon_index = min(weapon_index + 1, weapon_stack.size() - 1)
 			await change_weapon(weapon_stack[weapon_index])
-			
+
 	if Input.is_action_just_pressed(weapon_wheel_down_action):
 		if can_change_weapons and !current_weapon.resources.is_shooting and !current_weapon.resources.is_reloading:
-			weapon_index = max(weapon_index - 1, 0) #from last element of weapon stack to first element 
+			weapon_index = max(weapon_index - 1, 0)
 			await change_weapon(weapon_stack[weapon_index])
-			
+
 func change_weapon(next_weapon : int) -> void:
 	if can_change_weapons and !current_weapon.resources.is_shooting and !current_weapon.resources.is_reloading:
 		await exit_weapon(next_weapon)
-	else:
-		push_error("Can't change weapon now")
-		return 
-		
+
 func rotate_relative_to_viewport_camera() -> void:
 	global_rotation = viewport_cam.global_rotation
-	
+
 func display_muzzle_flash() -> void:
-	#create a muzzle flash instance, and display it at the indicated point
-	if current_weapon.resources.muzzle_flash_ref:
+	if current_weapon.resources.muzzle_flash_ref and current_weapon.muzzle_flash_spawner:
 		var muzzle_flash_ins : GPUParticles3D = current_weapon.resources.muzzle_flash_ref.instantiate()
 		add_child(muzzle_flash_ins)
 		muzzle_flash_ins.global_position = current_weapon.muzzle_flash_spawner.global_position
 		muzzle_flash_ins.emitting = true
-	else:
-		push_error("%s doesn't have a muzzle flash reference" % current_weapon.resources.weapon_name)
-		return
-		
+
 func display_bullet_hole(collider_point : Vector3, collider_normal : Vector3) -> void:
-	#create a muzzle flash instance, and display it at the indicated point
 	var bullet_decal_instance : Node3D = bullet_decal.instantiate()
 	get_tree().get_root().add_child(bullet_decal_instance)
 	bullet_decal_instance.global_position = collider_point
 	bullet_decal_instance.look_at(collider_point - collider_normal, Vector3.UP)
 	bullet_decal_instance.rotate_object_local(Vector3(1.0, 0.0, 0.0), 90)
-	
+
 func weapon_sound_management(sound_name : AudioStream, sound_speed : float) -> void:
+	if not sound_name:
+		return
 	var audio_ins : AudioStreamPlayer3D = audio_manager.instantiate()
 	get_tree().get_root().add_child.call_deferred(audio_ins)
-	#makes sure the node is in the scene tree
 	await get_tree().process_frame
-	if audio_ins.is_inside_tree():
+	if audio_ins.is_inside_tree() and current_weapon and current_weapon.attack_point:
 		audio_ins.global_transform = current_weapon.attack_point.global_transform
 		audio_ins.bus = "Master"
 		audio_ins.pitch_scale = sound_speed
 		audio_ins.stream = sound_name
 		audio_ins.play()
-	else:
-		print("The sound can't be played, AudioStreamPlayer3D instance is not in the scene tree")
-	
+
 func force_attack_point_transform_values(attack_point : Marker3D) -> void:
-	#reset the attack points rotation values, to ensure that the projectiles will be shot in the correct direction
-	if attack_point.rotation != Vector3.ZERO: attack_point.rotation = Vector3.ZERO
+	if attack_point and attack_point.rotation != Vector3.ZERO:
+		attack_point.rotation = Vector3.ZERO

@@ -86,11 +86,11 @@ func shoot() -> void:
 			weapon_manager.ammo_manager.ammo_dict[current_weapon.resources.ammo_type] >= current_weapon.resources.nb_proj_shots_at_same_time):
 				
 				weapon_manager.weapon_sound_management(current_weapon.resources.shoot_sound, current_weapon.resources.shoot_sound_speed)
-				
-				if current_weapon.resources.shoot_anim_name != "":
-					weapon_manager.anim_manager.play_animation("ShootAnim%s" % current_weapon.resources.weapon_name, current_weapon.resources.shoot_anim_speed, true)
-				else:
-					print("%s doesn't have a shoot animation" % current_weapon.resources.weapon_name)
+				weapon_manager.anim_manager.play_animation("ShootAnim%s" % current_weapon.resources.weapon_name, current_weapon.resources.shoot_anim_speed, true)
+				if weapon_manager.has_method("flash_muzzle_light"):
+					weapon_manager.flash_muzzle_light()
+				if weapon_manager.has_method("spawn_ejected_shell"):
+					weapon_manager.spawn_ejected_shell()
 					
 				#number projectiles shots at the same time (for example, 
 				#a shotgun shell is constituted of ~ 20 pellets that are spread across the target, 
@@ -181,10 +181,11 @@ func get_camera_fov() -> Vector3:
 		
 func hitscan_shot(point_of_collision_hitscan : Vector3) -> void:
 	var camera: Camera3D = %Camera
-	# The hit ray must be the same ray used to find the crosshair's collision point.
-	# Applying a second random spread here made impacts drift away from the reticle.
 	var origin: Vector3 = camera.project_ray_origin(camera.get_viewport().get_visible_rect().size * 0.5)
 	var direction: Vector3 = (point_of_collision_hitscan - origin).normalized()
+	if current_weapon.resources.weapon_name == "Shotgun":
+		var spread_deg: float = 1.6 if weapon_manager.is_aiming else 3.8
+		direction = (direction + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * deg_to_rad(spread_deg)).normalized()
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * current_weapon.resources.max_range)
 	query.exclude = [weapon_manager.get_parent().get_rid()]
 	query.collide_with_areas = true

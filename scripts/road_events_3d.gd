@@ -1071,24 +1071,19 @@ func _spawn_debris_particles() -> void:
 	c_script.reload()
 	root.set_script(c_script)
 
-	# 1. Первая разбитая ржавая машина (развернута под углом поперек левой стороны)
+	# 1. Первая разбитая ржавая машина (Blender GLB)
 	var car1 := Node3D.new()
-	car1.position = Vector3(-1.4, 0.0, 0.0)
+	car1.position = Vector3(-1.4, -0.05, 0.0)
 	car1.rotation = Vector3(deg_to_rad(6.0), deg_to_rad(35.0), deg_to_rad(-8.0))
 	root.add_child(car1)
-	_add_box(car1, Vector3(2.1, 0.75, 4.0), mat_metal_rusty, Vector3(0.0, 0.55, 0.0))
-	_add_box(car1, Vector3(1.7, 0.65, 2.0), mat_metal_rusty, Vector3(0.0, 1.20, -0.2))
-	# Колеса
-	_add_cyl(car1, 0.28, 0.42, 0.42, mat_metal_rusty, Vector3(-1.1, 0.42, 1.2), Vector3(0.0, 0.0, PI * 0.5))
-	_add_cyl(car1, 0.28, 0.42, 0.42, mat_metal_rusty, Vector3(1.1, 0.42, -1.2), Vector3(0.0, 0.0, PI * 0.5))
+	_attach_dungeon_glb(car1, "res://models/props/wrecked_pickup.glb", false)
 
-	# 2. Вторая перевернутая машина поперек правой стороны дороги
+	# 2. Вторая перевернутая машина поперек правой стороны дороги (Blender GLB)
 	var car2 := Node3D.new()
-	car2.position = Vector3(1.5, 0.0, 0.4)
+	car2.position = Vector3(1.5, -0.05, 0.4)
 	car2.rotation = Vector3(deg_to_rad(12.0), deg_to_rad(-40.0), deg_to_rad(15.0))
 	root.add_child(car2)
-	_add_box(car2, Vector3(2.0, 0.7, 3.6), mat_metal_rusty, Vector3(0.0, 0.5, 0.0))
-	_add_box(car2, Vector3(1.6, 0.6, 1.8), mat_metal_rusty, Vector3(0.0, 1.1, -0.1))
+	_attach_dungeon_glb(car2, "res://models/props/wrecked_pickup.glb", false)
 
 	# 3. Взрывоопасная бочка в эпицентре завала
 	var barrel := _add_cyl(root, 0.95, 0.34, 0.34, mat_barrel_red, Vector3(0.0, 0.48, -0.1))

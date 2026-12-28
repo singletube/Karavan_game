@@ -90,6 +90,18 @@ var atmosphere_vignette: TextureRect = null
 var _world_setup_ref: Node = null
 var _vignette_pulse: float = 0.0
 
+# --- Новый безрамочный постапокалиптический HUD оружия и патронов ---
+var postapoc_ammo_hud: VBoxContainer = null
+var ammo_weapon_name_lbl: Label = null
+var ammo_mag_lbl: Label = null
+var ammo_slash_lbl: Label = null
+var ammo_res_lbl: Label = null
+var ammo_pips_ctrl: Control = null
+var _pip_mag: int = 0
+var _pip_max: int = 30
+var _pip_is_chainsaw: bool = false
+var _pip_low: bool = false
+
 # --- Прочность оружия и ресурсы курьера ---
 var weapon_durability_label: Label = null
 var weapon_durability_bar: ProgressBar = null
@@ -159,39 +171,11 @@ func _apply_text_shadow(lbl: Label, offset: int = 1, alpha: float = 0.88) -> voi
 	lbl.add_theme_constant_override("shadow_offset_y", offset)
 
 func _style_weapon_properties() -> void:
-	# Скрываем старые debug-метки
-	var left_col := weapon_properties.get_node_or_null("PanelContainer/HBoxContainer/VBoxContainer")
-	if left_col:
-		left_col.hide()
-
-	var transparent_style := StyleBoxEmpty.new()
-	weapon_properties.add_theme_stylebox_override("panel", transparent_style)
-	var pc := weapon_properties.get_node_or_null("PanelContainer") as PanelContainer
-	if pc:
-		pc.add_theme_stylebox_override("panel", transparent_style)
-
-	weapon_properties.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	weapon_properties.offset_left = -255.0
-	weapon_properties.offset_top = -98.0
-	weapon_properties.offset_right = -28.0
-	weapon_properties.offset_bottom = -28.0
-
-	weapon_name_label_text.add_theme_font_size_override("font_size", 11)
-	weapon_name_label_text.add_theme_color_override("font_color", Color(0.94, 0.72, 0.30, 0.92))
-	_apply_text_shadow(weapon_name_label_text, 1, 0.90)
-	weapon_name_label_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-
-	nb_ammo_in_mag_label_text.add_theme_font_size_override("font_size", 40)
-	nb_ammo_in_mag_label_text.add_theme_color_override("font_color", Color(0.97, 0.96, 0.93, 0.98))
-	_apply_text_shadow(nb_ammo_in_mag_label_text, 2, 0.92)
-	nb_ammo_in_mag_label_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-
-	nb_ammo_total_label_text.add_theme_font_size_override("font_size", 17)
-	nb_ammo_total_label_text.add_theme_color_override("font_color", Color(0.72, 0.75, 0.78, 0.80))
-	_apply_text_shadow(nb_ammo_total_label_text, 1, 0.88)
-	nb_ammo_total_label_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-
-	weapon_stack_label_text.hide()
+	# Полностью скрываем старую сцену WeaponProperties, у которой label_settings ломал верстку
+	if weapon_properties:
+		weapon_properties.hide()
+	if weapon_stack_label_text:
+		weapon_stack_label_text.hide()
 	
 func _process(delta : float) -> void:
 	if get_tree().paused:
@@ -232,54 +216,92 @@ func update_weapon_stack_display() -> void:
 	weapon_stack_label_text.text = "[1-6] Оружие · [V] Пинок"
 	
 func display_weapon_properties() -> void:
-	if weapon_manager.current_weapon:
-		var resource: WeaponResource = weapon_manager.current_weapon.resources
-		_update_durability_display(resource)
-		if resource.weapon_name == "Chainsaw":
-			weapon_name_label_text.text = "БЕНЗОПИЛА"
-			nb_ammo_in_mag_label_text.text = "∞"
-			nb_ammo_total_label_text.text = " | БАК ПОЛОН"
-			nb_ammo_in_mag_label_text.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35, 1.0))
-			return
+	if not weapon_manager or not weapon_manager.current_weapon:
+		return
+	var resource: WeaponResource = weapon_manager.current_weapon.resources
+	if not resource:
+		return
+	_update_durability_display(resource)
 
-		var ammo_per_shot := maxi(1, resource.nb_proj_shots_at_same_time)
-		var magazine := floori(float(resource.total_ammo_in_mag) / ammo_per_shot)
-		var reserve := floori(float(weapon_manager.ammo_manager.ammo_dict.get(resource.ammo_type, 0)) / ammo_per_shot)
-		if resource.all_ammo_in_mag:
-			magazine = reserve
-			reserve = 0
-		weapon_name_label_text.text = _localized_weapon_name(resource.weapon_name)
-		
-		# Динамическая предупреждающая подсветка, если в обойме мало патронов
-		var ref_mag := maxi(1, int(resource.total_ammo_in_mag_ref / ammo_per_shot)) if resource.total_ammo_in_mag_ref > 0 else 30
-		var low_mag := magazine <= maxi(1, int(ref_mag * 0.25))
-		if low_mag:
-			nb_ammo_in_mag_label_text.add_theme_color_override("font_color", Color(1.0, 0.32, 0.25, 1.0))
+	var stars: String = ""
+	if resource.upgrade_level > 0:
+		stars = " " + "★".repeat(resource.upgrade_level)
+
+	if resource.weapon_name == "Chainsaw":
+		_pip_is_chainsaw = true
+		_pip_mag = 1
+		_pip_max = 1
+		_pip_low = false
+		if ammo_weapon_name_lbl:
+			ammo_weapon_name_lbl.text = "ПОТРОШИТЕЛЬ" + stars
+		if ammo_mag_lbl:
+			ammo_mag_lbl.text = "∞"
+			ammo_mag_lbl.add_theme_font_size_override("font_size", 44)
+			ammo_mag_lbl.add_theme_color_override("font_color", Color(0.98, 0.78, 0.28, 1.0))
+		if ammo_slash_lbl:
+			ammo_slash_lbl.hide()
+		if ammo_res_lbl:
+			ammo_res_lbl.text = "ТОПЛИВО"
+			ammo_res_lbl.show()
+		if ammo_pips_ctrl:
+			ammo_pips_ctrl.queue_redraw()
+		return
+
+	_pip_is_chainsaw = false
+	var ammo_per_shot := maxi(1, resource.nb_proj_shots_at_same_time)
+	var magazine := floori(float(resource.total_ammo_in_mag) / ammo_per_shot)
+	var reserve := floori(float(weapon_manager.ammo_manager.ammo_dict.get(resource.ammo_type, 0)) / ammo_per_shot)
+	if resource.all_ammo_in_mag:
+		magazine = reserve
+		reserve = 0
+
+	var ref_mag := maxi(1, int(resource.total_ammo_in_mag_ref / ammo_per_shot)) if resource.total_ammo_in_mag_ref > 0 else 30
+	_pip_mag = magazine
+	_pip_max = ref_mag
+	_pip_low = magazine <= maxi(1, int(ref_mag * 0.25))
+
+	if ammo_weapon_name_lbl:
+		ammo_weapon_name_lbl.text = _localized_weapon_name(resource.weapon_name) + stars
+
+	if ammo_mag_lbl:
+		if resource.is_reloading:
+			ammo_mag_lbl.text = "ПЕРЕЗАРЯДКА"
+			ammo_mag_lbl.add_theme_font_size_override("font_size", 22)
+			ammo_mag_lbl.add_theme_color_override("font_color", Color(0.98, 0.76, 0.25, 1.0))
 		else:
-			nb_ammo_in_mag_label_text.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.98))
-
-		nb_ammo_in_mag_label_text.text = str(magazine)
-		nb_ammo_total_label_text.text = " / %d" % reserve
-
-		var total_available := magazine + reserve
-		if resource.weapon_name != "Chainsaw":
-			if total_available == 0:
-				if _last_weapon_had_ammo:
-					_last_weapon_had_ammo = false
-					show_out_of_ammo_meme()
+			ammo_mag_lbl.text = str(magazine)
+			ammo_mag_lbl.add_theme_font_size_override("font_size", 46)
+			if _pip_low:
+				ammo_mag_lbl.add_theme_color_override("font_color", Color(0.96, 0.24, 0.18, 1.0))
 			else:
-				if not _last_weapon_had_ammo:
-					_last_weapon_had_ammo = true
-					hide_out_of_ammo_meme()
+				ammo_mag_lbl.add_theme_color_override("font_color", Color(0.97, 0.95, 0.90, 0.98))
+
+	if ammo_slash_lbl:
+		ammo_slash_lbl.visible = not resource.is_reloading
+	if ammo_res_lbl:
+		ammo_res_lbl.visible = not resource.is_reloading
+		ammo_res_lbl.text = str(reserve)
+	if ammo_pips_ctrl:
+		ammo_pips_ctrl.queue_redraw()
+
+	var total_available := magazine + reserve
+	if total_available == 0:
+		if _last_weapon_had_ammo:
+			_last_weapon_had_ammo = false
+			show_out_of_ammo_meme()
+	else:
+		if not _last_weapon_had_ammo:
+			_last_weapon_had_ammo = true
+			hide_out_of_ammo_meme()
 
 func _localized_weapon_name(weapon_name: String) -> String:
 	var names := {
-		"Pistol": "ПИСТОЛЕТ",
-		"Shotgun": "ДРОБОВИК",
-		"AssaultRifle": "АВТОМАТ",
-		"SniperRifle": "СНАЙПЕРКА",
-		"RocketLauncher": "РАКЕТНИЦА",
-		"Chainsaw": "БЕНЗОПИЛА",
+		"Pistol": "РЖАВЫЙ РЕВОЛЬВЕР .44",
+		"Shotgun": "ТРАНШЕЙНЫЙ ДРОБОВИК",
+		"AssaultRifle": "КАЛАШ ПУСТОШИ",
+		"SniperRifle": "ВИНТОВКА «ВЕНТИЛЬ»",
+		"RocketLauncher": "ТРУБА-ГРАНАТОМЁТ",
+		"Chainsaw": "ПОТРОШИТЕЛЬ",
 	}
 	return names.get(weapon_name, weapon_name)
 
@@ -354,23 +376,69 @@ func _build_game_hud() -> void:
 	health_column.add_child(courier_res_panel)
 	add_child(health_box)
 
-	# --- 1.6 ТОНКАЯ ЛИНИЯ ПРОЧНОСТИ ОРУЖИЯ (ПОД БЛОКОМ ОРУЖИЯ) ---
-	var dur_box := VBoxContainer.new()
-	dur_box.name = "WeaponDurabilityBox"
-	dur_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	dur_box.offset_left = -220.0
-	dur_box.offset_top = -34.0
-	dur_box.offset_right = -28.0
-	dur_box.offset_bottom = -14.0
-	dur_box.add_theme_constant_override("separation", 2)
-	dur_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# --- 1.6 ПОСТАПОКАЛИПТИЧЕСКИЙ БЛОК ОРУЖИЯ И БОЕЗАПАСА (НИЖНИЙ ПРАВЫЙ УГОЛ) ---
+	postapoc_ammo_hud = VBoxContainer.new()
+	postapoc_ammo_hud.name = "PostApocAmmoHUD"
+	postapoc_ammo_hud.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	postapoc_ammo_hud.offset_left = -330.0
+	postapoc_ammo_hud.offset_top = -114.0
+	postapoc_ammo_hud.offset_right = -30.0
+	postapoc_ammo_hud.offset_bottom = -22.0
+	postapoc_ammo_hud.alignment = BoxContainer.ALIGNMENT_END
+	postapoc_ammo_hud.add_theme_constant_override("separation", 3)
+	postapoc_ammo_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	ammo_weapon_name_lbl = Label.new()
+	ammo_weapon_name_lbl.text = "КАЛАШ ПУСТОШИ"
+	ammo_weapon_name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	ammo_weapon_name_lbl.add_theme_font_size_override("font_size", 11)
+	ammo_weapon_name_lbl.add_theme_color_override("font_color", Color(0.95, 0.72, 0.30, 0.94))
+	_apply_text_shadow(ammo_weapon_name_lbl, 1, 0.90)
+	postapoc_ammo_hud.add_child(ammo_weapon_name_lbl)
+
+	var ammo_row := HBoxContainer.new()
+	ammo_row.alignment = BoxContainer.ALIGNMENT_END
+	ammo_row.add_theme_constant_override("separation", 6)
+	ammo_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	ammo_mag_lbl = Label.new()
+	ammo_mag_lbl.text = "30"
+	ammo_mag_lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	ammo_mag_lbl.add_theme_font_size_override("font_size", 46)
+	ammo_mag_lbl.add_theme_color_override("font_color", Color(0.97, 0.95, 0.90, 0.98))
+	_apply_text_shadow(ammo_mag_lbl, 2, 0.94)
+	ammo_row.add_child(ammo_mag_lbl)
+
+	ammo_slash_lbl = Label.new()
+	ammo_slash_lbl.text = "/"
+	ammo_slash_lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	ammo_slash_lbl.add_theme_font_size_override("font_size", 22)
+	ammo_slash_lbl.add_theme_color_override("font_color", Color(0.62, 0.60, 0.56, 0.78))
+	_apply_text_shadow(ammo_slash_lbl, 1, 0.88)
+	ammo_row.add_child(ammo_slash_lbl)
+
+	ammo_res_lbl = Label.new()
+	ammo_res_lbl.text = "90"
+	ammo_res_lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	ammo_res_lbl.add_theme_font_size_override("font_size", 22)
+	ammo_res_lbl.add_theme_color_override("font_color", Color(0.76, 0.74, 0.68, 0.88))
+	_apply_text_shadow(ammo_res_lbl, 1, 0.88)
+	ammo_row.add_child(ammo_res_lbl)
+	postapoc_ammo_hud.add_child(ammo_row)
+
+	ammo_pips_ctrl = Control.new()
+	ammo_pips_ctrl.name = "AmmoCartridgePips"
+	ammo_pips_ctrl.custom_minimum_size = Vector2(240.0, 10.0)
+	ammo_pips_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ammo_pips_ctrl.draw.connect(_draw_ammo_pips)
+	postapoc_ammo_hud.add_child(ammo_pips_ctrl)
 
 	weapon_durability_bar = ProgressBar.new()
 	weapon_durability_bar.min_value = 0.0
 	weapon_durability_bar.max_value = 100.0
 	weapon_durability_bar.value = 100.0
 	weapon_durability_bar.show_percentage = false
-	weapon_durability_bar.custom_minimum_size = Vector2(180.0, 2.0)
+	weapon_durability_bar.custom_minimum_size = Vector2(240.0, 2.0)
 	var d_bg := StyleBoxFlat.new()
 	d_bg.bg_color = Color(0.08, 0.08, 0.08, 0.45)
 	d_bg.set_corner_radius_all(0)
@@ -379,7 +447,7 @@ func _build_game_hud() -> void:
 	d_fill.set_corner_radius_all(0)
 	weapon_durability_bar.add_theme_stylebox_override("background", d_bg)
 	weapon_durability_bar.add_theme_stylebox_override("fill", d_fill)
-	dur_box.add_child(weapon_durability_bar)
+	postapoc_ammo_hud.add_child(weapon_durability_bar)
 
 	weapon_durability_label = Label.new()
 	weapon_durability_label.text = ""
@@ -387,8 +455,8 @@ func _build_game_hud() -> void:
 	weapon_durability_label.add_theme_font_size_override("font_size", 10)
 	weapon_durability_label.add_theme_color_override("font_color", Color(0.95, 0.72, 0.24, 0.92))
 	_apply_text_shadow(weapon_durability_label, 1, 0.90)
-	dur_box.add_child(weapon_durability_label)
-	add_child(dur_box)
+	postapoc_ammo_hud.add_child(weapon_durability_label)
+	add_child(postapoc_ammo_hud)
 
 	# --- 2. МИНИМАЛИСТИЧНАЯ ШКАЛА КАРАВАНА (ВЕРХНИЙ ЦЕНТР, ПОД КОМПАСОМ) ---
 	caravan_panel = PanelContainer.new()
@@ -809,9 +877,35 @@ func _draw_hitmarker() -> void:
 func add_crosshair_bloom(amount: float) -> void:
 	_crosshair_bloom = minf(_crosshair_bloom + amount, 28.0)
 
+func _draw_ammo_pips() -> void:
+	if not ammo_pips_ctrl:
+		return
+	var w: float = ammo_pips_ctrl.size.x
+	var h: float = ammo_pips_ctrl.size.y
+	if _pip_is_chainsaw:
+		ammo_pips_ctrl.draw_rect(Rect2(0.0, 2.0, w, h - 4.0), Color(0.95, 0.62, 0.18, 0.88))
+		return
+
+	var count: int = clampi(_pip_max, 1, 30)
+	var gap: float = 2.0 if count > 12 else 4.0
+	var total_w: float = minf(w, float(count) * (14.0 if count <= 8 else 6.5) + float(count - 1) * gap)
+	var pip_w: float = (total_w - gap * float(count - 1)) / float(count)
+	var x_start: float = w - total_w
+	var active_col := Color(0.96, 0.24, 0.18, 0.95) if _pip_low else Color(0.92, 0.74, 0.30, 0.92)
+	var empty_col := Color(0.16, 0.15, 0.14, 0.45)
+
+	for i in range(count):
+		var x: float = x_start + float(i) * (pip_w + gap)
+		var filled: bool = (count - 1 - i) < _pip_mag
+		ammo_pips_ctrl.draw_rect(Rect2(x, 1.0, pip_w, h - 2.0), active_col if filled else empty_col)
+
 func _update_dynamic_crosshair(delta: float) -> void:
 	if not dynamic_crosshair:
 		return
+	if weapon_manager and weapon_manager.get("is_aiming") == true:
+		dynamic_crosshair.visible = false
+		return
+	dynamic_crosshair.visible = true
 	var target_gap: float = 5.5
 	if play_char:
 		var spd: float = Vector2(play_char.velocity.x, play_char.velocity.z).length()

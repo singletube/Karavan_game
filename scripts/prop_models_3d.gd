@@ -577,45 +577,25 @@ static func create_cyborg_spike_trophy() -> Node3D:
 # =========================================================================
 # 6. ДЕТАЛИЗИРОВАННЫЙ КАКТУС САГУАРО (CACTUS)
 # =========================================================================
+static var _saguaro_cactus_scene: PackedScene = null
+
 static func create_cactus_detailed() -> Node3D:
-	_ensure_materials()
 	var root := Node3D.new()
 	root.name = "PropCactusDetailed"
 
-	var h: float = randf_range(3.0, 4.2)
-	var r: float = 0.25
+	if _saguaro_cactus_scene == null and ResourceLoader.exists("res://models/props/saguaro_cactus.glb"):
+		_saguaro_cactus_scene = load("res://models/props/saguaro_cactus.glb") as PackedScene
+	if _saguaro_cactus_scene:
+		var inst := _saguaro_cactus_scene.instantiate() as Node3D
+		if inst:
+			var sc: float = randf_range(0.88, 1.25)
+			inst.scale = Vector3(sc, sc, sc)
+			_enable_shadows_recursive(inst)
+			root.add_child(inst)
+			return root
 
-	# Главный ствол с 8 выраженными продольными ребрами
-	var stem := _cyl(root, h, r * 0.9, r, mat_cactus_stem, Vector3(0, h * 0.5, 0), Vector3.ZERO, 10)
-	for ri in range(8):
-		var ra: float = float(ri) * (TAU / 8.0)
-		_box(stem, Vector3(0.03, h, 0.03), mat_cactus_rib, Vector3(cos(ra) * r, 0, sin(ra) * r))
-
-	# Округлая верхушка с желтыми пустынными цветами
-	_sph(root, r * 0.9, mat_cactus_stem, Vector3(0, h, 0))
-	_sph(root, 0.08, mat_cactus_flower, Vector3(0, h + 0.18, 0))
-
-	# Две ветви-руки под органическими углами
-	var arms_data := [
-		{ "y": h * 0.45, "len": 0.55, "up": 1.1, "rot": 0.0 },
-		{ "y": h * 0.62, "len": 0.50, "up": 0.9, "rot": PI * 0.75 }
-	]
-	for ad in arms_data:
-		var a_node := Node3D.new()
-		a_node.position = Vector3(0, ad.y, 0)
-		a_node.rotation.y = ad.rot
-		root.add_child(a_node)
-
-		var arm_len: float = ad.len
-		var arm_up: float = ad.up
-
-		# Горизонтальный отросток
-		_cyl(a_node, arm_len, r * 0.75, r * 0.75, mat_cactus_stem, Vector3(arm_len * 0.5, 0, 0), Vector3(0, 0, PI * 0.5), 8)
-		# Вертикальная стремящаяся к солнцу ветка
-		_cyl(a_node, arm_up, r * 0.70, r * 0.75, mat_cactus_stem, Vector3(arm_len, arm_up * 0.5, 0), Vector3.ZERO, 8)
-		_sph(a_node, r * 0.70, mat_cactus_stem, Vector3(arm_len, arm_up, 0))
-		_sph(a_node, 0.06, mat_cactus_flower, Vector3(arm_len, arm_up + 0.12, 0))
-
+	_ensure_materials()
+	_cyl(root, 3.2, 0.22, 0.26, mat_cactus_stem, Vector3(0, 1.6, 0), Vector3.ZERO, 10)
 	return root
 
 # =========================================================================
