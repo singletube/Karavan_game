@@ -131,6 +131,9 @@ func _process(delta: float) -> void:
 		_cleanup_stragglers(caravan)
 
 	# 1. Период передышки после отбитого штурма (если дрон сканирует — таймер идет вдвое быстрее)
+	if CutsceneManager.is_cutscene_active(get_tree()):
+		return
+
 	if is_in_break:
 		var break_speed: float = 2.0 if is_skull_drone_scanning else 1.0
 		break_timer -= delta * break_speed
@@ -315,6 +318,9 @@ func _spawn_juggernaut_boss(caravan: Node3D) -> void:
 				var hud_b := p.get_node_or_null("HUD")
 				if hud_b and hud_b.has_method("update_boss_bar"):
 					hud_b.update_boss_bar("ПОСЛЕДНИЙ ДЖАГГЕРНАУТ", b_hp, b_hp)
+		var cm := get_tree().get_first_node_in_group("cutscene_manager")
+		if cm and cm.has_method("play_boss_cutscene"):
+			cm.play_boss_cutscene(_active_boss)
 
 func _cleanup_stragglers(caravan: Node3D) -> void:
 	if not caravan or not is_instance_valid(caravan) or not enemies_container:

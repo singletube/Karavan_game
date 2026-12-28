@@ -88,6 +88,7 @@ func _ready() -> void:
 
 	if is_local():
 		cam.current = true
+		_build_desert_dust_motes()
 		cam.near = 0.03
 		var listener := AudioListener3D.new()
 		listener.name = "PlayerAudioListener"
@@ -573,6 +574,41 @@ func _build_flashlight() -> void:
 	flashlight.visible = false
 	cam.add_child(flashlight)
 
+	# Объёмный конус луча фонарика в пыльной пустыне
+	var beam_mesh := CylinderMesh.new()
+	beam_mesh.top_radius = 0.04
+	beam_mesh.bottom_radius = 1.65
+	beam_mesh.height = 10.5
+	beam_mesh.radial_segments = 20
+	beam_mesh.rings = 2
+	beam_mesh.cap_top = false
+	beam_mesh.cap_bottom = false
+
+	var beam_shader := Shader.new()
+	beam_shader.code = """
+shader_type spatial;
+render_mode blend_add, depth_draw_never, cull_back, unshaded;
+
+void fragment() {
+	float fresnel = pow(abs(dot(NORMAL, VIEW)), 2.2);
+	float axial = smoothstep(0.0, 0.14, UV.y) * pow(clamp(1.0 - UV.y, 0.0, 1.0), 1.8);
+	ALBEDO = vec3(0.95, 0.92, 0.85);
+	ALPHA = fresnel * axial * 0.075;
+}
+"""
+	var beam_mat := ShaderMaterial.new()
+	beam_mat.shader = beam_shader
+
+	var beam_mi := MeshInstance3D.new()
+	beam_mi.name = "FlashlightVolumetricBeam"
+	beam_mi.mesh = beam_mesh
+	beam_mi.material_override = beam_mat
+	beam_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam_mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	beam_mi.rotation_degrees.x = -90.0
+	beam_mi.position = Vector3(0.0, 0.0, -5.35)
+	flashlight.add_child(beam_mi)
+
 	# Звук механического щелчка переключателя
 	flashlight_audio = AudioStreamPlayer.new()
 	flashlight_audio.name = "FlashlightAudio"
@@ -663,6 +699,8 @@ func add_ammo(amount: int = 60) -> void:
 
 func take_damage(amount: int, _hit_direction: Vector3 = Vector3.ZERO, _hit_position: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
 	if is_dead:
+		return
+	if amount < 9000 and (get_meta("in_cutscene", false) == true):
 		return
 	if get_node_or_null("/root/GodModeManager") and get_node("/root/GodModeManager").player_god_mode:
 		return
@@ -849,6 +887,42 @@ func _camera_impact_shake() -> void:
 	shake_tween.parallel().tween_property(cam, "position:y", -0.04, 0.04)
 	shake_tween.tween_property(cam, "position:x", 0.0, 0.08)
 	shake_tween.parallel().tween_property(cam, "position:y", 0.0, 0.08)
+
+func _build_desert_dust_motes() -> void:
+	var motes := GPUParticles3D.new()
+	motes.name = "DesertDustMotes"
+	motes.amount = 44
+	motes.lifetime = 4.2
+	motes.local_coords = false
+	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	motes.visibility_aabb = AABB(Vector3(-12.0, -4.0, -12.0), Vector3(24.0, 10.0, 24.0))
+
+	var pmat := ParticleProcessMaterial.new()
+	pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pmat.emission_box_extents = Vector3(9.0, 3.2, 9.0)
+	pmat.direction = Vector3(0.85, 0.08, 0.45)
+	pmat.spread = 28.0
+	pmat.initial_velocity_min = 0.65
+	pmat.initial_velocity_max = 1.65
+	pmat.gravity = Vector3(0.15, -0.04, 0.08)
+	pmat.scale_min = 0.5
+	pmat.scale_max = 1.35
+	pmat.color = Color(0.98, 0.86, 0.64, 0.34)
+	motes.process_material = pmat
+
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.035, 0.035)
+	var qmat := StandardMaterial3D.new()
+	qmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	qmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	qmat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	qmat.vertex_color_use_as_albedo = true
+	qmat.albedo_color = Color(1.0, 0.92, 0.78, 0.45)
+	quad.material = qmat
+	motes.draw_pass_1 = quad
+
+	motes.position = Vector3(0.0, 1.4, 0.0)
+	add_child(motes)
 
 func _build_kick_audio() -> void:
 	_snd_kick_whoosh = _create_kick_whoosh_stream()

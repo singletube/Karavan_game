@@ -86,8 +86,10 @@ func _recenter_panel() -> void:
 		return
 	var vp_size := get_viewport_rect().size
 	if vp_size.x > 200.0 and vp_size.y > 200.0:
-		var panel_w: float = mini(740.0, vp_size.x - 40.0)
-		var panel_h: float = mini(540.0, vp_size.y - 40.0)
+		var target_w: float = 640.0 if current_npc_type == 3 else 740.0
+		var target_h: float = 340.0 if current_npc_type == 3 else 540.0
+		var panel_w: float = mini(target_w, vp_size.x - 40.0)
+		var panel_h: float = mini(target_h, vp_size.y - 40.0)
 		panel.custom_minimum_size = Vector2(panel_w, panel_h)
 		panel.offset_left = -panel_w * 0.5
 		panel.offset_top = -panel_h * 0.5
@@ -457,78 +459,56 @@ func _add_traveler_items() -> void:
 	var caravan := get_tree().get_first_node_in_group("caravan")
 	var cur_z: float = (caravan as Node3D).global_position.z if caravan and is_instance_valid(caravan) else 0.0
 	var short_target_z: float = cur_z - 360.0
-	var next_base_z: float = float(caravan.get_next_camp_z()) if caravan and caravan.has_method("get_next_camp_z") else -720.0
-	var next_base_name: String = str(caravan.get_base_name_for_z(next_base_z)) if caravan and caravan.has_method("get_base_name_for_z") else "Следующая база"
+	var variant: int = absi(current_npc_name.hash()) % 2
+
+	if variant == 0:
+		_create_action_card(
+			"✉️ Срочная посылка (360 м · +90 🪙, +2 ⚙️)",
+			"Лёгкий свёрток (110 кг · скорость каравана x1.18). Сбросить через 360 м по тракту.",
+			"ВЗЯТЬ ПОСЫЛКУ",
+			Color(0.35, 0.90, 1.0),
+			func():
+				if caravan and caravan.has_method("accept_contract"):
+					caravan.accept_contract({
+						"title": "Посылка кочевников",
+						"destination_name": "Точка сброса (360 м)",
+						"target_z": short_target_z,
+						"weight_tier": "light",
+						"weight_kg": 110,
+						"speed_mult": 1.18,
+						"reward_dinars": 90,
+						"reward_parts": 2
+					})
+				if current_player and current_player.has_method("notify_hud"):
+					current_player.notify_hud("✉️ ВЗЯТА ПОПУТНАЯ ПОСЫЛКА (+скорость x1.18)", Color(0.35, 0.90, 1.0))
+				close_ui()
+		)
+	else:
+		_create_action_card(
+			"⚙️ Полевой обмен: 2 запчасти — 25 ДИН.",
+			"Снято с отключившегося киборга на краю барханов.",
+			"ОБМЕНЯТЬ (25 🪙)",
+			Color(1.0, 0.75, 0.30),
+			func():
+				if not _try_spend(25):
+					return
+				if current_player and current_player.has_method("add_parts"):
+					current_player.add_parts(2)
+				if current_player and current_player.has_method("notify_hud"):
+					current_player.notify_hud("⚙️ ПОЛУЧЕНО +2 ЗАПЧАСТИ!", Color(1.0, 0.78, 0.30))
+				_populate_content(current_npc_type)
+		)
 
 	_create_action_card(
-		"✉️ Попутная срочная посылка (Лёгкая · 110 кг · x1.18)",
-		"Сбросить контейнер кочевников через 360 м по курсу тракта.\nНаграда: +85 динар, +2 запчасти.",
-		"ВЗЯТЬ ПОСЫЛКУ",
-		Color(0.35, 0.90, 1.0),
-		func():
-			if caravan and caravan.has_method("accept_contract"):
-				caravan.accept_contract({
-					"title": "Посылка кочевников",
-					"destination_name": "Точка сброса (360 м)",
-					"target_z": short_target_z,
-					"weight_tier": "light",
-					"weight_kg": 110,
-					"speed_mult": 1.18,
-					"reward_dinars": 85,
-					"reward_parts": 2
-				})
-			if current_player and current_player.has_method("notify_hud"):
-				current_player.notify_hud("✉️ ВЗЯТА ПОПУТНАЯ ПОСЫЛКА (+скорость x1.18)", Color(0.35, 0.90, 1.0))
-			close_ui()
-	)
-
-	_create_action_card(
-		"📦 Тяжёлый ящик утиля → %s (480 кг · x0.74)" % next_base_name,
-		"Путники не дотащат этот груз сами. Довезите до базы за +260 динар и +7 запчастей.",
-		"ВЗЯТЬ ЯЩИК",
-		Color(1.0, 0.55, 0.25),
-		func():
-			if caravan and caravan.has_method("accept_contract"):
-				caravan.accept_contract({
-					"title": "Тяжёлый утиль путников",
-					"destination_name": next_base_name,
-					"target_z": next_base_z,
-					"weight_tier": "heavy",
-					"weight_kg": 480,
-					"speed_mult": 0.74,
-					"reward_dinars": 260,
-					"reward_parts": 7
-				})
-			if current_player and current_player.has_method("notify_hud"):
-				current_player.notify_hud("📦 ПОГРУЖЕН ТЯЖЁЛЫЙ УТИЛЬ → %s" % next_base_name, Color(1.0, 0.55, 0.25))
-			close_ui()
-	)
-
-	_create_action_card(
-		"⚙️ Полевой обмен: 3 запчасти — 35 ДИН.",
-		"Снято с отключившихся киборгов на окраине каньона.",
-		"ОБМЕНЯТЬ (35 🪙)",
-		Color(1.0, 0.75, 0.30),
-		func():
-			if not _try_spend(35):
-				return
-			if current_player and current_player.has_method("add_parts"):
-				current_player.add_parts(3)
-			if current_player and current_player.has_method("notify_hud"):
-				current_player.notify_hud("⚙️ ПОЛУЧЕНО +3 ЗАПЧАСТИ!", Color(1.0, 0.78, 0.30))
-			_populate_content(current_npc_type)
-	)
-
-	_create_action_card(
-		"💬 Расспросить о пустоши и войне",
-		"Узнать последние слухи тракта о спящих киборгах и базах выживших.",
-		"ПОГОВОРИТЬ",
+		"💬 Спросить о тракте",
+		"Короткая сводка от путника о дороге и спящих киборгах.",
+		"СПРОСИТЬ",
 		Color(0.80, 0.85, 0.95),
 		func():
 			var lore := [
-				"«После падения последних мегаполисов киборги начали ржаветь без обслуживания. Многие просто засыпают в руинах, пока кто-то не потревожит их выстрелом».",
-				"«Курьеры-ковбои — единственная нить между базами. Береги ствол от песка: заклинит в бою — придётся отбиваться ногами или бензопилой».",
-				"«Если повозка идёт тяжело — сбрасывай скорость только ради жирного контракта, иначе стая догонит раньше, чем увидишь ворота лагеря»."
+				"«После падения мегаполисов киборги ржавеют без ремонта. Многие спят в песке, пока выстрел не разбудит их».",
+				"«Курьеры-ковбои — последняя нить между базами. Береги ствол от песка и держи патроны в запасе».",
+				"«Впереди у форпоста стоит старый маяк. Дотянете груз — там будет укрытие и передышка»."
 			]
 			subtitle_label.text = lore[randi() % lore.size()]
 	)

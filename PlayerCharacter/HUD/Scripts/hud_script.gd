@@ -132,6 +132,15 @@ var boss_hp_bar: ProgressBar = null
 var boss_hp_text: Label = null
 var route_summary_overlay: ColorRect = null
 
+# --- Кинематографические катсцены (letterbox + субтитры) ---
+var cutscene_layer: Control = null
+var cutscene_top_bar: ColorRect = null
+var cutscene_bottom_bar: ColorRect = null
+var cutscene_title_lbl: Label = null
+var cutscene_sub_lbl: Label = null
+var cutscene_skip_lbl: Label = null
+var _cutscene_hidden_controls: Array[Control] = []
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("hud")
@@ -1842,6 +1851,9 @@ func _create_menu_button(btn_text: String, text_col: Color = Color(1.0, 0.95, 0.
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		var cm := get_tree().get_first_node_in_group("cutscene_manager")
+		if cm and cm.has_method("is_playing") and cm.is_playing():
+			return
 		if event.keycode == KEY_ESCAPE and camp_dialogue_ui and camp_dialogue_ui.visible:
 			camp_dialogue_ui.close_ui()
 			get_viewport().set_input_as_handled()
@@ -1998,6 +2010,91 @@ func _build_stage5_ui() -> void:
 	b_vbox.add_child(boss_hp_bar)
 	add_child(boss_bar_panel)
 
+	# 3. Кинематографическая рамка (letterbox) и субтитры катсцен
+	cutscene_layer = Control.new()
+	cutscene_layer.name = "CutsceneOverlay"
+	cutscene_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cutscene_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cutscene_layer.hide()
+
+	cutscene_top_bar = ColorRect.new()
+	cutscene_top_bar.anchor_left = 0.0
+	cutscene_top_bar.anchor_top = 0.0
+	cutscene_top_bar.anchor_right = 1.0
+	cutscene_top_bar.anchor_bottom = 0.11
+	cutscene_top_bar.color = Color(0.02, 0.02, 0.02, 0.96)
+	cutscene_top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cutscene_layer.add_child(cutscene_top_bar)
+
+	var top_line := ColorRect.new()
+	top_line.anchor_left = 0.0
+	top_line.anchor_top = 1.0
+	top_line.anchor_right = 1.0
+	top_line.anchor_bottom = 1.0
+	top_line.offset_top = -1.5
+	top_line.color = Color(0.88, 0.68, 0.30, 0.50)
+	top_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cutscene_top_bar.add_child(top_line)
+
+	cutscene_bottom_bar = ColorRect.new()
+	cutscene_bottom_bar.anchor_left = 0.0
+	cutscene_bottom_bar.anchor_top = 0.85
+	cutscene_bottom_bar.anchor_right = 1.0
+	cutscene_bottom_bar.anchor_bottom = 1.0
+	cutscene_bottom_bar.color = Color(0.02, 0.02, 0.02, 0.96)
+	cutscene_bottom_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cutscene_layer.add_child(cutscene_bottom_bar)
+
+	var bot_line := ColorRect.new()
+	bot_line.anchor_left = 0.0
+	bot_line.anchor_top = 0.0
+	bot_line.anchor_right = 1.0
+	bot_line.anchor_bottom = 0.0
+	bot_line.offset_bottom = 1.5
+	bot_line.color = Color(0.88, 0.68, 0.30, 0.50)
+	bot_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cutscene_bottom_bar.add_child(bot_line)
+
+	var c_vbox := VBoxContainer.new()
+	c_vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	c_vbox.offset_left = 80.0
+	c_vbox.offset_right = -80.0
+	c_vbox.offset_top = 10.0
+	c_vbox.offset_bottom = -10.0
+	c_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	c_vbox.add_theme_constant_override("separation", 4)
+	c_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cutscene_bottom_bar.add_child(c_vbox)
+
+	cutscene_title_lbl = Label.new()
+	cutscene_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cutscene_title_lbl.add_theme_font_size_override("font_size", 14)
+	cutscene_title_lbl.add_theme_color_override("font_color", Color(0.98, 0.78, 0.32))
+	_apply_text_shadow(cutscene_title_lbl, 1, 0.95)
+	c_vbox.add_child(cutscene_title_lbl)
+
+	cutscene_sub_lbl = Label.new()
+	cutscene_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cutscene_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cutscene_sub_lbl.add_theme_font_size_override("font_size", 15)
+	cutscene_sub_lbl.add_theme_color_override("font_color", Color(0.95, 0.92, 0.86))
+	_apply_text_shadow(cutscene_sub_lbl, 1, 0.95)
+	c_vbox.add_child(cutscene_sub_lbl)
+
+	cutscene_skip_lbl = Label.new()
+	cutscene_skip_lbl.text = "[ПРОБЕЛ / ESC] ПРОПУСТИТЬ"
+	cutscene_skip_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	cutscene_skip_lbl.offset_left = -260.0
+	cutscene_skip_lbl.offset_top = -28.0
+	cutscene_skip_lbl.offset_right = -20.0
+	cutscene_skip_lbl.offset_bottom = -8.0
+	cutscene_skip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	cutscene_skip_lbl.add_theme_font_size_override("font_size", 11)
+	cutscene_skip_lbl.add_theme_color_override("font_color", Color(0.75, 0.72, 0.65, 0.80))
+	cutscene_skip_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cutscene_bottom_bar.add_child(cutscene_skip_lbl)
+	add_child(cutscene_layer)
+
 func show_radio_transmission(callsign: String, text: String, accent: Color = Color(0.35, 0.90, 1.0)) -> void:
 	if not radio_panel:
 		return
@@ -2032,6 +2129,33 @@ func update_boss_bar(boss_name: String, hp: int, max_hp: int) -> void:
 func hide_boss_bar() -> void:
 	if boss_bar_panel:
 		boss_bar_panel.hide()
+
+func show_cutscene_overlay(title: String, subtitle: String) -> void:
+	if not cutscene_layer:
+		return
+	_cutscene_hidden_controls.clear()
+	for node_ref in [health_panel, postapoc_ammo_hud, compass_panel, caravan_panel, contract_label, interact_box, dynamic_crosshair, courier_res_panel, boss_bar_panel]:
+		if node_ref and is_instance_valid(node_ref) and node_ref is Control and (node_ref as Control).visible:
+			(node_ref as Control).hide()
+			_cutscene_hidden_controls.append(node_ref as Control)
+	update_cutscene_text(title, subtitle)
+	cutscene_layer.show()
+
+func update_cutscene_text(title: String, subtitle: String) -> void:
+	if cutscene_title_lbl:
+		cutscene_title_lbl.text = title
+		cutscene_title_lbl.visible = not title.is_empty()
+	if cutscene_sub_lbl:
+		cutscene_sub_lbl.text = subtitle
+		cutscene_sub_lbl.visible = not subtitle.is_empty()
+
+func hide_cutscene_overlay() -> void:
+	if cutscene_layer:
+		cutscene_layer.hide()
+	for c in _cutscene_hidden_controls:
+		if c and is_instance_valid(c):
+			c.show()
+	_cutscene_hidden_controls.clear()
 
 func show_route_summary(is_victory: bool, stats: Dictionary) -> void:
 	if route_summary_overlay and is_instance_valid(route_summary_overlay):

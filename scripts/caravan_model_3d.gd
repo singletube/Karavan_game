@@ -256,66 +256,41 @@ func _create_cylinder(parent: Node, radius: float, height: float, mat: Material,
 	return mi
 
 # =========================================================================
-# 1. КАРЕТА / ПОВОЗКА (КАРАВАН)
+# 1. КАРЕТА / ПОВОЗКА (КАРАВАН ИЗ BLENDER GLB)
 # =========================================================================
+static var _wagon_glb_scene: PackedScene = null
+static var _wheel_glb_scene: PackedScene = null
+static var _lantern_glb_scene: PackedScene = null
+
 func _build_carriage() -> void:
 	var carriage := Node3D.new()
 	carriage.name = "Carriage"
 	add_child(carriage)
 
-	# Днище кузова (толстая деревянная платформа на высоте 0.65 над землей)
-	# Длина 3.6м, ширина 2.2м, толщина 0.15м
-	_create_box(carriage, Vector3(2.2, 0.15, 3.6), mat_wood_dark, Vector3(0.0, 0.65, 0.0))
+	if _wagon_glb_scene == null and ResourceLoader.exists("res://models/caravan/wagon.glb"):
+		_wagon_glb_scene = load("res://models/caravan/wagon.glb") as PackedScene
+	if _wheel_glb_scene == null and ResourceLoader.exists("res://models/caravan/wagon_wheel.glb"):
+		_wheel_glb_scene = load("res://models/caravan/wagon_wheel.glb") as PackedScene
+	if _lantern_glb_scene == null and ResourceLoader.exists("res://models/caravan/wagon_lantern.glb"):
+		_lantern_glb_scene = load("res://models/caravan/wagon_lantern.glb") as PackedScene
 
-	# Продольные и поперечные балки рамы снизу
-	_create_box(carriage, Vector3(0.18, 0.18, 3.8), mat_wood_dark, Vector3(-0.9, 0.52, 0.0))
-	_create_box(carriage, Vector3(0.18, 0.18, 3.8), mat_wood_dark, Vector3(0.9, 0.52, 0.0))
-	_create_box(carriage, Vector3(2.1, 0.16, 0.16), mat_iron, Vector3(0.0, 0.48, -1.2)) # Передняя ось
-	_create_box(carriage, Vector3(2.1, 0.16, 0.16), mat_iron, Vector3(0.0, 0.48, 1.2))  # Задняя ось
-
-	# Борта кузова (деревянные доски):
-	# Левый борт
-	_create_box(carriage, Vector3(0.1, 0.7, 3.6), mat_wood_light, Vector3(-1.05, 1.05, 0.0))
-	# Правый борт
-	_create_box(carriage, Vector3(0.1, 0.7, 3.6), mat_wood_light, Vector3(1.05, 1.05, 0.0))
-	# Передний борт
-	_create_box(carriage, Vector3(2.2, 0.8, 0.1), mat_wood_light, Vector3(0.0, 1.1, -1.75))
-	# Задний борт (низкий откидной бортик для удобного запрыгивания)
-	_create_box(carriage, Vector3(2.2, 0.4, 0.1), mat_wood_light, Vector3(0.0, 0.9, 1.75))
-
-	# Угловые вертикальные стойки
-	var post_positions := [
-		Vector3(-1.05, 1.1, -1.75), Vector3(1.05, 1.1, -1.75),
-		Vector3(-1.05, 1.1, 0.0),    Vector3(1.05, 1.1, 0.0),
-		Vector3(-1.05, 1.1, 1.75),  Vector3(1.05, 1.1, 1.75)
-	]
-	for p: Vector3 in post_positions:
-		_create_box(carriage, Vector3(0.12, 0.85, 0.12), mat_wood_dark, p)
-
-	# Высокие опорные стойки для просторной высокой крыши (высота до 3.4м)
-	var canopy_posts := [
-		Vector3(-1.05, 2.1, -1.6), Vector3(1.05, 2.1, -1.6),
-		Vector3(-1.05, 2.1, 0.1),  Vector3(1.05, 2.1, 0.1),
-		Vector3(-1.05, 2.1, 1.6),  Vector3(1.05, 2.1, 1.6)
-	]
-	for cp: Vector3 in canopy_posts:
-		_create_box(carriage, Vector3(0.1, 2.1, 0.1), mat_wood_dark, cp)
-
-	# Тент / высокий балдахин (просторная арочная крыша на высоте 3.5м над землей)
-	canopy_root = Node3D.new()
-	canopy_root.name = "Canopy"
-	carriage.add_child(canopy_root)
-	# Изогнутые поперечные дуги тента
-	_create_box(canopy_root, Vector3(2.3, 0.08, 0.08), mat_wood_dark, Vector3(0.0, 3.42, -1.6))
-	_create_box(canopy_root, Vector3(2.3, 0.08, 0.08), mat_wood_dark, Vector3(0.0, 3.42, 0.1))
-	_create_box(canopy_root, Vector3(2.3, 0.08, 0.08), mat_wood_dark, Vector3(0.0, 3.42, 1.6))
-	# Продольные перекладины конька крыши
-	_create_box(canopy_root, Vector3(0.08, 0.08, 3.6), mat_wood_dark, Vector3(0.0, 3.46, 0.0))
-	# Верхняя ткань тента
-	_create_box(canopy_root, Vector3(2.35, 0.06, 3.6), mat_cloth, Vector3(0.0, 3.5, 0.0))
-	# Свисающие края тента по бокам
-	_create_box(canopy_root, Vector3(0.06, 0.65, 3.6), mat_cloth, Vector3(-1.18, 3.15, 0.0))
-	_create_box(canopy_root, Vector3(0.06, 0.65, 3.6), mat_cloth, Vector3(1.18, 3.15, 0.0))
+	if _wagon_glb_scene:
+		var wagon_inst := _wagon_glb_scene.instantiate() as Node3D
+		if wagon_inst:
+			wagon_inst.name = "WagonGLB"
+			_enable_shadows_recursive(wagon_inst)
+			carriage.add_child(wagon_inst)
+	else:
+		# Резервный примитивный каркас, если GLB отсутствует
+		_create_box(carriage, Vector3(2.2, 0.15, 3.6), mat_wood_dark, Vector3(0.0, 0.65, 0.0))
+		_create_box(carriage, Vector3(0.1, 0.7, 3.6), mat_wood_light, Vector3(-1.05, 1.05, 0.0))
+		_create_box(carriage, Vector3(0.1, 0.7, 3.6), mat_wood_light, Vector3(1.05, 1.05, 0.0))
+		_create_box(carriage, Vector3(2.2, 0.8, 0.1), mat_wood_light, Vector3(0.0, 1.1, -1.75))
+		_create_box(carriage, Vector3(2.2, 0.4, 0.1), mat_wood_light, Vector3(0.0, 0.9, 1.75))
+		canopy_root = Node3D.new()
+		canopy_root.name = "Canopy"
+		carriage.add_child(canopy_root)
+		_create_box(canopy_root, Vector3(2.35, 0.06, 3.6), mat_cloth, Vector3(0.0, 3.5, 0.0))
 
 	# Динамические контейнеры груза, брони и усиления ходовой
 	cargo_root = Node3D.new()
@@ -331,30 +306,22 @@ func _build_carriage() -> void:
 	wheels_upgrade_root.name = "WheelsUpgradeRoot"
 	carriage.add_child(wheels_upgrade_root)
 
-	# Фонарь караванщика на передней правой стойке
-	var lantern_bracket := _create_box(carriage, Vector3(0.24, 0.06, 0.06), mat_iron, Vector3(1.22, 1.85, -1.75))
-	_create_cylinder(lantern_bracket, 0.02, 0.12, mat_iron, Vector3(0.10, -0.05, 0.0))
-
-	# Узел подвеса (шарнир для раскачивания фонаря)
+	# Узел подвеса фонаря (шарнир для раскачивания)
 	lantern_pivot = Node3D.new()
 	lantern_pivot.name = "LanternPivot"
 	lantern_pivot.position = Vector3(1.32, 1.76, -1.75)
 	carriage.add_child(lantern_pivot)
 
-	# Корпус антикварного фонаря
-	_create_cylinder(lantern_pivot, 0.11, 0.07, mat_iron, Vector3(0.0, -0.04, 0.0))
-	_create_cylinder(lantern_pivot, 0.05, 0.05, mat_iron, Vector3(0.0, 0.02, 0.0))
-	# 4 угловые железные стойки
-	_create_box(lantern_pivot, Vector3(0.02, 0.26, 0.02), mat_iron, Vector3(-0.08, -0.18, -0.08))
-	_create_box(lantern_pivot, Vector3(0.02, 0.26, 0.02), mat_iron, Vector3(0.08, -0.18, -0.08))
-	_create_box(lantern_pivot, Vector3(0.02, 0.26, 0.02), mat_iron, Vector3(-0.08, -0.18, 0.08))
-	_create_box(lantern_pivot, Vector3(0.02, 0.26, 0.02), mat_iron, Vector3(0.08, -0.18, 0.08))
-	# Стеклянная колба с теплым свечением
-	_create_cylinder(lantern_pivot, 0.085, 0.22, mat_lantern_glass, Vector3(0.0, -0.18, 0.0))
-	# Яркое керосиновое пламя фитиля внутри
-	_create_cylinder(lantern_pivot, 0.03, 0.07, mat_lantern_flame, Vector3(0.0, -0.18, 0.0))
-	# Нижний резервуар для масла
-	_create_cylinder(lantern_pivot, 0.12, 0.08, mat_iron, Vector3(0.0, -0.32, 0.0))
+	if _lantern_glb_scene:
+		var lantern_inst := _lantern_glb_scene.instantiate() as Node3D
+		if lantern_inst:
+			lantern_inst.name = "WagonLanternGLB"
+			_enable_shadows_recursive(lantern_inst)
+			lantern_pivot.add_child(lantern_inst)
+	else:
+		_create_cylinder(lantern_pivot, 0.11, 0.07, mat_iron, Vector3(0.0, -0.04, 0.0))
+		_create_cylinder(lantern_pivot, 0.085, 0.22, mat_lantern_glass, Vector3(0.0, -0.18, 0.0))
+		_create_cylinder(lantern_pivot, 0.12, 0.08, mat_iron, Vector3(0.0, -0.32, 0.0))
 
 	# Основной источник теплого янтарного света
 	lantern_light = OmniLight3D.new()
@@ -379,55 +346,20 @@ func _build_carriage() -> void:
 		carriage.add_child(wheel)
 		wheels.append(wheel)
 
-	# Дышло и упряжь (соединение повозки с ослом)
-	_create_box(carriage, Vector3(0.12, 0.12, 2.2), mat_wood_dark, Vector3(-0.4, 0.55, -2.8))
-	_create_box(carriage, Vector3(0.12, 0.12, 2.2), mat_wood_dark, Vector3(0.4, 0.55, -2.8))
-	_create_box(carriage, Vector3(1.0, 0.1, 0.1), mat_wood_dark, Vector3(0.0, 0.55, -3.8))
-
 func _build_wheel() -> Node3D:
 	var w := Node3D.new()
+	if _wheel_glb_scene:
+		var wheel_inst := _wheel_glb_scene.instantiate() as Node3D
+		if wheel_inst:
+			wheel_inst.name = "WagonWheelGLB"
+			_enable_shadows_recursive(wheel_inst)
+			w.add_child(wheel_inst)
+			return w
 
-	# 1. Железный обод (радиус 0.52, ширина 0.12)
 	var rim := _create_cylinder(w, 0.52, 0.12, mat_iron)
 	rim.rotation.z = PI * 0.5
-
-	# 12 выступающих стальных грунтозацепов / накладок по всему ободу
-	# Благодаря им вращение колеса видно С ЛЮБОЙ ДИСТАНЦИИ И УГЛА ОБЗОРА!
-	for i in range(12):
-		var angle := float(i) * (TAU / 12.0)
-		var cleat_pos := Vector3(0.0, sin(angle) * 0.525, cos(angle) * 0.525)
-		_create_box(w, Vector3(0.14, 0.04, 0.08), mat_rim_cleat, cleat_pos, Vector3(-angle, 0.0, 0.0))
-		# Заклепка с внешней стороны обода
-		_create_box(w, Vector3(0.04, 0.04, 0.04), mat_rim_cleat, Vector3(0.065, sin(angle) * 0.48, cos(angle) * 0.48))
-		# Заклепка с внутренней стороны обода
-		_create_box(w, Vector3(0.04, 0.04, 0.04), mat_rim_cleat, Vector3(-0.065, sin(angle) * 0.48, cos(angle) * 0.48))
-
-	# 2. Деревянная ступица (радиус 0.16, ширина 0.20)
 	var hub := _create_cylinder(w, 0.16, 0.20, mat_wood_dark)
 	hub.rotation.z = PI * 0.5
-
-	# Железное кольцо ступицы
-	var hub_ring := _create_cylinder(w, 0.17, 0.06, mat_spoke_band)
-	hub_ring.rotation.z = PI * 0.5
-
-	# Внешняя массивная ступичная гайка с чекой (ярко крутится в самом центре)
-	var axle_nut := _create_box(w, Vector3(0.08, 0.10, 0.10), mat_rim_cleat, Vector3(0.11, 0.0, 0.0))
-	_create_box(axle_nut, Vector3(0.04, 0.24, 0.03), mat_spoke_band, Vector3(0.02, 0.0, 0.0), Vector3(deg_to_rad(45.0), 0.0, 0.0))
-
-	# Внутренняя гайка ступицы
-	var axle_nut_in := _create_box(w, Vector3(0.08, 0.10, 0.10), mat_rim_cleat, Vector3(-0.11, 0.0, 0.0))
-	_create_box(axle_nut_in, Vector3(0.04, 0.24, 0.03), mat_spoke_band, Vector3(-0.02, 0.0, 0.0), Vector3(deg_to_rad(45.0), 0.0, 0.0))
-
-	# 3. 8 деревянных спиц с железными бандажами
-	for i in range(4):
-		var ang := float(i) * (PI / 4.0)
-		var spoke := _create_box(w, Vector3(0.06, 0.96, 0.06), mat_wood_light)
-		spoke.rotation.x = ang
-
-		# Металлические заклепки/бандажи на спицах ближе к ободу
-		_create_box(spoke, Vector3(0.07, 0.06, 0.07), mat_spoke_band, Vector3(0.0, 0.34, 0.0))
-		_create_box(spoke, Vector3(0.07, 0.06, 0.07), mat_spoke_band, Vector3(0.0, -0.34, 0.0))
-
 	return w
 
 

@@ -192,12 +192,18 @@ func check_contract_delivery(force_in_camp: bool = false) -> void:
 		if not _route_victory_shown and (delivered_contracts_count >= 3 or absf(global_position.z) >= 2160.0):
 			_route_victory_shown = true
 			var stats := _collect_route_stats()
-			for p in get_tree().get_nodes_in_group("player"):
-				if is_instance_valid(p):
-					var hud_v := p.get_node_or_null("HUD")
-					if hud_v and hud_v.has_method("show_route_summary"):
-						hud_v.show_route_summary(true, stats)
-						break
+			var show_summary := func():
+				for p in get_tree().get_nodes_in_group("player"):
+					if is_instance_valid(p):
+						var hud_v := p.get_node_or_null("HUD")
+						if hud_v and hud_v.has_method("show_route_summary"):
+							hud_v.show_route_summary(true, stats)
+							break
+			var cm := get_tree().get_first_node_in_group("cutscene_manager")
+			if cm and cm.has_method("play_victory_cutscene"):
+				cm.play_victory_cutscene(self, show_summary)
+			else:
+				show_summary.call()
 
 func heal_caravan(amount: int) -> void:
 	health = mini(max_health, health + amount)
@@ -416,7 +422,7 @@ func set_in_camp(in_camp: bool) -> void:
 	caravan_blocked_status.emit(is_blocked, status_text if is_blocked else "")
 
 func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
-	if is_destroyed:
+	if is_destroyed or CutsceneManager.is_cutscene_active(get_tree()):
 		return
 	if get_node_or_null("/root/GodModeManager") and get_node("/root/GodModeManager").caravan_god_mode:
 		return
@@ -517,14 +523,20 @@ func _on_caravan_destroyed() -> void:
 	if spawner and spawner.has_method("reset_to_wave_zero"):
 		spawner.reset_to_wave_zero()
 
-	# 3. Показываем итоговый экран рейса (поражение)
+	# 3. Показываем катсцену гибели каравана и итоговый экран рейса (поражение)
+	var show_defeat := func():
+		for p in get_tree().get_nodes_in_group("player"):
+			if is_instance_valid(p):
+				var hud_d := p.get_node_or_null("HUD")
+				if hud_d and hud_d.has_method("show_route_summary"):
+					hud_d.show_route_summary(false, stats)
+					return
+	var cm_def := get_tree().get_first_node_in_group("cutscene_manager")
+	if cm_def and cm_def.has_method("play_defeat_cutscene"):
+		cm_def.play_defeat_cutscene(self, show_defeat)
+		return
 	await get_tree().create_timer(1.5).timeout
-	for p in get_tree().get_nodes_in_group("player"):
-		if is_instance_valid(p):
-			var hud_d := p.get_node_or_null("HUD")
-			if hud_d and hud_d.has_method("show_route_summary"):
-				hud_d.show_route_summary(false, stats)
-				return
+	show_defeat.call()
 
 	# Резервное восстановление каравана
 	await get_tree().create_timer(1.5).timeout

@@ -3,6 +3,8 @@ extends Node3D
 # Настройка окружения пустыни: динамическая смена времени суток (День / Закат / Ночь / Рассвет),
 # процедурное небо, солнце, луна, туман, bloom, SSAO и шейдер барханов песка.
 
+const CutsceneManagerClass = preload("res://scripts/cutscene_manager.gd")
+
 signal phase_changed(new_phase: String)
 signal time_changed(time_norm: float, time_str: String, phase: String)
 signal sandstorm_changed(intensity: float, active: bool)
@@ -42,6 +44,22 @@ func _ready() -> void:
 	_setup_sun_and_moon()
 	_setup_sand()
 	_update_lighting_and_sky()
+	if get_node_or_null("CutsceneManager") == null:
+		var cm := CutsceneManagerClass.new()
+		cm.name = "CutsceneManager"
+		add_child(cm)
+	call_deferred("_start_intro_cutscene_if_ready")
+
+func _start_intro_cutscene_if_ready() -> void:
+	if not is_inside_tree():
+		return
+	await get_tree().create_timer(0.25).timeout
+	if not is_inside_tree():
+		return
+	var cm := get_node_or_null("CutsceneManager")
+	var caravan := get_tree().get_first_node_in_group("caravan") as Node3D
+	if cm and caravan and cm.has_method("play_intro_cutscene"):
+		cm.play_intro_cutscene(caravan)
 
 func _process(delta: float) -> void:
 	if not pause_time:

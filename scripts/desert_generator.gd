@@ -775,7 +775,7 @@ func _populate_chunk_scenery(chunk: Node3D, coord: Vector2i, rng: RandomNumberGe
 						chunk.add_child(obst_node)
 						exclusion_zones.append(Vector3(0.0, obst_z, 14.0))
 
-		if not is_camp_coord(coord) and abs(coord.y) % 2 == 1:
+		if not is_camp_coord(coord) and coord.y <= -1 and abs(coord.y) % 3 == 1:
 			_spawn_roadside_traveler(chunk, coord, rng, exclusion_zones)
 
 	# В диких боковых чанках (coord.x != 0) развалины и постройки в глубине пустыни (шанс 6.8%)
