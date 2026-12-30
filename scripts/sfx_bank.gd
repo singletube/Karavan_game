@@ -9,38 +9,43 @@ const BASE_DIR := "res://assets/audio/sfx_v2/"
 const POOLS: Dictionary = {
 	# --- Оружие игрока ---
 	"shot_ak": [
-		BASE_DIR + "shot_ak_1.wav",
-		BASE_DIR + "shot_ak_2.wav",
-		BASE_DIR + "shot_ak_3.wav",
-		BASE_DIR + "shot_ak_4.wav",
+		BASE_DIR + "shot_ak_1.ogg",
+		BASE_DIR + "shot_ak_2.ogg",
+		BASE_DIR + "shot_ak_3.ogg",
+		BASE_DIR + "shot_ak_4.ogg",
+		BASE_DIR + "shot_ak_5.ogg",
 	],
 	"shot_revolver": [
-		BASE_DIR + "shot_revolver_1.wav",
-		BASE_DIR + "shot_revolver_2.wav",
-		BASE_DIR + "shot_revolver_3.wav",
-		BASE_DIR + "shot_revolver_4.wav",
+		BASE_DIR + "shot_revolver_1.ogg",
+		BASE_DIR + "shot_revolver_2.ogg",
+		BASE_DIR + "shot_revolver_3.ogg",
+		BASE_DIR + "shot_revolver_4.ogg",
+		BASE_DIR + "shot_revolver_5.ogg",
 	],
 	"shot_shotgun": [
-		BASE_DIR + "shot_shotgun_1.wav",
-		BASE_DIR + "shot_shotgun_2.wav",
-		BASE_DIR + "shot_shotgun_3.wav",
-		BASE_DIR + "shot_shotgun_4.wav",
+		BASE_DIR + "shot_shotgun_1.ogg",
+		BASE_DIR + "shot_shotgun_2.ogg",
+		BASE_DIR + "shot_shotgun_3.ogg",
+		BASE_DIR + "shot_shotgun_4.ogg",
+		BASE_DIR + "shot_shotgun_5.ogg",
 	],
 	"shot_sniper": [
-		BASE_DIR + "shot_sniper_1.wav",
-		BASE_DIR + "shot_sniper_2.wav",
-		BASE_DIR + "shot_sniper_3.wav",
-		BASE_DIR + "shot_sniper_4.wav",
+		BASE_DIR + "shot_sniper_1.ogg",
+		BASE_DIR + "shot_sniper_2.ogg",
+		BASE_DIR + "shot_sniper_3.ogg",
+		BASE_DIR + "shot_sniper_4.ogg",
+		BASE_DIR + "shot_sniper_5.ogg",
 	],
 	"shot_rpg": [
 		BASE_DIR + "shot_rpg_1.ogg",
 		BASE_DIR + "shot_rpg_2.ogg",
+		BASE_DIR + "shot_rpg_3.ogg",
+		BASE_DIR + "shot_rpg_4.ogg",
 	],
 	"shot_chainsaw": [
 		BASE_DIR + "shot_chainsaw_1.ogg",
 		BASE_DIR + "shot_chainsaw_2.wav",
 		BASE_DIR + "shot_chainsaw_3.wav",
-		BASE_DIR + "shot_chainsaw_4.wav",
 	],
 	"shot_crossbow": [
 		BASE_DIR + "shot_crossbow_1.ogg",
@@ -51,7 +56,7 @@ const POOLS: Dictionary = {
 		BASE_DIR + "shot_machete_1.ogg",
 		BASE_DIR + "shot_machete_2.ogg",
 		BASE_DIR + "shot_machete_3.ogg",
-		BASE_DIR + "shot_machete_4.wav",
+		BASE_DIR + "shot_machete_4.ogg",
 	],
 
 	# --- Перезарядка, экипировка, гильзы ---
@@ -77,6 +82,7 @@ const POOLS: Dictionary = {
 	],
 	"weapon_dry_fire": [
 		BASE_DIR + "weapon_dry_fire_1.ogg",
+		BASE_DIR + "weapon_dry_fire_2.wav",
 	],
 	"shell_casing": [
 		BASE_DIR + "shell_casing_1.ogg",
@@ -195,10 +201,10 @@ const POOLS: Dictionary = {
 		BASE_DIR + "metal_scrape_3.wav",
 	],
 	"enemy_rifle": [
-		BASE_DIR + "enemy_rifle_1.wav",
-		BASE_DIR + "enemy_rifle_2.wav",
-		BASE_DIR + "enemy_rifle_3.wav",
-		BASE_DIR + "enemy_rifle_4.wav",
+		BASE_DIR + "enemy_rifle_1.ogg",
+		BASE_DIR + "enemy_rifle_2.ogg",
+		BASE_DIR + "enemy_rifle_3.ogg",
+		BASE_DIR + "enemy_rifle_4.ogg",
 	],
 	"enemy_laser": [
 		BASE_DIR + "enemy_laser_1.ogg",

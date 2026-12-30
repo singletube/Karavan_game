@@ -988,39 +988,95 @@ func set_buried(val: bool) -> void:
 		cyborg_model_3d.set_buried(val)
 
 static var _sand_erupt_pmat: ParticleProcessMaterial = null
-static var _sand_erupt_mesh: SphereMesh = null
+
+func _get_biome_sand_color() -> Color:
+	var z: float = global_position.z
+	if z <= -550.0 and z >= -1250.0:
+		return Color(0.50, 0.24, 0.16)
+	if z < -1300.0:
+		return Color(0.24, 0.22, 0.22)
+	return Color(0.68, 0.57, 0.42)
 
 func _spawn_sand_eruption() -> void:
 	if not is_inside_tree() or not get_parent():
 		return
+	var biome_col: Color = _get_biome_sand_color()
 	if _sand_erupt_pmat == null:
 		_sand_erupt_pmat = ParticleProcessMaterial.new()
 		_sand_erupt_pmat.direction = Vector3.UP
-		_sand_erupt_pmat.spread = 55.0
-		_sand_erupt_pmat.initial_velocity_min = 3.2
-		_sand_erupt_pmat.initial_velocity_max = 7.4
-		_sand_erupt_pmat.gravity = Vector3(0.0, -11.5, 0.0)
-	if _sand_erupt_mesh == null:
-		var smat := StandardMaterial3D.new()
-		smat.albedo_color = Color(0.76, 0.61, 0.42, 0.9)
-		smat.roughness = 0.95
-		_sand_erupt_mesh = SphereMesh.new()
-		_sand_erupt_mesh.radius = 0.09
-		_sand_erupt_mesh.height = 0.14
-		_sand_erupt_mesh.material = smat
+		_sand_erupt_pmat.spread = 58.0
+		_sand_erupt_pmat.initial_velocity_min = 2.6
+		_sand_erupt_pmat.initial_velocity_max = 6.2
+		_sand_erupt_pmat.gravity = Vector3(0.0, -9.8, 0.0)
+
+	# 1. Мелкие комки песка цвета текущего биома
+	var clod_mat := StandardMaterial3D.new()
+	clod_mat.albedo_color = biome_col.darkened(0.12)
+	clod_mat.roughness = 0.94
+	var clod_mesh := SphereMesh.new()
+	clod_mesh.radius = 0.045
+	clod_mesh.height = 0.075
+	clod_mesh.radial_segments = 6
+	clod_mesh.rings = 3
+	clod_mesh.material = clod_mat
+
 	var gp := GPUParticles3D.new()
 	gp.one_shot = true
 	gp.explosiveness = 0.92
-	gp.amount = 24
-	gp.lifetime = 0.65
+	gp.amount = 22
+	gp.lifetime = 0.60
 	gp.visibility_aabb = AABB(Vector3(-3.0, -1.0, -3.0), Vector3(6.0, 5.0, 6.0))
 	gp.process_material = _sand_erupt_pmat
-	gp.draw_pass_1 = _sand_erupt_mesh
+	gp.draw_pass_1 = clod_mesh
 	get_parent().add_child(gp)
-	gp.global_position = global_position + Vector3(0.0, 0.2, 0.0)
+	gp.global_position = global_position + Vector3(0.0, 0.16, 0.0)
 	gp.restart()
 	gp.emitting = true
 	get_tree().create_timer(0.8).timeout.connect(func(): if is_instance_valid(gp): gp.queue_free())
+
+	# 2. Объёмное облако пустынной пыли из SandEffects.tex_sand_puff
+	var s_fx := _get_sand_fx()
+	var puff_tex: Texture2D = s_fx.get("tex_sand_puff") if s_fx else null
+	if puff_tex:
+		var dust_pmat := ParticleProcessMaterial.new()
+		dust_pmat.direction = Vector3.UP
+		dust_pmat.spread = 65.0
+		dust_pmat.initial_velocity_min = 1.4
+		dust_pmat.initial_velocity_max = 3.8
+		dust_pmat.gravity = Vector3(0.0, -1.2, 0.0)
+		dust_pmat.scale_min = 0.85
+		dust_pmat.scale_max = 1.75
+		var grad := Gradient.new()
+		grad.colors = PackedColorArray([Color(biome_col.r, biome_col.g, biome_col.b, 0.72), Color(biome_col.r, biome_col.g, biome_col.b, 0.0)])
+		grad.offsets = PackedFloat32Array([0.0, 1.0])
+		var ramp := GradientTexture1D.new()
+		ramp.gradient = grad
+		dust_pmat.color_ramp = ramp
+
+		var qmat := StandardMaterial3D.new()
+		qmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		qmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		qmat.vertex_color_use_as_albedo = true
+		qmat.albedo_texture = puff_tex
+		qmat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		qmat.billboard_keep_scale = true
+		var quad := QuadMesh.new()
+		quad.size = Vector2(0.95, 0.95)
+		quad.material = qmat
+
+		var dust := GPUParticles3D.new()
+		dust.one_shot = true
+		dust.explosiveness = 0.88
+		dust.amount = 14
+		dust.lifetime = 0.85
+		dust.visibility_aabb = AABB(Vector3(-3.5, -1.0, -3.5), Vector3(7.0, 6.0, 7.0))
+		dust.process_material = dust_pmat
+		dust.draw_pass_1 = quad
+		get_parent().add_child(dust)
+		dust.global_position = global_position + Vector3(0.0, 0.25, 0.0)
+		dust.restart()
+		dust.emitting = true
+		get_tree().create_timer(1.0).timeout.connect(func(): if is_instance_valid(dust): dust.queue_free())
 
 func wake_up(alert_allies: bool = true) -> void:
 	if is_dead or (not is_dormant and not is_buried):

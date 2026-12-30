@@ -139,6 +139,7 @@ var _right_grips: Dictionary = {}   # WeaponSlot -> Node3D
 var _left_grips: Dictionary = {}    # WeaponSlot -> Node3D
 var _base_fov: float = 90.0
 var _shell_sfx_cd: float = 0.0
+var _chainsaw_audio: AudioStreamPlayer = null
 
 @export_group("Keybind variables")
 var shoot_action : StringName
@@ -643,6 +644,7 @@ func upgrade_weapon_by_id(w_id: int) -> Dictionary:
 	return {"weapon_name": res.weapon_name, "upgrade_level": res.upgrade_level, "was_max": was_max}
 
 func exit_weapon(next_weapon : int) -> void:
+	stop_chainsaw_sound()
 	can_change_weapons = false
 	can_use_weapon = false
 	is_aiming = false
@@ -750,18 +752,39 @@ func display_bullet_hole(collider_point : Vector3, collider_normal : Vector3) ->
 	bullet_decal_instance.rotate_object_local(Vector3(1.0, 0.0, 0.0), 90)
 
 func weapon_sound_management(sound_name : AudioStream, sound_speed : float, volume_db: float = 0.0) -> void:
-	if not sound_name:
+	if not sound_name or DisplayServer.get_name() == "headless" or not is_inside_tree():
 		return
-	var audio_ins : AudioStreamPlayer3D = audio_manager.instantiate()
-	get_tree().get_root().add_child.call_deferred(audio_ins)
-	await get_tree().process_frame
-	if audio_ins.is_inside_tree() and current_weapon and current_weapon.attack_point:
-		audio_ins.global_transform = current_weapon.attack_point.global_transform
-		audio_ins.bus = "Master"
-		audio_ins.volume_db = volume_db
-		audio_ins.pitch_scale = sound_speed
-		audio_ins.stream = sound_name
-		audio_ins.play()
+	var root_n := get_tree().get_root()
+	if not root_n:
+		return
+	var ap := AudioStreamPlayer.new()
+	ap.stream = sound_name
+	ap.bus = &"Sfx" if AudioServer.get_bus_index("Sfx") != -1 else &"Master"
+	ap.volume_db = volume_db
+	ap.pitch_scale = sound_speed
+	root_n.add_child(ap)
+	ap.play()
+	ap.finished.connect(ap.queue_free)
+
+func play_chainsaw_sound(sound_name: AudioStream, sound_speed: float, volume_db: float = -3.0) -> void:
+	if not sound_name or DisplayServer.get_name() == "headless" or not is_inside_tree():
+		return
+	if _chainsaw_audio == null or not is_instance_valid(_chainsaw_audio):
+		_chainsaw_audio = AudioStreamPlayer.new()
+		_chainsaw_audio.name = "ChainsawLoopPlayer"
+		_chainsaw_audio.bus = &"Sfx" if AudioServer.get_bus_index("Sfx") != -1 else &"Master"
+		add_child(_chainsaw_audio)
+	_chainsaw_audio.volume_db = volume_db
+	if _chainsaw_audio.playing:
+		_chainsaw_audio.pitch_scale = lerpf(_chainsaw_audio.pitch_scale, sound_speed, 0.35)
+		return
+	_chainsaw_audio.stream = sound_name
+	_chainsaw_audio.pitch_scale = sound_speed
+	_chainsaw_audio.play()
+
+func stop_chainsaw_sound() -> void:
+	if _chainsaw_audio and is_instance_valid(_chainsaw_audio) and _chainsaw_audio.playing:
+		_chainsaw_audio.stop()
 
 func force_attack_point_transform_values(attack_point : Marker3D) -> void:
 	if attack_point and attack_point.rotation != Vector3.ZERO:

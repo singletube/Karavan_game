@@ -118,8 +118,19 @@ func shoot() -> void:
 				var shot_snd: AudioStream = SfxBank.pick(_get_weapon_shot_key(wn_shot))
 				if shot_snd == null:
 					shot_snd = current_weapon.resources.shoot_sound
+				var vol_db: float = 0.0
+				match wn_shot:
+					"Shotgun", "SniperRifle", "RocketLauncher":
+						vol_db = 1.5
+					"Crossbow", "Machete":
+						vol_db = -2.0
+					"Chainsaw":
+						vol_db = -3.0
 				var p_jit: float = randf_range(0.97, 1.03) if wn_shot == "Chainsaw" else randf_range(0.95, 1.05)
-				weapon_manager.weapon_sound_management(shot_snd, current_weapon.resources.shoot_sound_speed * p_jit)
+				if wn_shot == "Chainsaw" and weapon_manager.has_method("play_chainsaw_sound"):
+					weapon_manager.play_chainsaw_sound(shot_snd, current_weapon.resources.shoot_sound_speed * p_jit, vol_db)
+				else:
+					weapon_manager.weapon_sound_management(shot_snd, current_weapon.resources.shoot_sound_speed * p_jit, vol_db)
 				weapon_manager.anim_manager.play_animation("ShootAnim%s" % current_weapon.resources.weapon_name, current_weapon.resources.shoot_anim_speed, true)
 				if weapon_manager.has_method("flash_muzzle_light") and current_weapon.resources.show_muzzle_flash:
 					weapon_manager.flash_muzzle_light()
@@ -215,6 +226,8 @@ func shoot() -> void:
 			var m: Node = current_weapon.model.get_node_or_null("ChainsawModel")
 			if m and m.has_method("set_sawing"):
 				m.set_sawing(false)
+			if not Input.is_action_pressed(weapon_manager.shoot_action) and weapon_manager.has_method("stop_chainsaw_sound"):
+				weapon_manager.stop_chainsaw_sound()
 		current_weapon.resources.is_shooting = false
 
 		if not is_inf_ammo and current_weapon.resources.weapon_name != "Chainsaw" and current_weapon.resources.weapon_name != "Machete":

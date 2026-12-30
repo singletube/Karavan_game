@@ -74,7 +74,8 @@ var _muzzle_flash_timer: float = 0.0
 var is_buried: bool = false
 var _sand_mound: MeshInstance3D = null
 var _emerge_tween: Tween = null
-static var _sand_mound_mat: StandardMaterial3D = null
+static var _sand_mound_mesh: ArrayMesh = null
+static var _sand_mound_fallback_mat: StandardMaterial3D = null
 
 # Базовый цвет свечения для данного киборга
 var glow_color: Color = Color(1.0, 0.08, 0.02)
@@ -531,23 +532,110 @@ func set_buried(val: bool) -> void:
 			_sand_mound.queue_free()
 			_sand_mound = null
 
+static func _get_or_build_sand_mound_mesh() -> ArrayMesh:
+	if _sand_mound_mesh != null:
+		return _sand_mound_mesh
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	const SEGS := 24
+	const RINGS := 6
+	# Предварительно вычисляем сетку вершин: центр (0) + RINGS колец по SEGS вершин
+	var ring_verts: Array = []
+	var center_pos := Vector3(0.0, 0.20, 0.0)
+	for ri in range(1, RINGS + 1):
+		var t_r: float = float(ri) / float(RINGS)
+		var ring: Array[Vector3] = []
+		for si in range(SEGS):
+			var ang: float = (float(si) / float(SEGS)) * TAU
+			var organic_r: float = 1.48 * t_r * (1.0 + 0.14 * sin(ang * 3.0 + 0.7) + 0.09 * cos(ang * 5.0 - 1.1))
+			var px: float = cos(ang) * organic_r
+			var pz: float = sin(ang) * organic_r
+			# Купол с кратером в центре, буграми и плавным уходом под грунт (-0.18м) на внешнем краю
+			var ridge: float = 0.032 * sin(ang * 4.0 + t_r * 5.0) + 0.020 * cos(px * 4.5 - pz * 3.8)
+			var h: float
+			if t_r <= 0.35:
+				h = lerpf(0.20, 0.34, t_r / 0.35) + ridge
+			elif t_r <= 0.75:
+				var k: float = (t_r - 0.35) / 0.40
+				h = lerpf(0.34, 0.08, k * k) + ridge
+			else:
+				var k2: float = (t_r - 0.75) / 0.25
+				h = lerpf(0.08, -0.18, k2) + ridge * 0.4
+			ring.append(Vector3(px, h, pz))
+		ring_verts.append(ring)
+
+	var _add_tri := func(a: Vector3, b: Vector3, c: Vector3) -> void:
+		st.set_uv(Vector2(a.x * 0.5 + 0.5, a.z * 0.5 + 0.5))
+		st.add_vertex(a)
+		st.set_uv(Vector2(b.x * 0.5 + 0.5, b.z * 0.5 + 0.5))
+		st.add_vertex(b)
+		st.set_uv(Vector2(c.x * 0.5 + 0.5, c.z * 0.5 + 0.5))
+		st.add_vertex(c)
+
+	# Внутренний веер от центра к первому кольцу
+	var r0: Array = ring_verts[0]
+	for si in range(SEGS):
+		var next_si: int = (si + 1) % SEGS
+		_add_tri.call(center_pos, r0[next_si], r0[si])
+
+	# Соединяем кольца квадрами
+	for ri in range(RINGS - 1):
+		var cur_r: Array = ring_verts[ri]
+		var nxt_r: Array = ring_verts[ri + 1]
+		for si in range(SEGS):
+			var next_si: int = (si + 1) % SEGS
+			_add_tri.call(cur_r[si], cur_r[next_si], nxt_r[next_si])
+			_add_tri.call(cur_r[si], nxt_r[next_si], nxt_r[si])
+
+	# 6 мелких угловатых комков песка вокруг края в том же меше
+	for ci in range(6):
+		var c_ang: float = float(ci) * (TAU / 6.0) + 0.35
+		var c_dist: float = 0.85 + 0.25 * sin(float(ci) * 2.1)
+		var c_pos := Vector3(cos(c_ang) * c_dist, 0.04, sin(c_ang) * c_dist)
+		var cr: float = 0.14 + 0.04 * cos(float(ci) * 1.7)
+		var ch: float = 0.10 + 0.03 * sin(float(ci) * 3.1)
+		var top_v := c_pos + Vector3(0.0, ch, 0.0)
+		var base_pts: Array[Vector3] = []
+		for k in range(5):
+			var ka: float = float(k) * (TAU / 5.0) + c_ang
+			var kr: float = cr * (0.85 + 0.25 * sin(ka * 2.0))
+			base_pts.append(c_pos + Vector3(cos(ka) * kr, -0.05, sin(ka) * kr))
+		for k in range(5):
+			var nk: int = (k + 1) % 5
+			_add_tri.call(top_v, base_pts[nk], base_pts[k])
+
+	st.generate_normals()
+	_sand_mound_mesh = st.commit()
+	return _sand_mound_mesh
+
+func _get_desert_sand_material() -> Material:
+	if DesertGenerator.instance and is_instance_valid(DesertGenerator.instance) and DesertGenerator.instance.sand_material:
+		return DesertGenerator.instance.sand_material
+	if is_inside_tree():
+		var ws := get_tree().get_first_node_in_group("world_setup")
+		if ws and ws.has_method("get_sand_material"):
+			var mat := ws.get_sand_material() as Material
+			if mat:
+				return mat
+	if _sand_mound_fallback_mat == null:
+		_sand_mound_fallback_mat = StandardMaterial3D.new()
+		_sand_mound_fallback_mat.albedo_color = Color(0.68, 0.57, 0.42)
+		_sand_mound_fallback_mat.roughness = 0.90
+	return _sand_mound_fallback_mat
+
 func _create_sand_mound() -> void:
-	if _sand_mound_mat == null:
-		_sand_mound_mat = StandardMaterial3D.new()
-		_sand_mound_mat.albedo_color = Color(0.76, 0.61, 0.42)
-		_sand_mound_mat.roughness = 0.94
-		_sand_mound_mat.metallic = 0.0
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.55
-	cyl.bottom_radius = 1.05
-	cyl.height = 0.30
-	cyl.radial_segments = 12
-	cyl.rings = 1
 	_sand_mound = MeshInstance3D.new()
 	_sand_mound.name = "BuriedSandMound"
-	_sand_mound.mesh = cyl
-	_sand_mound.material_override = _sand_mound_mat
-	_sand_mound.position = Vector3(0.0, 0.08, 0.0)
+	_sand_mound.mesh = _get_or_build_sand_mound_mesh()
+	_sand_mound.material_override = _get_desert_sand_material()
+	_sand_mound.position = Vector3(0.0, 0.0, 0.0)
+	_sand_mound.rotation.y = randf() * TAU
+	if is_inside_tree():
+		var gn: Vector3 = DesertGenerator.get_normal(global_position.x, global_position.z)
+		if gn.y > 0.4:
+			var up_rot := Quaternion(Vector3.UP, gn.normalized())
+			_sand_mound.quaternion = up_rot * Quaternion(Vector3.UP, _sand_mound.rotation.y)
 	add_child(_sand_mound)
 
 func play_emerge_from_sand() -> void:
@@ -561,9 +649,10 @@ func play_emerge_from_sand() -> void:
 	if _sand_mound and is_instance_valid(_sand_mound):
 		var mound_ref := _sand_mound
 		_sand_mound = null
-		var mt := create_tween()
-		mt.tween_property(mound_ref, "scale", Vector3(1.35, 0.12, 1.35), 0.75)
-		mt.tween_callback(mound_ref.queue_free)
+		var mt := create_tween().set_parallel(true)
+		mt.tween_property(mound_ref, "position:y", -0.35, 0.85)
+		mt.tween_property(mound_ref, "scale", Vector3(1.18, 0.35, 1.18), 0.85)
+		mt.chain().tween_callback(mound_ref.queue_free)
 	for l in eye_lights:
 		if is_instance_valid(l):
 			l.light_energy = 0.32
