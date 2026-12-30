@@ -285,6 +285,7 @@ func hitscan_shot(point_of_collision_hitscan : Vector3) -> void:
 					weapon_manager.hud.add_screen_blood_splatter(randi_range(2, 4))
 
 		if hit_enemy:
+			_play_impact_sound(hit.position, false)
 			if was_headshot:
 				if weapon_manager.hud and weapon_manager.hud.has_method("show_headshot_feedback"):
 					weapon_manager.hud.show_headshot_feedback()
@@ -301,6 +302,36 @@ func hitscan_shot(point_of_collision_hitscan : Vector3) -> void:
 		if not is_melee:
 			var is_metal := (collider is Node and ((collider as Node).is_in_group("HitableObjects") or (collider as Node).is_in_group("caravan")))
 			SandEffects.spawn_bullet_impact(hit.position, hit.normal, is_metal)
+			if is_metal:
+				_play_impact_sound(hit.position, true)
+
+var _snd_hit_flesh: AudioStream = null
+var _snd_hit_metal: AudioStream = null
+var _impact_snd_cd: float = 0.0
+
+func _play_impact_sound(pos: Vector3, is_metal: bool) -> void:
+	if not is_inside_tree():
+		return
+	var now: float = Time.get_ticks_msec() * 0.001
+	if now < _impact_snd_cd:
+		return
+	_impact_snd_cd = now + 0.055
+	if _snd_hit_flesh == null and ResourceLoader.exists("res://assets/audio/sfx_hit_flesh.ogg"):
+		_snd_hit_flesh = load("res://assets/audio/sfx_hit_flesh.ogg") as AudioStream
+	if _snd_hit_metal == null and ResourceLoader.exists("res://assets/audio/sfx_hit_metal.ogg"):
+		_snd_hit_metal = load("res://assets/audio/sfx_hit_metal.ogg") as AudioStream
+	var strm: AudioStream = _snd_hit_metal if is_metal else _snd_hit_flesh
+	if strm == null:
+		return
+	var ap := AudioStreamPlayer3D.new()
+	ap.stream = strm
+	ap.max_distance = 32.0
+	ap.volume_db = -4.0 if is_metal else -2.0
+	ap.pitch_scale = randf_range(0.88, 1.14)
+	get_tree().root.add_child(ap)
+	ap.global_position = pos
+	ap.play()
+	ap.finished.connect(ap.queue_free)
 
 static var _chainsaw_blood_pmat: ParticleProcessMaterial = null
 static var _chainsaw_blood_mesh: SphereMesh = null

@@ -1,7 +1,7 @@
 [gd_resource type="Resource" script_class="WeaponResource" format=3 uid="uid://chainsaw_res_001"]
 
 [ext_resource type="Script" uid="uid://bnhfyt5sl8jcd" path="res://Weapons/Scripts/weapon_resources_script.gd" id="1_script"]
-[ext_resource type="AudioStream" uid="uid://btm3r1am1yqqf" path="res://assets/audio/shoot_rifle.mp3" id="2_sound"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx_chainsaw.wav" id="2_sound"]
 
 [resource]
 script = ExtResource("1_script")
@@ -13,7 +13,7 @@ unequip_anim_name = ""
 shoot_anim_name = ""
 reload_anim_name = ""
 shoot_sound = ExtResource("2_sound")
-shoot_sound_speed = 0.55
+shoot_sound_speed = 1.0
 total_ammo_in_mag = 999
 total_ammo_in_mag_ref = 999
 ammo_type = 0

@@ -38,12 +38,19 @@ var preferred_detour_sign  : float   = 1.0
 @onready var nav_agent       : NavigationAgent3D   = $NavigationAgent3D
 
 # --- Звуки зомби ---
-var snd_groan    : AudioStream = preload("res://assets/audio/zombie_groan.wav")
-var snd_screamer : AudioStream = preload("res://assets/audio/zombie_screamer.wav")
+var snd_groan    : AudioStream = preload("res://assets/audio/sfx_zombie_groan.ogg")
+var snd_screamer : AudioStream = preload("res://assets/audio/sfx_zombie_screamer.ogg")
 var snd_acid     : AudioStream = preload("res://assets/audio/zombie_acid.wav")
-var snd_bite     : AudioStream = preload("res://assets/audio/zombie_bite.wav")
-var snd_die      : AudioStream = preload("res://assets/audio/zombie_die.wav")
-var snd_exp      : AudioStream = preload("res://assets/audio/explosion.mp3")
+var snd_bite     : AudioStream = preload("res://assets/audio/sfx_zombie_bite.ogg")
+var snd_die      : AudioStream = preload("res://assets/audio/sfx_zombie_die.ogg")
+var snd_exp      : AudioStream = preload("res://assets/audio/sfx_explosion_new.ogg")
+var snd_cyber_servo  : AudioStream = preload("res://assets/audio/sfx_cyber_servo.wav")
+var snd_metal_scrape : AudioStream = preload("res://assets/audio/sfx_metal_scrape.wav")
+var snd_robot_chatter: AudioStream = preload("res://assets/audio/sfx_robot_chatter.ogg")
+var snd_enemy_rifle  : AudioStream = preload("res://assets/audio/sfx_enemy_rifle.wav")
+var snd_enemy_laser  : AudioStream = preload("res://assets/audio/sfx_enemy_laser.ogg")
+var _cyber_sfx_timer : float = randf_range(3.5, 9.5)
+var _strafe_sign     : float = 1.0 if randf() < 0.5 else -1.0
 
 # --- Кадры спрайт-листа (10 кадров) ---
 const FRAME_IDLE       := 0
@@ -258,6 +265,17 @@ func _physics_process(delta: float) -> void:
 	if attack_timer > 0.0:
 		attack_timer = maxf(0.0, attack_timer - delta)
 
+	# Периодические кибер-звуки сервоприводов, скрежета металла и роботизированной речи
+	_cyber_sfx_timer -= delta
+	if _cyber_sfx_timer <= 0.0:
+		_cyber_sfx_timer = randf_range(4.5, 11.5)
+		if hit_sound and not hit_sound.playing and player and is_instance_valid(player) and global_position.distance_squared_to(player.global_position) < 900.0:
+			var roll_sfx: float = randf()
+			hit_sound.stream = snd_cyber_servo if roll_sfx < 0.38 else (snd_metal_scrape if roll_sfx < 0.72 else snd_robot_chatter)
+			hit_sound.pitch_scale = randf_range(0.84, 1.12)
+			hit_sound.volume_db = -9.0
+			hit_sound.play()
+
 	_apply_gravity(delta)
 	_update_target_and_state()
 	_process_movement_and_animation(delta)
@@ -460,7 +478,8 @@ func _process_movement_and_animation(delta: float) -> void:
 
 		EnemyState.ATTACK:
 			var is_caravan: bool = (player != null and is_instance_valid(player) and player.is_in_group("caravan"))
-			if is_caravan and player:
+			var is_ranged_gunner: bool = (zombie_type == "Rifleman" or zombie_type == "Lasergunner")
+			if is_caravan and player and not is_ranged_gunner:
 				# При атаке каравана зомби держится рядом с повозкой и не отстает
 				var to_caravan: Vector3 = (player.global_position - global_position)
 				to_caravan.y = 0.0
@@ -472,6 +491,18 @@ func _process_movement_and_animation(delta: float) -> void:
 					var pursuit_dir: Vector3 = to_caravan.normalized()
 					velocity.x = pursuit_dir.x * pursue_spd
 					velocity.z = pursuit_dir.z * pursue_spd
+			elif is_ranged_gunner and player and not is_winding_up and not _burst_active:
+				var to_t: Vector3 = player.global_position - global_position
+				to_t.y = 0.0
+				var dist_t: float = to_t.length()
+				if dist_t > 12.0 and dist_t > 0.05:
+					var adv_dir: Vector3 = to_t / dist_t
+					velocity.x = adv_dir.x * (move_speed * 0.55)
+					velocity.z = adv_dir.z * (move_speed * 0.55)
+				elif dist_t > 0.05:
+					var lat_dir: Vector3 = Vector3(-to_t.z, 0.0, to_t.x).normalized() * _strafe_sign
+					velocity.x = lat_dir.x * (move_speed * 0.40)
+					velocity.z = lat_dir.z * (move_speed * 0.40)
 			else:
 				velocity.x = move_toward(velocity.x, 0.0, move_speed * 6.0 * delta)
 				velocity.z = move_toward(velocity.z, 0.0, move_speed * 6.0 * delta)
@@ -629,6 +660,8 @@ func _attack_rifleman() -> void:
 	if _burst_active or not player or not is_instance_valid(player):
 		return
 	_burst_active = true
+	if cyborg_model_3d and cyborg_model_3d.has_method("play_ranged_attack_anim"):
+		cyborg_model_3d.play_ranged_attack_anim()
 	_run_rifle_burst()
 
 func _run_rifle_burst() -> void:
@@ -643,9 +676,9 @@ func _run_rifle_burst() -> void:
 		if cyborg_model_3d and cyborg_model_3d.has_method("flash_weapon_muzzle"):
 			cyborg_model_3d.flash_weapon_muzzle(Color(1.0, 0.65, 0.18), 4.2, 0.06)
 		if hit_sound:
-			hit_sound.stream = snd_screamer
-			hit_sound.pitch_scale = randf_range(1.65, 1.95)
-			hit_sound.volume_db = -8.0
+			hit_sound.stream = snd_enemy_rifle
+			hit_sound.pitch_scale = randf_range(0.92, 1.08)
+			hit_sound.volume_db = -5.0
 			hit_sound.play()
 
 		var space := get_world_3d().direct_space_state
@@ -667,6 +700,8 @@ func _run_rifle_burst() -> void:
 func _attack_lasergunner() -> void:
 	if not player or not is_instance_valid(player):
 		return
+	if cyborg_model_3d and cyborg_model_3d.has_method("play_ranged_attack_anim"):
+		cyborg_model_3d.play_ranged_attack_anim()
 	var target_pos: Vector3 = player.global_position + Vector3(0.0, 1.15, 0.0)
 	var origin: Vector3 = _get_muzzle_origin()
 	var aim_dir: Vector3 = (target_pos - origin).normalized()
@@ -687,7 +722,10 @@ func _fire_laser_after_telegraph(aim_point: Vector3) -> void:
 	if cyborg_model_3d and cyborg_model_3d.has_method("flash_weapon_muzzle"):
 		cyborg_model_3d.flash_weapon_muzzle(Color(0.12, 0.88, 1.0), 6.2, 0.14)
 	if hit_sound:
-		hit_sound.stream = snd_screamer
+		hit_sound.stream = snd_enemy_laser
+		hit_sound.pitch_scale = randf_range(0.94, 1.06)
+		hit_sound.volume_db = -3.0
+		hit_sound.play()
 		hit_sound.pitch_scale = 1.45
 		hit_sound.volume_db = -4.0
 		hit_sound.play()

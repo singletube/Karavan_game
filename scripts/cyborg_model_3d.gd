@@ -105,14 +105,14 @@ func _process(delta: float) -> void:
 		return
 
 	_short_circuit_timer += delta
-	var base_e: float = 0.08 if is_dormant else (0.72 if is_buried else 2.4)
+	var base_e: float = 0.03 if is_dormant else (0.12 if is_buried else 0.32)
 	var s1: float = sin(_short_circuit_timer * 19.3)
 	var s2: float = sin(_short_circuit_timer * 47.7 + 1.3)
 	var glitch: float = 1.0
 	if s1 * s2 > 0.42:
 		glitch = 0.02 # Кратковременное отключение
 	elif s1 + s2 > 1.35:
-		glitch = 1.85 # Вспышка перегрузки
+		glitch = 1.72 # Вспышка перегрузки
 
 	for l in eye_lights:
 		if is_instance_valid(l):
@@ -220,12 +220,14 @@ func setup_type(type_name: String) -> void:
 
 	if current_type == "Crawler" or current_type == "Spitter":
 		_walk_variant = "Walk_Hunched"
-	elif current_type == "Walker" or current_type == "Rifleman" or current_type == "Lasergunner":
+	elif current_type == "Rifleman" or current_type == "Lasergunner":
+		_walk_variant = "Walk_RifleAim"
+	elif current_type == "Walker":
 		var r := randf()
 		_walk_variant = "Walk" if r < 0.42 else ("Walk_Limp" if r < 0.65 else ("Walk_Stagger" if r < 0.85 else "Walk_Hunched"))
 	else:
 		_walk_variant = "Walk" if randf() < 0.72 else "Walk_Stagger"
-	_current_idle_anim = "Idle"
+	_current_idle_anim = "Idle_RifleAim" if (current_type == "Rifleman" or current_type == "Lasergunner") else "Idle"
 	_idle_switch_timer = randf_range(3.5, 6.5)
 
 	# Настройка масштаба под анатомию и боевую роль
@@ -237,7 +239,9 @@ func setup_type(type_name: String) -> void:
 		_setup_held_weapon(current_type)
 
 	# Запуск анимации покоя
-	if anim_player and anim_player.has_animation("Idle"):
+	if anim_player and anim_player.has_animation(_current_idle_anim):
+		anim_player.play(_current_idle_anim)
+	elif anim_player and anim_player.has_animation("Idle"):
 		anim_player.play("Idle")
 
 func _clear_model() -> void:
@@ -288,7 +292,7 @@ func _clear_model() -> void:
 func _configure_animation_loops() -> void:
 	if not anim_player:
 		return
-	var looping_anims = ["Idle", "Idle_Twitch", "Idle_Scan", "Dormant_Slump", "Buried_Idle", "Walk", "Walk_Limp", "Walk_Hunched", "Walk_Stagger", "Run", "Run_Berserk"]
+	var looping_anims = ["Idle", "Idle_Twitch", "Idle_Scan", "Idle_RifleAim", "Dormant_Slump", "Buried_Idle", "Walk", "Walk_Limp", "Walk_Hunched", "Walk_Stagger", "Walk_RifleAim", "Run", "Run_Berserk"]
 	for a_name in looping_anims:
 		if anim_player.has_animation(a_name):
 			anim_player.get_animation(a_name).loop_mode = Animation.LOOP_LINEAR
@@ -335,13 +339,13 @@ func _setup_lights(cfg: Dictionary) -> void:
 		var eye_l := OmniLight3D.new()
 		eye_l.name = "CyberEyeLight_L"
 		eye_l.light_color = glow_color
-		eye_l.light_energy = 2.4
-		eye_l.omni_range = 3.8
-		eye_l.omni_attenuation = 1.25
+		eye_l.light_energy = 0.32
+		eye_l.omni_range = 0.62
+		eye_l.omni_attenuation = 2.8
 		eye_l.shadow_enabled = false
 		eye_l.distance_fade_enabled = true
-		eye_l.distance_fade_begin = 28.0
-		eye_l.distance_fade_length = 8.0
+		eye_l.distance_fade_begin = 16.0
+		eye_l.distance_fade_length = 6.0
 		eye_l.position = Vector3(-0.036, 0.08, -0.095)
 		head_att.add_child(eye_l)
 		eye_lights.append(eye_l)
@@ -350,13 +354,13 @@ func _setup_lights(cfg: Dictionary) -> void:
 		var eye_r := OmniLight3D.new()
 		eye_r.name = "CyberEyeLight_R"
 		eye_r.light_color = glow_color
-		eye_r.light_energy = 2.4
-		eye_r.omni_range = 3.8
-		eye_r.omni_attenuation = 1.25
+		eye_r.light_energy = 0.32
+		eye_r.omni_range = 0.62
+		eye_r.omni_attenuation = 2.8
 		eye_r.shadow_enabled = false
 		eye_r.distance_fade_enabled = true
-		eye_r.distance_fade_begin = 28.0
-		eye_r.distance_fade_length = 8.0
+		eye_r.distance_fade_begin = 16.0
+		eye_r.distance_fade_length = 6.0
 		eye_r.position = Vector3(0.036, 0.08, -0.095)
 		head_att.add_child(eye_r)
 		eye_lights.append(eye_r)
@@ -431,6 +435,16 @@ func flash_weapon_muzzle(color: Color, energy: float = 4.5, duration: float = 0.
 		_muzzle_light.light_color = color
 		_muzzle_light.light_energy = energy
 		_muzzle_flash_timer = duration
+
+func play_ranged_attack_anim() -> void:
+	if not anim_player or is_dead or has_died:
+		return
+	var atk_anim: String = _pick_attack_anim()
+	if anim_player.has_animation(atk_anim):
+		_active_locked_anim = atk_anim
+		_play_anim(atk_anim, 0.08, 1.0)
+		if anim_player.current_animation == atk_anim:
+			anim_player.seek(0.0, true)
 
 # =========================================================================
 # УПРАВЛЕНИЕ АНИМАЦИЯМИ (ВЫЗЫВАЕТСЯ ИЗ ENEMY.GD)
@@ -509,7 +523,7 @@ func set_buried(val: bool) -> void:
 			_create_sand_mound()
 		for l in eye_lights:
 			if is_instance_valid(l):
-				l.light_energy = 0.72
+				l.light_energy = 0.12
 		if anim_player and anim_player.has_animation("Buried_Idle"):
 			_play_anim("Buried_Idle", 0.12, 0.85)
 	else:
@@ -552,7 +566,7 @@ func play_emerge_from_sand() -> void:
 		mt.tween_callback(mound_ref.queue_free)
 	for l in eye_lights:
 		if is_instance_valid(l):
-			l.light_energy = 2.4
+			l.light_energy = 0.32
 	var emerge_clip := "Emerge_From_Sand" if (anim_player and anim_player.has_animation("Emerge_From_Sand")) else "WakeUp_Stand"
 	if anim_player and anim_player.has_animation(emerge_clip):
 		_active_locked_anim = emerge_clip
@@ -564,7 +578,7 @@ func set_dormant(val: bool) -> void:
 	is_dormant = val
 	for l in eye_lights:
 		if is_instance_valid(l):
-			l.light_energy = 0.06 if val else 2.4
+			l.light_energy = 0.03 if val else 0.32
 	if val and anim_player:
 		if is_buried and anim_player.has_animation("Buried_Idle"):
 			_play_anim("Buried_Idle", 0.12, 0.85)
@@ -886,11 +900,11 @@ func update_animation(_delta: float, moving: bool, move_speed: float, attacking:
 	if dormant or is_buried:
 		_active_locked_anim = ""
 		_dormant_flicker_t += _delta
-		var pulse_e: float = 0.28 if fmod(_dormant_flicker_t, 3.5) < 0.12 else 0.04
+		var pulse_e: float = 0.09 if fmod(_dormant_flicker_t, 3.5) < 0.12 else 0.02
 		if not _eye_short_circuit:
 			for l in eye_lights:
 				if is_instance_valid(l):
-					l.light_energy = (0.72 if is_buried else pulse_e)
+					l.light_energy = (0.12 if is_buried else pulse_e)
 		if is_buried and anim_player.has_animation("Buried_Idle"):
 			_play_anim("Buried_Idle", 0.15, 0.85)
 		elif anim_player.has_animation("Dormant_Slump"):
@@ -958,14 +972,17 @@ func update_animation(_delta: float, moving: bool, move_speed: float, attacking:
 		_play_anim(clip_name, 0.20, playback_speed)
 		return
 
-	# 5. Покой (Idle / Idle_Twitch / Idle_Scan)
-	_idle_switch_timer -= _delta
-	if _idle_switch_timer <= 0.0:
-		_idle_switch_timer = randf_range(3.5, 6.5)
-		var idle_opts := ["Idle", "Idle_Twitch", "Idle_Scan"]
-		var next_idle: String = idle_opts[randi() % idle_opts.size()]
-		if anim_player.has_animation(next_idle):
-			_current_idle_anim = next_idle
+	# 5. Покой (Idle / Idle_Twitch / Idle_Scan / Idle_RifleAim)
+	if current_type == "Rifleman" or current_type == "Lasergunner":
+		_current_idle_anim = "Idle_RifleAim"
+	else:
+		_idle_switch_timer -= _delta
+		if _idle_switch_timer <= 0.0:
+			_idle_switch_timer = randf_range(3.5, 6.5)
+			var idle_opts := ["Idle", "Idle_Twitch", "Idle_Scan"]
+			var next_idle: String = idle_opts[randi() % idle_opts.size()]
+			if anim_player.has_animation(next_idle):
+				_current_idle_anim = next_idle
 	if anim_player.current_animation != _current_idle_anim or not anim_player.is_playing():
 		_play_anim(_current_idle_anim, 0.28)
 

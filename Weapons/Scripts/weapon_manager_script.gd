@@ -384,7 +384,12 @@ func _ensure_stealth_weapon_slots() -> void:
 		if w is WeaponSlot and w.resources:
 			existing_names[w.resources.weapon_name] = true
 
-	var click_snd := load("res://assets/audio/reload_click.wav") as AudioStream
+	var crossbow_snd := load("res://assets/audio/sfx_crossbow.wav") as AudioStream
+	var machete_snd := load("res://assets/audio/sfx_machete.wav") as AudioStream
+	if not crossbow_snd:
+		crossbow_snd = load("res://assets/audio/reload_click.wav") as AudioStream
+	if not machete_snd:
+		machete_snd = load("res://assets/audio/reload_click.wav") as AudioStream
 	if not existing_names.has("Crossbow"):
 		var cb_slot := WeaponSlot.new()
 		cb_slot.name = "CrossbowWeaponSlot"
@@ -408,8 +413,8 @@ func _ensure_stealth_weapon_slots() -> void:
 		cb_res.time_between_shots = 0.45
 		cb_res.can_auto_shoot = false
 		cb_res.show_muzzle_flash = false
-		cb_res.shoot_sound = click_snd
-		cb_res.shoot_sound_speed = 0.62
+		cb_res.shoot_sound = crossbow_snd
+		cb_res.shoot_sound_speed = 1.0
 		cb_res.recoil_val = Vector3(0.025, 0.008, 0.0)
 		cb_res.base_rot_speed = 7.0
 		cb_res.target_rot_speed = 8.0
@@ -440,8 +445,8 @@ func _ensure_stealth_weapon_slots() -> void:
 		mc_res.time_between_shots = 0.42
 		mc_res.can_auto_shoot = true
 		mc_res.show_muzzle_flash = false
-		mc_res.shoot_sound = click_snd
-		mc_res.shoot_sound_speed = 1.65
+		mc_res.shoot_sound = machete_snd
+		mc_res.shoot_sound_speed = 1.05
 		mc_res.recoil_val = Vector3(0.015, 0.01, 0.0)
 		mc_res.base_rot_speed = 8.0
 		mc_res.target_rot_speed = 10.0

@@ -34,6 +34,9 @@ var moon: DirectionalLight3D
 var current_phase: String = "ДЕНЬ"
 var _last_phase: String = ""
 var _net_sync_timer: float = 0.0
+var _wind_player: AudioStreamPlayer = null
+var _creak_player: AudioStreamPlayer = null
+var _creak_timer: float = 18.0
 
 func _enter_tree() -> void:
 	add_to_group("world_setup")
@@ -43,6 +46,7 @@ func _ready() -> void:
 	_setup_environment()
 	_setup_sun_and_moon()
 	_setup_sand()
+	_setup_desert_ambience()
 	_update_lighting_and_sky()
 	if get_node_or_null("CutsceneManager") == null:
 		var cm := CutsceneManagerClass.new()
@@ -68,6 +72,7 @@ func _process(delta: float) -> void:
 			time_of_day += 1.0
 
 	_update_sandstorm(delta)
+	_update_desert_ambience(delta)
 	_update_lighting_and_sky()
 
 	var new_phase := get_phase_name()
@@ -153,6 +158,51 @@ func _update_sandstorm(delta: float) -> void:
 	sandstorm_intensity = move_toward(sandstorm_intensity, sandstorm_target, delta * 0.14)
 	if absf(sandstorm_intensity - prev_i) > 0.001:
 		sandstorm_changed.emit(sandstorm_intensity, is_sandstorm)
+
+func _setup_desert_ambience() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var wind_res: AudioStream = null
+	if ResourceLoader.exists("res://assets/audio/sfx_desert_wind_loop.wav"):
+		wind_res = load("res://assets/audio/sfx_desert_wind_loop.wav") as AudioStream
+	elif ResourceLoader.exists("res://assets/audio/sand_wind_howl.wav"):
+		wind_res = load("res://assets/audio/sand_wind_howl.wav") as AudioStream
+	if wind_res is AudioStreamWAV:
+		var wav := wind_res as AudioStreamWAV
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = int(wav.data.size() / 2)
+	if wind_res:
+		_wind_player = AudioStreamPlayer.new()
+		_wind_player.name = "DesertWindAmbience"
+		_wind_player.stream = wind_res
+		_wind_player.bus = "Master"
+		_wind_player.volume_db = -18.0
+		add_child(_wind_player)
+		_wind_player.play()
+
+	if ResourceLoader.exists("res://assets/audio/sfx_metal_scrape.wav"):
+		_creak_player = AudioStreamPlayer.new()
+		_creak_player.name = "DesertDistantCreak"
+		_creak_player.stream = load("res://assets/audio/sfx_metal_scrape.wav") as AudioStream
+		_creak_player.bus = "Master"
+		_creak_player.volume_db = -26.0
+		_creak_player.pitch_scale = 0.72
+		add_child(_creak_player)
+
+func _update_desert_ambience(delta: float) -> void:
+	if _wind_player and is_instance_valid(_wind_player):
+		var target_db: float = lerpf(-19.0, -5.0, sandstorm_intensity)
+		_wind_player.volume_db = lerpf(_wind_player.volume_db, target_db, minf(1.0, delta * 2.5))
+		_wind_player.pitch_scale = lerpf(0.92, 1.18, sandstorm_intensity)
+	if _creak_player and is_instance_valid(_creak_player):
+		_creak_timer -= delta
+		if _creak_timer <= 0.0:
+			_creak_timer = randf_range(22.0, 48.0)
+			if not _creak_player.playing:
+				_creak_player.pitch_scale = randf_range(0.62, 0.88)
+				_creak_player.volume_db = randf_range(-28.0, -21.0)
+				_creak_player.play()
 
 # =====================================================================
 # ПУБЛИЧНЫЕ МЕТОДЫ ДЛЯ HUD И ДРУГИХ СИСТЕМ

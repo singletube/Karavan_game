@@ -367,6 +367,31 @@ const GLOW_PALETTES: Array[Color] = [
 	Color(0.85, 0.94, 1.0),  # Холодный белый сканер
 ]
 
+const CLOTH_TEXTURES: Array[String] = [
+	"res://models/zombies/textures/cloth_desert_camo.png",
+	"res://models/zombies/textures/cloth_tactical_black.png",
+	"res://models/zombies/textures/cloth_wasteland_rags.png",
+	"res://models/zombies/textures/cloth_hazmat_rust.png",
+	"res://models/zombies/textures/cloth_military_olive.png",
+	"res://models/zombies/textures/cloth_crimson_nomad.png",
+]
+
+static var _cloth_tex_cache: Dictionary = {}
+
+static func _get_cloth_tex(idx: int) -> Texture2D:
+	if CLOTH_TEXTURES.is_empty():
+		return null
+	var i: int = posmod(idx, CLOTH_TEXTURES.size())
+	var p: String = CLOTH_TEXTURES[i]
+	if not _cloth_tex_cache.has(p):
+		if ResourceLoader.exists(p):
+			_cloth_tex_cache[p] = load(p) as Texture2D
+		elif FileAccess.file_exists(p):
+			var img := Image.load_from_file(ProjectSettings.globalize_path(p))
+			if img and not img.is_empty():
+				_cloth_tex_cache[p] = ImageTexture.create_from_image(img)
+	return _cloth_tex_cache.get(p, null) as Texture2D
+
 ## Инстанцирует модульный шаблон и сразу применяет пресет или словарь конфигурации.
 static func instantiate_customized(preset_or_config: Variant = "default_walker") -> Node3D:
 	var packed: PackedScene = load(TEMPLATE_SCENE_PATH)
@@ -415,16 +440,16 @@ static func _mutate_preset_variant(base_cfg: Dictionary, type_name: String, seed
 		slots.append(str(s))
 	var colors: Dictionary = base_cfg.get("colors", {}).duplicate(true)
 
-	# 1. Вариативность цвета кожи, одежды и брони
+	# 1. Вариативность цвета и текстур кожи, одежды и брони
 	var skin_c: Color = SKIN_PALETTES[rng.randi() % SKIN_PALETTES.size()]
 	var base_skin: Color = colors.get("skin_tint", skin_c)
 	colors["skin_tint"] = base_skin.lerp(skin_c, rng.randf_range(0.45, 0.85))
 
-	var shirt_c: Color = CLOTH_PALETTES[rng.randi() % CLOTH_PALETTES.size()]
-	var pants_c: Color = CLOTH_PALETTES[rng.randi() % CLOTH_PALETTES.size()]
 	var armor_c: Color = ARMOR_PALETTES[rng.randi() % ARMOR_PALETTES.size()]
-	colors["shirt_tint"] = (colors.get("shirt_tint", shirt_c) as Color).lerp(shirt_c, rng.randf_range(0.45, 0.90))
-	colors["pants_tint"] = (colors.get("pants_tint", pants_c) as Color).lerp(pants_c, rng.randf_range(0.45, 0.90))
+	colors["shirt_tex_idx"] = rng.randi() % CLOTH_TEXTURES.size()
+	colors["pants_tex_idx"] = rng.randi() % CLOTH_TEXTURES.size()
+	colors["shirt_tint"] = Color(rng.randf_range(0.84, 1.0), rng.randf_range(0.84, 1.0), rng.randf_range(0.84, 1.0))
+	colors["pants_tint"] = Color(rng.randf_range(0.84, 1.0), rng.randf_range(0.84, 1.0), rng.randf_range(0.84, 1.0))
 	colors["armor_tint"] = (colors.get("armor_tint", armor_c) as Color).lerp(armor_c, rng.randf_range(0.35, 0.80))
 
 	# 2. Вариативность свечения глазных имплантов (сохраняем тематику спецклассов)
@@ -579,14 +604,23 @@ static func apply_colors(model_root: Node3D, colors: Dictionary) -> void:
 					dup.albedo_color = gc
 					dup.emission_enabled = true
 					dup.emission = gc
+					dup.emission_energy_multiplier = 2.1
 				elif mname.contains("Skin") and colors.has("skin_tint"):
 					dup.albedo_color = colors["skin_tint"]
 				elif (mname.contains("Steel") or mname.contains("GunMetal")) and colors.has("armor_tint"):
 					dup.albedo_color = colors["armor_tint"]
-				elif mname.contains("Shirt") and colors.has("shirt_tint"):
-					dup.albedo_color = colors["shirt_tint"]
-				elif mname.contains("Pants") and colors.has("pants_tint"):
-					dup.albedo_color = colors["pants_tint"]
+				elif mname.contains("Shirt"):
+					var stex := _get_cloth_tex(int(colors.get("shirt_tex_idx", 0)))
+					if stex:
+						dup.albedo_texture = stex
+					if colors.has("shirt_tint"):
+						dup.albedo_color = colors["shirt_tint"]
+				elif mname.contains("Pants"):
+					var ptex := _get_cloth_tex(int(colors.get("pants_tex_idx", 1)))
+					if ptex:
+						dup.albedo_texture = ptex
+					if colors.has("pants_tint"):
+						dup.albedo_color = colors["pants_tint"]
 				mat_Overrides[mname] = dup
 			mi.set_surface_override_material(s_idx, mat_Overrides[mname])
 
@@ -670,8 +704,6 @@ static func generate_walker_variant(seed_val: int = 0) -> Dictionary:
 	var glow_c: Color = GLOW_PALETTES[rng.randi() % GLOW_PALETTES.size()]
 	var skin_c: Color = SKIN_PALETTES[rng.randi() % SKIN_PALETTES.size()]
 	var armor_c: Color = ARMOR_PALETTES[rng.randi() % ARMOR_PALETTES.size()]
-	var shirt_c: Color = CLOTH_PALETTES[rng.randi() % CLOTH_PALETTES.size()]
-	var pants_c: Color = CLOTH_PALETTES[rng.randi() % CLOTH_PALETTES.size()]
 	return {
 		"organic_limbs": {
 			"arm_l": not cyber_left_arm,
@@ -684,8 +716,10 @@ static func generate_walker_variant(seed_val: int = 0) -> Dictionary:
 			"glow_color": glow_c,
 			"skin_tint": skin_c,
 			"armor_tint": armor_c,
-			"shirt_tint": shirt_c,
-			"pants_tint": pants_c,
+			"shirt_tex_idx": rng.randi() % CLOTH_TEXTURES.size(),
+			"pants_tex_idx": rng.randi() % CLOTH_TEXTURES.size(),
+			"shirt_tint": Color(rng.randf_range(0.84, 1.0), rng.randf_range(0.84, 1.0), rng.randf_range(0.84, 1.0)),
+			"pants_tint": Color(rng.randf_range(0.84, 1.0), rng.randf_range(0.84, 1.0), rng.randf_range(0.84, 1.0)),
 		}
 	}
 

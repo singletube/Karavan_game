@@ -35,6 +35,8 @@ var _skeleton: Skeleton3D = null
 var _head_bone_idx: int = -1
 var _head_yaw_cur: float = 0.0
 var _head_pitch_cur: float = 0.0
+var _last_applied_head_delta: Quaternion = Quaternion.IDENTITY
+var _last_final_head_q: Quaternion = Quaternion.IDENTITY
 var _base_rot_y: float = 0.0
 var _collision_body: StaticBody3D = null
 var _idle_playlist: Array[StringName] = []
@@ -139,16 +141,29 @@ func _update_head_look(delta: float) -> void:
 		# Модель смотрит в -Z в локальном пространстве
 		var fwd_dist: float = -local_p.z
 		if fwd_dist > 0.35:
-			target_yaw = clampf(atan2(-local_p.x, fwd_dist), -0.65, 0.65)
-			target_pitch = clampf(atan2(local_p.y - 1.62, Vector2(local_p.x, fwd_dist).length()), -0.25, 0.25)
+			target_yaw = clampf(atan2(-local_p.x, fwd_dist), -0.42, 0.42)
+			target_pitch = clampf(atan2(local_p.y - 1.62, Vector2(local_p.x, fwd_dist).length()), -0.18, 0.18)
 	else:
 		rotation.y = lerp_angle(rotation.y, _base_rot_y, minf(delta * 2.0, 1.0))
 
 	_head_yaw_cur = lerpf(_head_yaw_cur, target_yaw, minf(delta * 5.0, 1.0))
 	_head_pitch_cur = lerpf(_head_pitch_cur, target_pitch, minf(delta * 5.0, 1.0))
+
+	# Снимаем прошлое приращение, если анимация не перезаписала кость в этом кадре (иначе голова закрутится!)
+	var cur_q: Quaternion = _skeleton.get_bone_pose_rotation(_head_bone_idx).normalized()
+	if cur_q.is_equal_approx(_last_final_head_q):
+		cur_q = (cur_q * _last_applied_head_delta.inverse()).normalized()
+
+	var new_delta: Quaternion = Quaternion.IDENTITY
 	if absf(_head_yaw_cur) > 0.004 or absf(_head_pitch_cur) > 0.004:
-		var q_rot := Quaternion.from_euler(Vector3(_head_pitch_cur, _head_yaw_cur, 0.0))
-		_skeleton.set_bone_pose_rotation(_head_bone_idx, _skeleton.get_bone_pose_rotation(_head_bone_idx) * q_rot)
+		var q_model := Quaternion.from_euler(Vector3(_head_pitch_cur, _head_yaw_cur, 0.0))
+		var rest_q: Quaternion = _skeleton.get_bone_global_rest(_head_bone_idx).basis.get_rotation_quaternion().normalized()
+		new_delta = (rest_q.inverse() * q_model * rest_q).normalized()
+
+	var final_q: Quaternion = (cur_q * new_delta).normalized()
+	_last_applied_head_delta = new_delta
+	_last_final_head_q = final_q
+	_skeleton.set_bone_pose_rotation(_head_bone_idx, final_q)
 
 
 func _build_model() -> void:

@@ -94,6 +94,31 @@ static func _build_offset_clip(
 		all_bones[b] = true
 
 	var base_len: float = base_anim.length if base_anim and base_anim.length > 0.01 else 1.0
+	var sample_count: int = maxi(14, int(round(length_sec * 16.0)))
+	var kf_sorted: Array = keyframes.duplicate()
+	kf_sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a.get("t", 0.0)) < float(b.get("t", 0.0))
+	)
+
+	var sample_times: Array[float] = []
+	for si in range(sample_count + 1):
+		sample_times.append((float(si) / float(sample_count)) * length_sec)
+
+	var _interp_dict_vec3 := func(key: String, bname: String, t_sec: float) -> Vector3:
+		if kf_sorted.is_empty():
+			return Vector3.ZERO
+		if t_sec <= float(kf_sorted[0].get("t", 0.0)):
+			return (kf_sorted[0].get(key, {}) as Dictionary).get(bname, Vector3.ZERO)
+		for idx in range(kf_sorted.size() - 1):
+			var t0: float = float(kf_sorted[idx].get("t", 0.0))
+			var t1: float = float(kf_sorted[idx + 1].get("t", 0.0))
+			if t_sec <= t1:
+				var span: float = maxf(0.0001, t1 - t0)
+				var alpha: float = clampf((t_sec - t0) / span, 0.0, 1.0)
+				var v0: Vector3 = (kf_sorted[idx].get(key, {}) as Dictionary).get(bname, Vector3.ZERO)
+				var v1: Vector3 = (kf_sorted[idx + 1].get(key, {}) as Dictionary).get(bname, Vector3.ZERO)
+				return v0.lerp(v1, alpha)
+		return (kf_sorted[-1].get(key, {}) as Dictionary).get(bname, Vector3.ZERO)
 
 	for bname: String in all_bones.keys():
 		var bi := skeleton.find_bone(bname)
@@ -103,11 +128,10 @@ static func _build_offset_clip(
 		anim.track_set_path(tidx, NodePath("%s:%s" % [skel_path, bname]))
 		anim.track_set_interpolation_type(tidx, Animation.INTERPOLATION_LINEAR)
 		var rest_local := skeleton.get_bone_rest(bi).basis.get_rotation_quaternion().normalized()
-		for kf in keyframes:
-			var t := float(kf.get("t", 0.0))
+		for t in sample_times:
 			var bt := fmod((t / maxf(0.01, length_sec)) * base_len, base_len)
 			var base_q := _sample_base_rot(base_anim, skel_path, bname, bt, rest_local)
-			var deg_off: Vector3 = (kf.get("rot", {}) as Dictionary).get(bname, Vector3.ZERO)
+			var deg_off: Vector3 = _interp_dict_vec3.call("rot", bname, t)
 			var final_q := base_q
 			if deg_off != Vector3.ZERO:
 				var dq := _model_euler_to_local_delta(skeleton, bi, deg_off)
@@ -122,11 +146,10 @@ static func _build_offset_clip(
 		anim.track_set_path(tidx, NodePath("%s:%s" % [skel_path, bname]))
 		anim.track_set_interpolation_type(tidx, Animation.INTERPOLATION_LINEAR)
 		var rest_pos := skeleton.get_bone_rest(bi).origin
-		for kf in keyframes:
-			var t := float(kf.get("t", 0.0))
+		for t in sample_times:
 			var bt := fmod((t / maxf(0.01, length_sec)) * base_len, base_len)
 			var base_p := _sample_base_pos(base_anim, skel_path, bname, bt, rest_pos)
-			var p_off: Vector3 = (kf.get("pos", {}) as Dictionary).get(bname, Vector3.ZERO)
+			var p_off: Vector3 = _interp_dict_vec3.call("pos", bname, t)
 			anim.position_track_insert_key(tidx, t, base_p + p_off)
 
 	return anim
@@ -332,4 +355,26 @@ static func _build_all_cached(anim_player: AnimationPlayer, skeleton: Skeleton3D
 		{"t": 0.22, "rot": {"Spine": Vector3(6, 24, 0), "Chest": Vector3(8, 30, 0), "UpperArm.L": Vector3(-52, 42, 24), "Forearm.L": Vector3(-44, 0, 0), "Jaw": Vector3(18, 0, 0)}},
 		{"t": 0.44, "rot": {"Spine": Vector3(16, -30, 0), "Chest": Vector3(18, -36, 0), "UpperArm.L": Vector3(-66, -40, -34), "Forearm.L": Vector3(-14, 0, 0), "Head": Vector3(-8, -18, 0), "Jaw": Vector3(26, 0, 0)}},
 		{"t": 0.78, "rot": {}},
+	])
+
+	# 19. Idle_RifleAim (2.4s loop) — боевая стойка стрелка с винтовкой наизготовку
+	_cached_anims["Idle_RifleAim"] = _build_offset_clip(skeleton, skel_path, idle_anim, 2.4, Animation.LOOP_LINEAR, [
+		{"t": 0.0, "rot": aim_rifle},
+		{"t": 1.2, "rot": {
+			"Spine": Vector3(8, -16, 0), "Chest": Vector3(6, -22, 0), "Head": Vector3(-2, 18, 2),
+			"UpperArm.R": Vector3(-74, 10, -8), "Forearm.R": Vector3(-22, 0, 0),
+			"UpperArm.L": Vector3(-46, -32, 16), "Forearm.L": Vector3(-62, 0, 0),
+		}},
+		{"t": 2.4, "rot": aim_rifle},
+	])
+
+	# 20. Walk_RifleAim (loop) — шаг/стрейф стрелка с удержанием винтовки на цели
+	_cached_anims["Walk_RifleAim"] = _build_offset_clip(skeleton, skel_path, walk_anim, w_len, Animation.LOOP_LINEAR, [
+		{"t": 0.0, "rot": aim_rifle},
+		{"t": w_len * 0.5, "rot": {
+			"Spine": Vector3(8, -14, 0), "Chest": Vector3(6, -20, 0), "Head": Vector3(-4, 16, 0),
+			"UpperArm.R": Vector3(-75, 10, -8), "Forearm.R": Vector3(-22, 0, 0),
+			"UpperArm.L": Vector3(-47, -30, 16), "Forearm.L": Vector3(-64, 0, 0),
+		}},
+		{"t": w_len, "rot": aim_rifle},
 	])

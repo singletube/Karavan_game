@@ -1525,6 +1525,21 @@ static func create_crawlspace_shelter_ruins() -> Node3D:
 
 	return root
 
+static func _spawn_outpost_glb(parent: Node3D, glb_name: String, pos: Vector3, rot_y: float = 0.0) -> Node3D:
+	var path := "res://models/outpost/" + glb_name
+	if not ResourceLoader.exists(path):
+		return null
+	var sc := load(path) as PackedScene
+	if not sc:
+		return null
+	var inst := sc.instantiate() as Node3D
+	if not inst:
+		return null
+	inst.position = pos
+	inst.rotation.y = rot_y
+	parent.add_child(inst)
+	return inst
+
 # =========================================================================
 # УКРЕПЛЕННЫЙ АВАНПОСТ / ЛАГЕРЬ ВЫЖИВШИХ НА ДОРОГЕ (OUTPOST SURVIVOR CAMP)
 # =========================================================================
@@ -1537,19 +1552,25 @@ static func create_outpost_camp() -> Node3D:
 	body.name = "CampStaticBody"
 	root.add_child(body)
 
-	# --- 1. ПЕРИМЕТР И СТЕНЫ ЛАГЕРЯ ---
-	# Лагерь размером 28м по ширине (X) и 46м по длине (Z: от +22 до -22)
-	# Дорога каравана проходит ровно по центру (X=0) с юга (Z=+22) на север (Z=-22)
+	# --- 1. ДЕТАЛИЗИРОВАННЫЙ ПЕРИМЕТР И СТОРОЖЕВЫЕ БАШНИ ---
+	for wz in [-15.0, -5.0, 5.0, 15.0]:
+		_spawn_outpost_glb(root, "outpost_wall_segment.glb", Vector3(-13.5, 0.0, wz), 0.0)
+		_spawn_outpost_glb(root, "outpost_wall_segment.glb", Vector3(13.5, 0.0, wz), PI)
 
-	# Левая стена (песчаник + металлические зубья)
-	_add_collidable_box(body, root, Vector3(1.4, 3.8, 44.0), mat_sandstone, Vector3(-13.5, 1.9, 0.0))
-	_add_collidable_box(body, root, Vector3(0.3, 0.6, 44.0), mat_steel_beam, Vector3(-13.5, 4.1, 0.0))
+	var wall_col_l := CollisionShape3D.new()
+	var wall_box_l := BoxShape3D.new()
+	wall_box_l.size = Vector3(1.6, 4.0, 42.0)
+	wall_col_l.shape = wall_box_l
+	wall_col_l.position = Vector3(-13.5, 2.0, 0.0)
+	body.add_child(wall_col_l)
 
-	# Правая стена
-	_add_collidable_box(body, root, Vector3(1.4, 3.8, 44.0), mat_sandstone, Vector3(13.5, 1.9, 0.0))
-	_add_collidable_box(body, root, Vector3(0.3, 0.6, 44.0), mat_steel_beam, Vector3(13.5, 4.1, 0.0))
+	var wall_col_r := CollisionShape3D.new()
+	var wall_box_r := BoxShape3D.new()
+	wall_box_r.size = Vector3(1.6, 4.0, 42.0)
+	wall_col_r.shape = wall_box_r
+	wall_col_r.position = Vector3(13.5, 2.0, 0.0)
+	body.add_child(wall_col_r)
 
-	# Сторожевые башни по углам лагеря
 	var tower_coords := [
 		Vector3(-13.5, 0.0, 21.0),
 		Vector3(13.5, 0.0, 21.0),
@@ -1557,29 +1578,26 @@ static func create_outpost_camp() -> Node3D:
 		Vector3(13.5, 0.0, -21.0)
 	]
 	for t_pos in tower_coords:
-		# Опора башни
-		_add_collidable_cyl(body, root, 6.2, 1.6, 1.8, mat_sandstone_dark, t_pos + Vector3(0.0, 3.1, 0.0))
-		# Смотровая площадка
-		_add_collidable_box(body, root, Vector3(3.8, 0.4, 3.8), mat_steel_beam, t_pos + Vector3(0.0, 6.4, 0.0))
-		# Перила
-		_add_box(root, Vector3(3.8, 0.9, 0.1), mat_steel_beam, t_pos + Vector3(0.0, 7.0, 1.85))
-		_add_box(root, Vector3(3.8, 0.9, 0.1), mat_steel_beam, t_pos + Vector3(0.0, 7.0, -1.85))
-		_add_box(root, Vector3(0.1, 0.9, 3.8), mat_steel_beam, t_pos + Vector3(1.85, 7.0, 0.0))
-		_add_box(root, Vector3(0.1, 0.9, 3.8), mat_steel_beam, t_pos + Vector3(-1.85, 7.0, 0.0))
-		# Прожектор на башне
+		var rot_t: float = PI if t_pos.z < 0.0 else 0.0
+		_spawn_outpost_glb(root, "outpost_watchtower.glb", t_pos, rot_t)
+
+		var t_col := CollisionShape3D.new()
+		var t_box := BoxShape3D.new()
+		t_box.size = Vector3(3.6, 6.6, 3.6)
+		t_col.shape = t_box
+		t_col.position = t_pos + Vector3(0.0, 3.3, 0.0)
+		body.add_child(t_col)
+
 		var spot := SpotLight3D.new()
 		spot.light_color = Color(1.0, 0.92, 0.65)
-		spot.light_energy = 3.5
+		spot.light_energy = 3.2
 		spot.spot_range = 38.0
 		spot.spot_angle = 38.0
+		spot.shadow_enabled = false
+		spot.distance_fade_enabled = true
 		spot.position = t_pos + Vector3(0.0, 7.2, 0.0)
 		spot.rotation = Vector3(deg_to_rad(-25.0), deg_to_rad(180.0 if t_pos.z > 0.0 else 0.0), 0.0)
 		root.add_child(spot)
-
-		# Огневая позиция снайпера на башне (мешки с песком, винтовка, россыпь гильз, ящик патронов)
-		var sandbags_f := PropModels3D.create_sandbag_wall(2.8, 2)
-		sandbags_f.position = t_pos + Vector3(0.0, 6.6, 1.7 if t_pos.z > 0.0 else -1.7)
-		root.add_child(sandbags_f)
 
 		var rifle := PropModels3D.create_rifle_prop()
 		rifle.position = t_pos + Vector3(0.6, 7.1, 1.6 if t_pos.z > 0.0 else -1.6)
@@ -1596,7 +1614,6 @@ static func create_outpost_camp() -> Node3D:
 		root.add_child(ammo_bx)
 
 	# --- 2. ВХОДНЫЕ ВОРОТА (ЮЖНЫЙ ВЪЕЗД: Z = +21.5) ---
-	# Противотанковые ежи и колючая проволока на подступах к воротам
 	var hedge_positions := [
 		Vector3(-8.5, 0.0, 25.5),
 		Vector3(-4.8, 0.0, 27.5),
@@ -1608,7 +1625,6 @@ static func create_outpost_camp() -> Node3D:
 		hedgehog.position = hp
 		root.add_child(hedgehog)
 
-	# Устрашающие пики с насаженными светящимися головами киборгов
 	var trophy_left := PropModels3D.create_cyborg_spike_trophy()
 	trophy_left.position = Vector3(-6.8, 0.0, 23.5)
 	root.add_child(trophy_left)
@@ -1617,7 +1633,6 @@ static func create_outpost_camp() -> Node3D:
 	trophy_right.position = Vector3(6.8, 0.0, 23.5)
 	root.add_child(trophy_right)
 
-	# Стопки шин вдоль наружных стен лагеря
 	var wall_tires_l := PropModels3D.create_tire_stack(3)
 	wall_tires_l.position = Vector3(-13.8, 0.0, 10.0)
 	root.add_child(wall_tires_l)
@@ -1626,25 +1641,25 @@ static func create_outpost_camp() -> Node3D:
 	wall_tires_r.position = Vector3(13.8, 0.0, 10.0)
 	root.add_child(wall_tires_r)
 
-	# Пилоны ворот
-	_add_collidable_box(body, root, Vector3(2.2, 5.5, 2.2), mat_sandstone, Vector3(-5.2, 2.75, 21.5))
-	_add_collidable_box(body, root, Vector3(2.2, 5.5, 2.2), mat_sandstone, Vector3(5.2, 2.75, 21.5))
-	# Верхняя перекладина ворот
-	_add_collidable_box(body, root, Vector3(12.6, 0.9, 2.2), mat_steel_beam, Vector3(0.0, 5.95, 21.5))
+	_spawn_outpost_glb(root, "outpost_gatehouse.glb", Vector3(0.0, 0.0, 21.5), 0.0)
+	for gx in [-5.2, 5.2]:
+		var g_col := CollisionShape3D.new()
+		var g_box := BoxShape3D.new()
+		g_box.size = Vector3(2.4, 5.8, 2.4)
+		g_col.shape = g_box
+		g_col.position = Vector3(gx, 2.9, 21.5)
+		body.add_child(g_col)
 
-	# Подвижная решетка входных ворот
 	var entry_gate := Node3D.new()
 	entry_gate.name = "EntryGate"
-	entry_gate.position = Vector3(0.0, 6.5, 21.5) # Изначально подняты, чтобы караван заехал!
+	entry_gate.position = Vector3(0.0, 6.5, 21.5)
 	root.add_child(entry_gate)
 	root.entry_gate_node = entry_gate
 
-	# Полотно решетки
 	_add_box(entry_gate, Vector3(8.0, 4.4, 0.35), mat_burnt_metal, Vector3.ZERO)
 	for gi in range(7):
 		_add_cyl(entry_gate, 4.4, 0.06, 0.06, mat_steel_beam, Vector3(-3.0 + float(gi) * 1.0, 0.0, 0.0))
 
-	# Коллизия решетки (по умолчанию выключена, пока поднята)
 	var entry_col := CollisionShape3D.new()
 	var entry_box := BoxShape3D.new()
 	entry_box.size = Vector3(8.0, 4.4, 0.6)
@@ -1655,12 +1670,15 @@ static func create_outpost_camp() -> Node3D:
 	root.entry_gate_col = entry_col
 
 	# --- 3. ВЫХОДНЫЕ ВОРОТА (СЕВЕРНЫЙ ВЫЕЗД: Z = -21.5) ---
-	# Пилоны
-	_add_collidable_box(body, root, Vector3(2.2, 5.5, 2.2), mat_sandstone, Vector3(-5.2, 2.75, -21.5))
-	_add_collidable_box(body, root, Vector3(2.2, 5.5, 2.2), mat_sandstone, Vector3(5.2, 2.75, -21.5))
-	_add_collidable_box(body, root, Vector3(12.6, 0.9, 2.2), mat_steel_beam, Vector3(0.0, 5.95, -21.5))
+	_spawn_outpost_glb(root, "outpost_gatehouse.glb", Vector3(0.0, 0.0, -21.5), PI)
+	for gx in [-5.2, 5.2]:
+		var g_col := CollisionShape3D.new()
+		var g_box := BoxShape3D.new()
+		g_box.size = Vector3(2.4, 5.8, 2.4)
+		g_col.shape = g_box
+		g_col.position = Vector3(gx, 2.9, -21.5)
+		body.add_child(g_col)
 
-	# Подвижная решетка выходных ворот (ИЗНАЧАЛЬНО ЗАКРЫТА: караван останавливается перед ней!)
 	var exit_gate := Node3D.new()
 	exit_gate.name = "ExitGate"
 	exit_gate.position = Vector3(0.0, 2.2, -21.5)
@@ -1671,7 +1689,6 @@ static func create_outpost_camp() -> Node3D:
 	for gi in range(7):
 		_add_cyl(exit_gate, 4.4, 0.06, 0.06, mat_steel_beam, Vector3(-3.0 + float(gi) * 1.0, 0.0, 0.0))
 
-	# Коллизия выходных ворот (препятствие каравану)
 	var exit_col := CollisionShape3D.new()
 	var exit_box := BoxShape3D.new()
 	exit_box.size = Vector3(8.0, 4.4, 0.6)
@@ -1681,7 +1698,6 @@ static func create_outpost_camp() -> Node3D:
 	body.add_child(exit_col)
 	root.exit_gate_col = exit_col
 
-	# Механизм / лебёдка открытия выходных ворот [E]
 	var gate_switch := Node3D.new()
 	gate_switch.name = "ExitGateSwitch"
 	gate_switch.position = Vector3(4.8, 1.2, -20.6)
@@ -1691,11 +1707,9 @@ static func create_outpost_camp() -> Node3D:
 	gate_switch.set_meta("hold_duration", 2.0)
 	root.exit_gate_trigger = gate_switch
 
-	# Визуальный пульт лебёдки
 	_add_collidable_box(body, root, Vector3(0.8, 1.4, 0.6), mat_steel_beam, Vector3(4.8, 0.7, -20.6))
 	_add_box(gate_switch, Vector3(0.2, 0.6, 0.2), mat_emergency_red, Vector3(0.0, 0.35, 0.0), Vector3(deg_to_rad(30.0), 0.0, 0.0))
 
-	# Скрипт переключателя
 	var sw_script := GDScript.new()
 	sw_script.source_code = """
 extends Node3D
@@ -1709,56 +1723,38 @@ func on_interact_completed(player: Node) -> void:
 	gate_switch.set_script(sw_script)
 	root.add_child(gate_switch)
 
-	# --- 4. ЗОНА ОТДЫХА И ТОРГОВЛИ ВНУТРИ ЛАГЕРЯ ---
-	# Костёр посередине лагеря с треногой и котлом
+	# --- 4. ЦЕНТРАЛЬНЫЙ КОСТЁР И ОАЗИСНАЯ ВЫШКА ---
 	var fire_center := Vector3(-4.5, 0.0, 1.5)
-	for fi in range(10):
-		var ang: float = float(fi) * (TAU / 10.0)
-		_add_box(root, Vector3(0.35, 0.25, 0.35), mat_sandstone_dark, fire_center + Vector3(cos(ang) * 1.0, 0.12, sin(ang) * 1.0))
-	# Тлеющие угли и кострище
-	_add_cyl(root, 0.18, 0.70, 0.70, mat_burnt_metal, fire_center + Vector3(0.0, 0.08, 0.0))
-	# Кованая железная тренога над костром
-	_add_cyl(root, 1.6, 0.03, 0.03, mat_burnt_metal, fire_center + Vector3(-0.45, 0.75, -0.25), Vector3(deg_to_rad(15.0), 0.0, deg_to_rad(-18.0)))
-	_add_cyl(root, 1.6, 0.03, 0.03, mat_burnt_metal, fire_center + Vector3(0.45, 0.75, -0.25), Vector3(deg_to_rad(15.0), 0.0, deg_to_rad(18.0)))
-	_add_cyl(root, 1.6, 0.03, 0.03, mat_burnt_metal, fire_center + Vector3(0.0, 0.75, 0.48), Vector3(deg_to_rad(-20.0), 0.0, 0.0))
-	# Подвесной котел для варки похлебки
-	_add_cyl(root, 0.40, 0.28, 0.24, mat_burnt_metal, fire_center + Vector3(0.0, 0.65, 0.0))
-	_add_cyl(root, 0.45, 0.015, 0.015, mat_steel_beam, fire_center + Vector3(0.0, 1.10, 0.0)) # цепь
+	_spawn_outpost_glb(root, "outpost_campfire_pit.glb", fire_center, 0.0)
+	_add_fire_fx(root, fire_center + Vector3(0.0, 0.35, 0.0), 0.45)
+	_add_dungeon_fog(root, Vector3(7.0, 3.5, 7.0), fire_center + Vector3(0.0, 1.6, 0.0), Color(0.95, 0.72, 0.46), 0.032, Color(0.25, 0.12, 0.04))
 
 	var fire_light := OmniLight3D.new()
 	fire_light.light_color = Color(1.0, 0.58, 0.18)
 	fire_light.light_energy = 3.2
 	fire_light.omni_range = 16.0
-	fire_light.position = fire_center + Vector3(0.0, 0.9, 0.0)
+	fire_light.shadow_enabled = false
+	fire_light.distance_fade_enabled = true
+	fire_light.position = fire_center + Vector3(0.0, 1.1, 0.0)
 	root.add_child(fire_light)
 
-	# Лавки, тюки и спальные мешки вокруг костра
-	_add_collidable_box(body, root, Vector3(2.4, 0.45, 0.65), mat_beam_wood, fire_center + Vector3(0.0, 0.22, 2.0))
-	_add_collidable_box(body, root, Vector3(2.4, 0.45, 0.65), mat_beam_wood, fire_center + Vector3(0.0, 0.22, -2.0))
-	_add_box(root, Vector3(2.0, 0.12, 0.55), mat_cushion, fire_center + Vector3(0.0, 0.48, 2.0))
-	_add_box(root, Vector3(2.0, 0.12, 0.55), mat_carpet, fire_center + Vector3(0.0, 0.48, -2.0))
-	# Свернутый спальник
-	_add_cyl(root, 0.75, 0.18, 0.18, mat_sandstone_dark, fire_center + Vector3(1.4, 0.22, 1.8), Vector3(0.0, deg_to_rad(45.0), deg_to_rad(90.0)))
+	for bz in [-2.0, 2.0]:
+		var b_col := CollisionShape3D.new()
+		var b_box := BoxShape3D.new()
+		b_box.size = Vector3(2.4, 0.45, 0.65)
+		b_col.shape = b_box
+		b_col.position = fire_center + Vector3(0.0, 0.22, bz)
+		body.add_child(b_col)
 
-	# --- ВОДОНАПОРНАЯ ВЫШКА С ЦИСТЕРНОЙ (СЛЕВА СПЕРЕДИ) ---
 	var water_pos := Vector3(-9.2, 0.0, 9.5)
-	# 4 деревянные опоры вышки
-	for wx in [-1.2, 1.2]:
-		for wz in [-1.2, 1.2]:
-			_add_collidable_box(body, root, Vector3(0.24, 3.6, 0.24), mat_beam_wood, water_pos + Vector3(wx, 1.8, wz))
-	# Настил платформы
-	_add_collidable_box(body, root, Vector3(3.0, 0.25, 3.0), mat_beam_wood, water_pos + Vector3(0.0, 3.6, 0.0))
-	# Горизонтальная цистерна с чистой водой
-	var water_tank := _add_cyl(root, 2.6, 0.85, 0.85, mat_plane_metal, water_pos + Vector3(0.0, 4.6, 0.0))
-	water_tank.rotation.z = deg_to_rad(90.0)
-	# Обручи цистерны
-	_add_cyl(water_tank, 0.10, 0.90, 0.90, mat_burnt_metal, Vector3(0.0, -0.8, 0.0))
-	_add_cyl(water_tank, 0.10, 0.90, 0.90, mat_burnt_metal, Vector3(0.0, 0.8, 0.0))
-	# Сливная труба с вентилем
-	_add_cyl(root, 2.4, 0.06, 0.06, mat_steel_beam, water_pos + Vector3(1.2, 2.4, 0.0))
-	_add_box(root, Vector3(0.25, 0.25, 0.25), mat_emergency_red, water_pos + Vector3(1.2, 1.2, 0.0)) # вентиль
+	_spawn_outpost_glb(root, "outpost_water_tower.glb", water_pos, 0.0)
+	var wt_col := CollisionShape3D.new()
+	var wt_box := BoxShape3D.new()
+	wt_box.size = Vector3(2.8, 3.8, 2.8)
+	wt_col.shape = wt_box
+	wt_col.position = water_pos + Vector3(0.0, 1.9, 0.0)
+	body.add_child(wt_col)
 
-	# Две детальные финиковые пальмы у оазисной цистерны
 	var palm1 := PropModels3D.create_palm_tree(6.2, 0.16)
 	palm1.position = water_pos + Vector3(-2.6, 0.0, 3.4)
 	root.add_child(palm1)
@@ -1767,80 +1763,43 @@ func on_interact_completed(player: Node) -> void:
 	palm2.position = water_pos + Vector3(3.4, 0.0, 2.6)
 	root.add_child(palm2)
 
-	# Ребристый пустынный кактус у внутренней стены
 	var cactus_camp := PropModels3D.create_cactus_detailed()
 	cactus_camp.position = Vector3(-12.2, 0.0, 3.5)
 	root.add_child(cactus_camp)
 
-	# --- 1. ШАТЁР ТОРГОВЦА ФАРИДА (СЛЕВА У СТЕНЫ) ---
-	# Открытый восточный базар на деревянных столбах с коврами и навесом
+	# --- 5. ШАТЁР ТОРГОВЦА ФАРИДА ---
 	var trader_pos := Vector3(-8.8, 0.0, -4.5)
-	# 6 деревянных столбов-опор шатра
-	var tent_posts := [
-		Vector3(-2.4, 0.0, -2.8), Vector3(2.4, 0.0, -2.8),
-		Vector3(-2.4, 0.0, 0.0),  Vector3(2.4, 0.0, 0.0),
-		Vector3(-2.4, 0.0, 2.8),  Vector3(2.4, 0.0, 2.8)
-	]
-	for tp in tent_posts:
-		_add_collidable_box(body, root, Vector3(0.22, 3.4, 0.22), mat_beam_wood, trader_pos + tp + Vector3(0.0, 1.7, 0.0))
+	_spawn_outpost_glb(root, "outpost_bazaar_tent.glb", trader_pos, 0.0)
+	var tc_col := CollisionShape3D.new()
+	var tc_box := BoxShape3D.new()
+	tc_box.size = Vector3(3.9, 0.95, 1.0)
+	tc_col.shape = tc_box
+	tc_col.position = trader_pos + Vector3(0.0, 0.47, 1.4)
+	body.add_child(tc_col)
 
-	# Верхние балки каркаса шатра
-	_add_box(root, Vector3(5.2, 0.20, 0.20), mat_beam_wood, trader_pos + Vector3(0.0, 3.4, -2.8))
-	_add_box(root, Vector3(5.2, 0.20, 0.20), mat_beam_wood, trader_pos + Vector3(0.0, 3.4, 2.8))
-	_add_box(root, Vector3(0.20, 0.20, 5.8), mat_beam_wood, trader_pos + Vector3(-2.4, 3.4, 0.0))
-	_add_box(root, Vector3(0.20, 0.20, 5.8), mat_beam_wood, trader_pos + Vector3(2.4, 3.4, 0.0))
-
-	# Текстильный тент шатра (двускатный с восточным орнаментом)
-	var roof_l := _add_box(root, Vector3(2.8, 0.12, 6.0), mat_carpet, trader_pos + Vector3(-1.3, 3.7, 0.0))
-	roof_l.rotation.z = deg_to_rad(15.0)
-	var roof_r := _add_box(root, Vector3(2.8, 0.12, 6.0), mat_carpet, trader_pos + Vector3(1.3, 3.7, 0.0))
-	roof_r.rotation.z = deg_to_rad(-15.0)
-	# Конек крыши шатра
-	_add_box(root, Vector3(0.35, 0.25, 6.1), mat_gold_treasure, trader_pos + Vector3(0.0, 4.05, 0.0))
-
-	# Задняя защитная стенка из мешков с песком и ткань
-	for sby in range(4):
-		_add_collidable_box(body, root, Vector3(0.55, 0.28, 5.4), mat_sandbag, trader_pos + Vector3(-2.4, 0.14 + sby * 0.28, 0.0))
-	# Персидский ковер на задней стене
-	_add_box(root, Vector3(0.04, 2.0, 4.8), mat_carpet, trader_pos + Vector3(-2.3, 2.0, 0.0))
-
-	# Длинный прилавок торговца
-	_add_collidable_box(body, root, Vector3(3.8, 0.90, 0.95), mat_beam_wood, trader_pos + Vector3(0.0, 0.45, 1.4))
-	_add_box(root, Vector3(4.0, 0.08, 1.05), mat_cushion, trader_pos + Vector3(0.0, 0.92, 1.4)) # коврик прилавка
-
-	# ТОВАРЫ НА ПРИЛАВКЕ: детальное оружие, открытые ящики патронов, аптечки, золото
 	var p_gun := PropModels3D.create_pistol_prop()
 	p_gun.position = trader_pos + Vector3(-0.4, 0.98, 1.38)
 	p_gun.rotation.y = deg_to_rad(30.0)
 	root.add_child(p_gun)
 
 	var p_ammo := PropModels3D.create_ammo_crate_open()
-	p_ammo.position = trader_pos + Vector3(-1.3, 0.94, 1.35)
+	p_ammo.position = trader_pos + Vector3(-1.3, 0.96, 1.35)
 	p_ammo.scale = Vector3(0.65, 0.65, 0.65)
 	root.add_child(p_ammo)
 
-	# Склад ценного кибер-лута за прилавком (платы, батареи, рука киборга)
 	var tech_salvage := PropModels3D.create_tech_salvage_pile()
 	tech_salvage.position = trader_pos + Vector3(1.2, 0.0, -0.6)
 	root.add_child(tech_salvage)
 
-	_add_box(root, Vector3(0.38, 0.24, 0.28), mat_white_enamel, trader_pos + Vector3(0.9, 1.05, 1.4)) # армейская аптечка
-	_add_box(root, Vector3(0.08, 0.08, 0.08), mat_emergency_red, trader_pos + Vector3(0.9, 1.05, 1.55)) # красный крест
-	# Мешочки с монетами и золотой кувшин
-	_add_box(root, Vector3(0.20, 0.18, 0.20), mat_gold_treasure, trader_pos + Vector3(0.1, 1.02, 1.4))
-	_add_cyl(root, 0.35, 0.12, 0.14, mat_gold_treasure, trader_pos + Vector3(1.5, 1.10, 1.4)) # кувшин
-
-	# Подвесной золотой фонарь над прилавком
 	var trader_lamp := OmniLight3D.new()
 	trader_lamp.light_color = Color(1.0, 0.88, 0.55)
-	trader_lamp.light_energy = 3.2
+	trader_lamp.light_energy = 3.0
 	trader_lamp.omni_range = 10.0
+	trader_lamp.shadow_enabled = false
 	trader_lamp.distance_fade_enabled = true
-	trader_lamp.position = trader_pos + Vector3(0.0, 2.7, 1.2)
+	trader_lamp.position = trader_pos + Vector3(0.0, 2.55, 1.2)
 	root.add_child(trader_lamp)
-	_add_cyl(root, 0.28, 0.12, 0.12, mat_gold_treasure, trader_pos + Vector3(0.0, 2.8, 1.2))
 
-	# NPC 1: ТОРГОВЕЦ ФАРИД (смотрит на центр лагеря/дорогу)
 	var npc_trader := _create_interactive_npc(
 		0,
 		"Торговец Фарид",
@@ -1850,66 +1809,34 @@ func on_interact_completed(player: Node) -> void:
 	)
 	root.add_child(npc_trader)
 
-	# --- 2. МАСТЕРСКАЯ ОРУЖЕЙНИКА ГАССАНА (СПРАВА У СТЕНЫ) ---
-	# Индустриальный полуоткрытый ангар из стальных двутавров со сварочным постом
+	# --- 6. МАСТЕРСКАЯ ОРУЖЕЙНИКА ГАССАНА ---
 	var mechanic_pos := Vector3(8.5, 0.0, -3.5)
-	# 4 массивные стальные опоры I-Beam
-	for mx in [-2.4, 2.4]:
-		for mz in [-2.8, 2.8]:
-			_add_collidable_box(body, root, Vector3(0.30, 3.8, 0.30), mat_steel_beam, mechanic_pos + Vector3(mx, 1.9, mz))
+	_spawn_outpost_glb(root, "outpost_workshop.glb", mechanic_pos, 0.0)
+	var mc_col := CollisionShape3D.new()
+	var mc_box := BoxShape3D.new()
+	mc_box.size = Vector3(3.6, 0.95, 1.1)
+	mc_col.shape = mc_box
+	mc_col.position = mechanic_pos + Vector3(0.0, 0.47, 1.5)
+	body.add_child(mc_col)
 
-	# Верхние фермы
-	_add_box(root, Vector3(5.2, 0.30, 0.25), mat_steel_beam, mechanic_pos + Vector3(0.0, 3.8, -2.8))
-	_add_box(root, Vector3(5.2, 0.30, 0.25), mat_steel_beam, mechanic_pos + Vector3(0.0, 3.8, 2.8))
-	_add_box(root, Vector3(0.25, 0.30, 5.8), mat_steel_beam, mechanic_pos + Vector3(-2.4, 3.8, 0.0))
-	_add_box(root, Vector3(0.25, 0.30, 5.8), mat_steel_beam, mechanic_pos + Vector3(2.4, 3.8, 0.0))
+	var mw_col := CollisionShape3D.new()
+	var mw_box := BoxShape3D.new()
+	mw_box.size = Vector3(0.3, 3.6, 5.6)
+	mw_col.shape = mw_box
+	mw_col.position = mechanic_pos + Vector3(2.4, 1.8, 0.0)
+	body.add_child(mw_col)
 
-	# Односкатная крыша из ржавого профнастила с наклоном
-	var mech_roof := _add_box(root, Vector3(5.4, 0.14, 6.2), mat_metal_rusty, mechanic_pos + Vector3(0.0, 4.0, 0.0))
-	mech_roof.rotation.x = deg_to_rad(10.0)
-
-	# Задняя стенка из рифленого металла
-	_add_collidable_box(body, root, Vector3(0.20, 3.6, 5.6), mat_burnt_metal, mechanic_pos + Vector3(2.4, 1.8, 0.0))
-
-	# Рабочий стальной верстак механика
-	_add_collidable_box(body, root, Vector3(3.6, 0.90, 1.1), mat_steel_beam, mechanic_pos + Vector3(0.0, 0.45, 1.5))
-
-	# На верстаке: разобранный череп киборга с оптическим глазом и ремонтируемый пистолет
 	var cyb_bench := PropModels3D.create_skull_cyborg()
-	cyb_bench.position = mechanic_pos + Vector3(-0.5, 0.92, 1.45)
+	cyb_bench.position = mechanic_pos + Vector3(-0.5, 0.96, 1.45)
 	cyb_bench.scale = Vector3(0.85, 0.85, 0.85)
 	cyb_bench.rotation.y = deg_to_rad(-25.0)
 	root.add_child(cyb_bench)
 
 	var mech_pistol := PropModels3D.create_pistol_prop()
-	mech_pistol.position = mechanic_pos + Vector3(0.6, 0.92, 1.48)
+	mech_pistol.position = mechanic_pos + Vector3(0.6, 0.96, 1.48)
 	mech_pistol.rotation.y = deg_to_rad(40.0)
 	root.add_child(mech_pistol)
 
-	# Наковальня на деревянной колоде
-	_add_cyl(root, 0.55, 0.35, 0.35, mat_beam_wood, mechanic_pos + Vector3(-1.2, 0.28, 0.2))
-	_add_box(root, Vector3(0.65, 0.35, 0.35), mat_burnt_metal, mechanic_pos + Vector3(-1.2, 0.72, 0.2)) # наковальня
-
-	# ДИЗЕЛЬНЫЙ ГЕНЕРАТОР В УГЛУ МАСТЕРСКОЙ
-	var gen_pos := mechanic_pos + Vector3(1.6, 0.0, -1.8)
-	_add_collidable_box(body, root, Vector3(1.4, 1.1, 1.1), mat_military_green, gen_pos + Vector3(0.0, 0.55, 0.0))
-	_add_cyl(root, 1.8, 0.08, 0.08, mat_burnt_metal, gen_pos + Vector3(0.4, 1.5, -0.2)) # выхлопная труба
-	# Кабели питания от генератора по земле
-	_add_cyl(root, 2.5, 0.03, 0.03, mat_burnt_metal, mechanic_pos + Vector3(0.8, 0.03, 0.0)).rotation.y = deg_to_rad(45.0)
-
-	# Оружейный стенд на стене с детализированными винтовками
-	_add_box(root, Vector3(0.12, 1.8, 2.6), mat_beam_wood, mechanic_pos + Vector3(2.2, 2.0, 0.0))
-	var wall_rifle1 := PropModels3D.create_rifle_prop()
-	wall_rifle1.position = mechanic_pos + Vector3(2.1, 2.3, 0.0)
-	wall_rifle1.rotation = Vector3(0, deg_to_rad(-90.0), 0)
-	root.add_child(wall_rifle1)
-
-	var wall_rifle2 := PropModels3D.create_rifle_prop()
-	wall_rifle2.position = mechanic_pos + Vector3(2.1, 1.7, 0.0)
-	wall_rifle2.rotation = Vector3(0, deg_to_rad(-90.0), 0)
-	root.add_child(wall_rifle2)
-
-	# Стопки шин и группа бочек с топливом и смазкой
 	var tires1 := PropModels3D.create_tire_stack(4)
 	tires1.position = mechanic_pos + Vector3(-1.8, 0.0, -2.2)
 	root.add_child(tires1)
@@ -1930,16 +1857,15 @@ func on_interact_completed(player: Node) -> void:
 	drum3.position = mechanic_pos + Vector3(1.8, 0.0, -0.6)
 	root.add_child(drum3)
 
-	# Фонарь дневного света над верстаком
 	var mech_lamp := OmniLight3D.new()
 	mech_lamp.light_color = Color(0.85, 0.95, 1.0)
-	mech_lamp.light_energy = 2.8
+	mech_lamp.light_energy = 2.6
 	mech_lamp.omni_range = 10.0
+	mech_lamp.shadow_enabled = false
 	mech_lamp.distance_fade_enabled = true
 	mech_lamp.position = mechanic_pos + Vector3(0.0, 2.8, 1.2)
 	root.add_child(mech_lamp)
 
-	# NPC 2: ОРУЖЕЙНИК ГАССАН (смотрит на центр лагеря/дорогу)
 	var npc_mechanic := _create_interactive_npc(
 		1,
 		"Оружейник Гассан",
@@ -1949,42 +1875,33 @@ func on_interact_completed(player: Node) -> void:
 	)
 	root.add_child(npc_mechanic)
 
-	# --- 3. ШТАБ КАПИТАНА БАШИРА И РАДИОМАЧТА (СПРАВА СПЕРЕДИ) ---
-	# Укрепленный бункер-блокпост с мешками песка, камуфляжной сеткой и 7-метровой антенной
+	# --- 7. ШТАБ КАПИТАНА БАШИРА ---
 	var commander_pos := Vector3(8.2, 0.0, 10.5)
-	# Низкий бетонный цоколь бункера (0.24 м высотой, чтобы NPC и стол стояли НА полу)
-	_add_collidable_box(body, root, Vector3(5.2, 0.24, 5.8), mat_bunker_wall, commander_pos + Vector3(0.0, 0.12, 0.0))
-	# Дуговой бруствер из мешков с песком
-	for sby in range(3):
-		_add_collidable_box(body, root, Vector3(4.8, 0.28, 0.55), mat_sandbag, commander_pos + Vector3(0.0, 0.24 + 0.14 + sby * 0.28, 2.6))
-		_add_collidable_box(body, root, Vector3(0.55, 0.28, 5.0), mat_sandbag, commander_pos + Vector3(-2.4, 0.24 + 0.14 + sby * 0.28, 0.0))
+	_spawn_outpost_glb(root, "outpost_command_post.glb", commander_pos, 0.0)
+	var cmd_pad_col := CollisionShape3D.new()
+	var cmd_pad_box := BoxShape3D.new()
+	cmd_pad_box.size = Vector3(5.3, 0.24, 5.9)
+	cmd_pad_col.shape = cmd_pad_box
+	cmd_pad_col.position = commander_pos + Vector3(0.0, 0.12, 0.0)
+	body.add_child(cmd_pad_col)
 
-	# Стойки и камуфляжная армейская сетка
-	for cx in [-2.4, 2.4]:
-		for cz in [-2.6, 2.6]:
-			_add_collidable_box(body, root, Vector3(0.18, 2.8, 0.18), mat_steel_beam, commander_pos + Vector3(cx, 1.4, cz))
-	_add_box(root, Vector3(5.6, 0.10, 6.0), mat_military_green, commander_pos + Vector3(0.0, 2.8, 0.0)) # тент
+	var cmd_tbl_col := CollisionShape3D.new()
+	var cmd_tbl_box := BoxShape3D.new()
+	cmd_tbl_box.size = Vector3(2.4, 0.85, 1.6)
+	cmd_tbl_col.shape = cmd_tbl_box
+	cmd_tbl_col.position = commander_pos + Vector3(0.0, 0.24 + 0.425, 0.6)
+	body.add_child(cmd_tbl_col)
 
-	# 7-МЕТРОВАЯ ВЫСОКАЯ РАДИОМАЧТА С МИГАЮЩИМ КРАСНЫМ МАЯКОМ
 	var mast_pos := commander_pos + Vector3(2.2, 0.0, -2.4)
-	_add_collidable_cyl(body, root, 7.5, 0.18, 0.25, mat_steel_beam, mast_pos + Vector3(0.0, 3.75, 0.0))
-	# Перекладины антенны
-	_add_box(root, Vector3(1.8, 0.08, 0.08), mat_steel_beam, mast_pos + Vector3(0.0, 5.5, 0.0))
-	_add_box(root, Vector3(1.2, 0.08, 0.08), mat_steel_beam, mast_pos + Vector3(0.0, 6.8, 0.0))
-	# Параболическая антенна тарелки
-	var dish := _add_cyl(root, 0.12, 0.65, 0.65, mat_burnt_metal, mast_pos + Vector3(-0.4, 5.8, 0.0))
-	dish.rotation.z = deg_to_rad(65.0)
-	# Красный проблесковый авиационный маяк на вершине мачты
-	_add_sphere(root, 0.15, mat_emergency_red, mast_pos + Vector3(0.0, 7.6, 0.0))
 	var beacon_light := OmniLight3D.new()
 	beacon_light.light_color = Color(1.0, 0.2, 0.15)
-	beacon_light.light_energy = 3.0
+	beacon_light.light_energy = 2.6
 	beacon_light.omni_range = 14.0
+	beacon_light.shadow_enabled = false
 	beacon_light.distance_fade_enabled = true
-	beacon_light.position = mast_pos + Vector3(0.0, 7.6, 0.0)
+	beacon_light.position = mast_pos + Vector3(0.0, 7.7, 0.0)
 	root.add_child(beacon_light)
 
-	# Небесный маяк аванпоста (виден издалека на горизонте пустыни)
 	var sky_beam := MeshInstance3D.new()
 	sky_beam.name = "OutpostHorizonBeacon"
 	var beam_c := CylinderMesh.new()
@@ -2005,35 +1922,24 @@ func on_interact_completed(player: Node) -> void:
 	sky_beam.material_override = b_mat
 	root.add_child(sky_beam)
 
-	# Большой оперативный стол с картой боевых действий (на цоколе +0.24)
-	_add_collidable_box(body, root, Vector3(2.4, 0.85, 1.6), mat_beam_wood, commander_pos + Vector3(0.0, 0.24 + 0.425, 0.6))
-	_add_box(root, Vector3(1.8, 0.02, 1.2), mat_paper, commander_pos + Vector3(0.0, 0.24 + 0.86, 0.6)) # карта
-
-	# Табельный пистолет командира и бинокль на карте
 	var c_gun := PropModels3D.create_pistol_prop()
 	c_gun.position = commander_pos + Vector3(0.5, 0.24 + 0.87, 0.7)
 	c_gun.rotation.y = deg_to_rad(-25.0)
 	root.add_child(c_gun)
 
-	# Россыпь стреляных гильз у бруствера из мешков
 	var c_casings := PropModels3D.create_spent_casings_pile(0.55)
 	c_casings.position = commander_pos + Vector3(-1.8, 0.24 + 0.02, 2.2)
 	root.add_child(c_casings)
 
-	# Полевая армейская рация со светящимся экраном
-	_add_box(root, Vector3(0.65, 0.35, 0.45), mat_military_green, commander_pos + Vector3(-0.7, 0.24 + 1.04, 0.6))
-	_add_box(root, Vector3(0.25, 0.12, 0.04), mat_neon_sign, commander_pos + Vector3(-0.7, 0.24 + 1.09, 0.84)) # экран
-
-	# Фонарь штаба
 	var cmd_lamp := OmniLight3D.new()
 	cmd_lamp.light_color = Color(1.0, 0.90, 0.70)
-	cmd_lamp.light_energy = 2.6
+	cmd_lamp.light_energy = 2.4
 	cmd_lamp.omni_range = 9.0
+	cmd_lamp.shadow_enabled = false
 	cmd_lamp.distance_fade_enabled = true
 	cmd_lamp.position = commander_pos + Vector3(0.0, 2.2, 0.6)
 	root.add_child(cmd_lamp)
 
-	# NPC 3: КОМАНДИР КАПИТАН БАШИР (стоит ровно на бетонном цоколе +0.24, лицом к дороге)
 	var npc_commander := _create_interactive_npc(
 		2,
 		"Капитан Башир",
@@ -2043,11 +1949,11 @@ func on_interact_completed(player: Node) -> void:
 	)
 	root.add_child(npc_commander)
 
-	# Главные фонари освещения лагеря
 	var lamp1 := OmniLight3D.new()
 	lamp1.light_color = Color(1.0, 0.88, 0.65)
-	lamp1.light_energy = 2.4
+	lamp1.light_energy = 2.2
 	lamp1.omni_range = 18.0
+	lamp1.shadow_enabled = false
 	lamp1.distance_fade_enabled = true
 	lamp1.position = Vector3(0.0, 4.2, 0.0)
 	root.add_child(lamp1)
