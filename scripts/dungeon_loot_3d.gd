@@ -2,9 +2,9 @@ class_name DungeonLoot3D
 extends RefCounted
 
 ## Генератор отдельных 3D-предметов лута для подземелий и развалин:
-## 1. Патроны (Ammo Box) — пополняет боезапас всех видов оружия
-## 2. Аптечка (Medkit) — восстанавливает +50 HP здоровья игрока
-## 3. Отдых / корм для осла (Donkey Care) — лечит осла/караван на +150 HP и снимает угрозу роя
+## 1. Патроны (Ammo Box) — немного патронов 2 случайных калибров
+## 2. Аптечка (Medkit) — восстанавливает +25 HP здоровья игрока
+## 3. Отдых / корм для осла (Donkey Care) — лечит осла/караван на +70 HP и снимает угрозу роя
 
 const SND_PICKUP_PATH := "res://assets/audio/item_pickup.wav"
 
@@ -32,33 +32,37 @@ const LORE_ENTRIES: Array[Dictionary] = [
 ]
 
 # -------------------------------------------------------------------------
-# ФАБРИКА СЛУЧАЙНОГО НАБОРА ПРЕДМЕТОВ (ОТ 2 ДО 4 ШТУК В ДАНЖЕ)
+# ФАБРИКА СЛУЧАЙНОГО НАБОРА ПРЕДМЕТОВ (ОТ 1 ДО 3 ШТУК В ДАНЖЕ)
 # -------------------------------------------------------------------------
 static func spawn_dungeon_loot_set(parent: Node3D, dungeon_type: String) -> Array[Node3D]:
 	var items: Array[Node3D] = []
-	var count: int = randi_range(2, 4)
+	var roll := randf()
+	var count: int = 1 if roll < 0.30 else (2 if roll < 0.80 else 3)
 
 	# Список доступных точек спавна в зависимости от архитектуры данжа
 	var spawn_points: Array[Vector3] = _get_dungeon_spawn_points(dungeon_type)
 	spawn_points.shuffle()
 
-	# Пул типов лута с акцентом на запчасти, динары и боезапас для вылазок
+	# Пул типов лута с акцентом на дефицитное выживание
 	var loot_pool: Array[LootType] = [
 		LootType.AMMO,
+		LootType.AMMO,
+		LootType.MEDKIT,
 		LootType.MEDKIT,
 		LootType.DONKEY_CARE,
 		LootType.SCRAP_PARTS,
 		LootType.SCRAP_PARTS,
+		LootType.SCRAP_PARTS,
 		LootType.DINARS_CACHE,
 		LootType.DINARS_CACHE,
-		LootType.AMMO,
+		LootType.DINARS_CACHE,
 		LootType.WEAPON_CACHE
 	]
 
 	var total_slots := mini(count, spawn_points.size())
 	for i in range(total_slots):
-		var l_type: LootType = LootType.AMMO if i == 0 else loot_pool.pick_random()
-		if i == total_slots - 1 and total_slots >= 2 and (spawn_points.size() > count or randf() < 0.7):
+		var l_type: LootType = LootType.AMMO if (i == 0 and randf() < 0.65) else loot_pool.pick_random()
+		if i == total_slots - 1 and total_slots >= 2 and (spawn_points.size() > count or randf() < 0.6):
 			l_type = LootType.LORE_DATAPAD
 		var p_pos: Vector3 = spawn_points[i]
 		var item: Node3D = null
@@ -145,7 +149,7 @@ static func _get_dungeon_spawn_points(dungeon_type: String) -> Array[Vector3]:
 # 1. ПАТРОНЫ (AMMO BOX PICKUP)
 # =========================================================================
 static func create_ammo_pickup(pos: Vector3) -> Node3D:
-	var root := _create_pickup_base("AmmoPickup", pos, LootType.AMMO, "[E] Взять патроны (+боезапас)")
+	var root := _create_pickup_base("AmmoPickup", pos, LootType.AMMO, "[E] Взять патроны (немного)")
 
 	# 3D Модель: металлический армейский ящик защитного цвета с желтой маркировкой
 	var box_mesh := BoxMesh.new()
@@ -231,7 +235,7 @@ static func create_ammo_pickup(pos: Vector3) -> Node3D:
 # 2. АПТЕЧКА (MEDKIT PICKUP)
 # =========================================================================
 static func create_medkit_pickup(pos: Vector3) -> Node3D:
-	var root := _create_pickup_base("MedkitPickup", pos, LootType.MEDKIT, "[E] Взять аптечку (+50 HP)")
+	var root := _create_pickup_base("MedkitPickup", pos, LootType.MEDKIT, "[E] Взять аптечку (+25 HP)")
 
 	# Белый полевой медицинский кейс
 	var case_mesh := BoxMesh.new()
@@ -298,7 +302,7 @@ static func create_medkit_pickup(pos: Vector3) -> Node3D:
 # 3. ОТДЫХ И КОРМ ДЛЯ ОСЛА (DONKEY CARE PICKUP)
 # =========================================================================
 static func create_donkey_care_pickup(pos: Vector3) -> Node3D:
-	var root := _create_pickup_base("DonkeyCarePickup", pos, LootType.DONKEY_CARE, "[E] Отдых для осла (+150 HP каравану)")
+	var root := _create_pickup_base("DonkeyCarePickup", pos, LootType.DONKEY_CARE, "[E] Отдых для осла (+70 HP каравану)")
 
 	# Холщовый мешок отборного овса
 	var sack_mesh := CylinderMesh.new()
@@ -370,7 +374,7 @@ static func create_donkey_care_pickup(pos: Vector3) -> Node3D:
 # 4. ЗАПЧАСТИ (SCRAP PARTS PICKUP)
 # =========================================================================
 static func create_scrap_parts_pickup(pos: Vector3) -> Node3D:
-	var root := _create_pickup_base("ScrapPartsPickup", pos, LootType.SCRAP_PARTS, "[E] Взять запчасти (+3–5)")
+	var root := _create_pickup_base("ScrapPartsPickup", pos, LootType.SCRAP_PARTS, "[E] Взять запчасти (+1–2)")
 
 	var box_mesh := BoxMesh.new()
 	box_mesh.size = Vector3(0.46, 0.28, 0.34)
@@ -558,7 +562,7 @@ static func create_lore_datapad_pickup(pos: Vector3) -> Node3D:
 	var entry: Dictionary = LORE_ENTRIES.pick_random()
 	var l_title: String = str(entry.get("title", "АРХИВ"))
 	var l_text: String = str(entry.get("text", "Запись повреждена."))
-	var root := _create_pickup_base("LoreDatapadPickup", pos, LootType.LORE_DATAPAD, "[E] Прочитать запись «%s» (+25 🪙)" % l_title)
+	var root := _create_pickup_base("LoreDatapadPickup", pos, LootType.LORE_DATAPAD, "[E] Прочитать запись «%s» (+12 🪙)" % l_title)
 	root.set_meta("lore_title", l_title)
 	root.set_meta("lore_text", l_text)
 
@@ -697,54 +701,57 @@ func collect(player: Node) -> void:
 	# Применение эффекта предмета
 	match loot_type:
 		0: # AMMO
-			if player and player.has_method("add_ammo"):
-				player.add_ammo(60)
+			var ammo_summary: String = "+ПАТРОНЫ"
+			if player and player.has_method("add_scavenged_ammo"):
+				ammo_summary = str(player.add_scavenged_ammo("small"))
+			elif player and player.has_method("add_ammo"):
+				player.add_ammo(18)
 			var got_gren: bool = false
-			if randf() < 0.45 and player and player.has_method("add_grenades"):
+			if randf() < 0.15 and player and player.has_method("add_grenades"):
 				player.add_grenades(1)
 				got_gren = true
 			if player and player.has_method("notify_hud"):
-				var msg := "📦 БОЕПРИПАСЫ ПОПОЛНЕНЫ! +1 💣 ГРАНАТА" if got_gren else "📦 БОЕПРИПАСЫ ПОПОЛНЕНЫ!"
+				var msg := "📦 %s · +1 💣 ГРАНАТА" % ammo_summary if got_gren else "📦 НАЙДЕНЫ ПАТРОНЫ: %s" % ammo_summary
 				player.notify_hud(msg, Color(1.0, 0.88, 0.25))
 
 		1: # MEDKIT
 			if player and player.has_method("heal"):
-				player.heal(50)
+				player.heal(25)
 			if player and player.has_method("notify_hud"):
-				player.notify_hud("💊 +50 HP ЗДОРОВЬЕ ВОССТАНОВЛЕНО!", Color(0.3, 1.0, 0.45))
+				player.notify_hud("💊 +25 HP ЗДОРОВЬЕ ЧАСТИЧНО ВОССТАНОВЛЕНО", Color(0.3, 1.0, 0.45))
 
 		2: # DONKEY CARE
 			var caravan = get_tree().get_first_node_in_group("caravan")
 			if caravan and is_instance_valid(caravan) and not caravan.get("is_destroyed"):
 				if caravan.has_method("heal_caravan"):
-					caravan.heal_caravan(150)
+					caravan.heal_caravan(70)
 				else:
 					var cur_hp: int = int(caravan.get("health"))
 					var max_hp: int = int(caravan.get("MAX_HEALTH"))
-					caravan.health = mini(max_hp, cur_hp + 150)
+					caravan.health = mini(max_hp, cur_hp + 70)
 					if caravan.has_signal("health_changed"):
 						caravan.health_changed.emit(caravan.health, max_hp)
 					if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
 						caravan.sync_caravan_state.rpc(caravan.global_position, caravan.health, caravan.is_blocked, caravan.is_destroyed, caravan.walk_phase)
 			var ws = get_tree().get_first_node_in_group("wave_spawner")
 			if ws and ws.has_method("reduce_threat"):
-				ws.reduce_threat(25.0)
+				ws.reduce_threat(12.0)
 			if player and player.has_method("notify_hud"):
-				player.notify_hud("🐴 ОСЁЛ НАКОРМЛЕН И ОТДОХНУЛ! (+150 HP КАРАВАНА)", Color(1.0, 0.85, 0.35))
+				player.notify_hud("🐴 ОСЁЛ НАКОРМЛЕН (+70 HP КАРАВАНА)", Color(1.0, 0.85, 0.35))
 
 		3: # SCRAP_PARTS
-			var pts := randi_range(3, 5)
+			var pts := randi_range(1, 2)
 			if player and player.has_method("add_parts"):
 				player.add_parts(pts)
 			if player and player.has_method("notify_hud"):
-				player.notify_hud("⚙️ НАЙДЕНО +%d ЗАПЧАСТЕЙ!" % pts, Color(1.0, 0.65, 0.25))
+				player.notify_hud("⚙️ НАЙДЕНО +%d ЗАПЧ." % pts, Color(1.0, 0.65, 0.25))
 
 		4: # DINARS_CACHE
-			var d := randi_range(35, 70)
+			var d := randi_range(12, 24)
 			if player and player.has_method("add_dinars"):
 				player.add_dinars(d)
 			if player and player.has_method("notify_hud"):
-				player.notify_hud("🪙 НАЙДЕНО +%d ДИНАР!" % d, Color(1.0, 0.88, 0.28))
+				player.notify_hud("🪙 НАЙДЕНО +%d ДИНАР" % d, Color(1.0, 0.88, 0.28))
 
 		5: # WEAPON_CACHE
 			if player:
@@ -755,20 +762,23 @@ func collect(player: Node) -> void:
 				if wm and wm.has_method("upgrade_weapon_by_id"):
 					upg_info = wm.upgrade_weapon_by_id(w_id)
 				elif wm and wm.has_method("repair_current_weapon"):
-					wm.repair_current_weapon(100.0)
-				if player.has_method("add_grenades"):
+					wm.repair_current_weapon(45.0)
+				var got_gren_w: bool = false
+				if randf() < 0.20 and player.has_method("add_grenades"):
 					player.add_grenades(1)
+					got_gren_w = true
 				if player.has_method("add_parts"):
-					player.add_parts(2)
+					player.add_parts(1)
 				var was_max: bool = bool(upg_info.get("was_max", false))
 				var new_lv: int = int(upg_info.get("upgrade_level", 1))
 				if was_max and player.has_method("add_dinars"):
-					player.add_dinars(55)
+					player.add_dinars(20)
 				if player.has_method("notify_hud"):
+					var g_txt := " · +1 💣" if got_gren_w else ""
 					if was_max:
-						player.notify_hud("🔫 %s МАКС. УР.! +55 🪙, +1 💣, РЕМОНТ 100%%" % w_title, Color(0.35, 0.92, 1.0))
+						player.notify_hud("🔫 %s МАКС. УР.! +20 🪙 · +1 ⚙️ · РЕМОНТ +45%%%s" % [w_title, g_txt], Color(0.35, 0.92, 1.0))
 					else:
-						player.notify_hud("🔫 МОДИФИЦИРОВАННЫЙ %s (УР. %d)! +1 💣" % [w_title, new_lv], Color(0.35, 0.92, 1.0))
+						player.notify_hud("🔫 МОДИФИКАЦИЯ %s (УР. %d) · +1 ⚙️%s" % [w_title, new_lv, g_txt], Color(0.35, 0.92, 1.0))
 
 		6: # LORE_DATAPAD
 			var l_title: String = str(get_meta("lore_title", "АРХИВ"))
@@ -776,14 +786,14 @@ func collect(player: Node) -> void:
 			var dp_count: int = 1
 			if player:
 				if player.has_method("add_dinars"):
-					player.add_dinars(25)
+					player.add_dinars(12)
 				if player.has_method("register_datapad"):
 					dp_count = int(player.register_datapad(l_title))
 				var hud_p := player.get_node_or_null("HUD")
 				if hud_p and hud_p.has_method("show_datapad_entry"):
 					hud_p.show_datapad_entry(l_title, l_text, dp_count, 10)
 				elif player.has_method("notify_hud"):
-					player.notify_hud("📡 [%s] %s (+25 🪙)" % [l_title, l_text], Color(0.35, 0.95, 0.92))
+					player.notify_hud("📡 [%s] %s (+12 🪙)" % [l_title, l_text], Color(0.35, 0.95, 0.92))
 
 	# Спавн золотистых искр подбора (GPUParticles3D)
 	var p := GPUParticles3D.new()

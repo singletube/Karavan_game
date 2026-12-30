@@ -219,22 +219,18 @@ func _add_trader_items() -> void:
 	)
 
 	_create_action_card(
-		"🔫 Ящик армейских патронов — 35 ДИН.",
-		"Полное пополнение боекомплекта для всех видов оружия.",
-		"КУПИТЬ (35 🪙)",
+		"🔫 Подсумок патронов (+32%) — 45 ДИН.",
+		"Пополняет ~32% боезапаса для огнестрельного оружия (дефицит на тракте).",
+		"КУПИТЬ (45 🪙)",
 		Color(0.25, 0.85, 0.45),
 		func():
-			if not _try_spend(35):
+			if not _try_spend(45):
 				return
 			if current_player:
-				var wm = current_player.get_node_or_null("WeaponManager")
-				if wm and wm.get("ammo_manager"):
-					var am = wm.ammo_manager
-					if am.get("ammo_dict") and am.get("max_nb_per_ammo_dict"):
-						for a_type in am.max_nb_per_ammo_dict:
-							am.ammo_dict[a_type] = am.max_nb_per_ammo_dict[a_type]
+				if current_player.has_method("add_ammo"):
+					current_player.add_ammo(32)
 				if current_player.has_method("notify_hud"):
-					current_player.notify_hud("БОЕПРИПАСЫ ПОЛНОСТЬЮ ПОПОЛНЕНЫ!", Color(0.3, 1.0, 0.45))
+					current_player.notify_hud("ПОЛУЧЕН БОЕКОМПЛЕКТ (+32%)!", Color(0.3, 1.0, 0.45))
 			_populate_content(current_npc_type)
 	)
 
@@ -400,7 +396,7 @@ func _add_mechanic_items() -> void:
 func _add_commander_quests() -> void:
 	_create_action_card(
 		"🚩 Сигнальный залп поддержки — 45 ДИН.",
-		"Гарнизон сбрасывает уровень угрозы роя до 0% и передаёт +40% боезапаса.",
+		"Гарнизон сбрасывает уровень угрозы роя до 0% и передаёт +25% боезапаса.",
 		"ЗАПРОСИТЬ (45 🪙)",
 		Color(0.95, 0.45, 0.35),
 		func():
@@ -410,16 +406,16 @@ func _add_commander_quests() -> void:
 			if ws and ws.has_method("reduce_threat"):
 				ws.reduce_threat(100.0)
 			if current_player and current_player.has_method("add_ammo"):
-				current_player.add_ammo(40)
+				current_player.add_ammo(25)
 			if current_player and current_player.has_method("notify_hud"):
-				current_player.notify_hud("🚩 УГРОЗА СБРОШЕНА, БОЕЗАПАС ПОПОЛНЕН!", Color(0.9, 0.9, 1.0))
+				current_player.notify_hud("🚩 УГРОЗА СБРОШЕНА, +25% БОЕЗАПАСА!", Color(0.9, 0.9, 1.0))
 			_populate_content(current_npc_type)
 	)
 
 	if not _emergency_ration_used:
 		_create_action_card(
 			"🎒 Аварийный паёк гарнизона (Бесплатно)",
-			"Помощь курьеру в тяжёлом положении: +2 запчасти и +30% патронов (если меньше 25 динар).",
+			"Помощь курьеру в тяжёлом положении: +1 запчасть и немного патронов (если меньше 25 динар).",
 			"ПОЛУЧИТЬ ПАЁК",
 			Color(0.40, 0.90, 0.60),
 			func():
@@ -431,11 +427,14 @@ func _add_commander_quests() -> void:
 				_emergency_ration_used = true
 				if current_player:
 					if current_player.has_method("add_parts"):
-						current_player.add_parts(2)
-					if current_player.has_method("add_ammo"):
-						current_player.add_ammo(30)
+						current_player.add_parts(1)
+					var ration_ammo: String = "+ПАТРОНЫ"
+					if current_player.has_method("add_scavenged_ammo"):
+						ration_ammo = str(current_player.add_scavenged_ammo("small"))
+					elif current_player.has_method("add_ammo"):
+						current_player.add_ammo(18)
 					if current_player.has_method("notify_hud"):
-						current_player.notify_hud("🎒 ПОЛУЧЕН АВАРИЙНЫЙ ПАЁК: +2 ЗАПЧ. И ПАТРОНЫ!", Color(0.40, 0.95, 0.60))
+						current_player.notify_hud("🎒 АВАРИЙНЫЙ ПАЁК: +1 ⚙️ · %s" % ration_ammo, Color(0.40, 0.95, 0.60))
 				_populate_content(current_npc_type)
 		)
 

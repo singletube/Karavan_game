@@ -228,6 +228,24 @@ func detonate() -> void:
 					var p_dir := ((p as Node3D).global_position - pos).normalized()
 					p.take_damage(self_dmg, p_dir, pos)
 
+		# 6. Урон каравану вплотную и детонация бочек в радиусе взрыва
+		for c in tree.get_nodes_in_group("caravan"):
+			if c is Node3D and is_instance_valid(c) and not (c.get("is_destroyed") == true):
+				var cd: float = pos.distance_to((c as Node3D).global_position)
+				if cd <= 5.5 and c.has_method("take_damage"):
+					var c_dmg: int = maxi(15, int(round(85.0 * (1.0 - cd / 5.5))))
+					var c_dir := ((c as Node3D).global_position - pos).normalized()
+					c.take_damage(c_dmg, c_dir, pos, "FragGrenade")
+
+		for b in tree.get_nodes_in_group("explosive_barrel"):
+			if b is Node3D and is_instance_valid(b) and pos.distance_to((b as Node3D).global_position) <= blast_radius and b.has_method("detonate"):
+				var b_ref: WeakRef = weakref(b)
+				tree.create_timer(0.08).timeout.connect(func():
+					var tb: Variant = b_ref.get_ref()
+					if tb and is_instance_valid(tb) and tb.has_method("detonate"):
+						tb.detonate()
+				)
+
 	queue_free()
 
 func _spawn_explosion_vfx(root_node: Node, pos: Vector3) -> void:

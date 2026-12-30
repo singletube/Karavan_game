@@ -374,11 +374,12 @@ static func create_oil_drums_cluster_3d() -> Node3D:
 	d1.rotation = Vector3(deg_to_rad(6.0), 0.0, deg_to_rad(4.0))
 	root.add_child(d1)
 
-	# Поваленная аварийная или токсичная бочка
+	# Поваленная аварийная или токсичная бочка (взрывается от выстрелов/гранат)
 	var is_toxic: bool = randf() >= 0.5
 	var d2 := PropModels3D.create_oil_drum("toxic" if is_toxic else "hazard")
 	d2.position = Vector3(0.42, 0.31, -0.15)
 	d2.rotation = Vector3(0.0, deg_to_rad(35.0), PI * 0.5 - deg_to_rad(8.0))
+	RoadEvents3D.make_barrel_explosive(d2, 25)
 	root.add_child(d2)
 
 	if is_toxic:

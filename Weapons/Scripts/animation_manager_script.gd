@@ -21,6 +21,11 @@ var _revolver_cyl_angle : float = 0.0
 var _machete_slash_dir : float = 1.0
 var _machete_swing_t : float = 1.0
 const MACHETE_SWING_DUR : float = 0.36
+var _grenade_throw_t : float = 1.0
+const GRENADE_THROW_DUR : float = 0.68
+var _grenade_pin_pulled : bool = false
+var _grenade_released : bool = false
+var _grenade_release_cb : Callable = Callable()
 
 @onready var camera_holder : CameraHolder = %CameraHolder
 @onready var play_char : PlayerCharacter = $"../.."
@@ -33,6 +38,26 @@ func get_current_weapon(current_weapon_ref : WeaponSlot) -> void:
 	_recoil_rot = Vector3.ZERO
 	_moving_part_kick = 0.0
 	_machete_swing_t = 1.0
+
+func is_throwing_grenade() -> bool:
+	return _grenade_throw_t < 1.0
+
+func play_grenade_throw(on_release: Callable = Callable()) -> void:
+	_grenade_throw_t = 0.0
+	_grenade_pin_pulled = false
+	_grenade_released = false
+	_grenade_release_cb = on_release
+	if weapon_manager:
+		var rig := weapon_manager.get_grenade_throw_rig()
+		if rig and is_instance_valid(rig):
+			rig.visible = true
+		var gm := weapon_manager.get_grenade_throw_mesh()
+		if gm and is_instance_valid(gm):
+			gm.visible = true
+		var pr := weapon_manager.get_grenade_pull_ring()
+		if pr and is_instance_valid(pr):
+			pr.visible = true
+			pr.position = Vector3(-0.042, 0.125, 0.0)
 
 static func _ease(t: float) -> float:
 	var c := clampf(t, 0.0, 1.0)
@@ -330,6 +355,84 @@ func _process(delta : float) -> void:
 			machete_pos = slash_pos * (1.0 - k)
 			machete_rot = slash_rot * (1.0 - k)
 
+	var grenade_wpn_pos := Vector3.ZERO
+	var grenade_wpn_rot := Vector3.ZERO
+	if _grenade_throw_t < 1.0:
+		_grenade_throw_t = minf(1.0, _grenade_throw_t + delta / GRENADE_THROW_DUR)
+		var gt := _grenade_throw_t
+		var dip_env: float = 0.0
+		if gt < 0.22:
+			dip_env = _ease(gt / 0.22)
+		elif gt < 0.72:
+			dip_env = 1.0
+		else:
+			dip_env = 1.0 - _ease((gt - 0.72) / 0.28)
+		grenade_wpn_pos = Vector3(0.09, -0.25, 0.09) * dip_env
+		grenade_wpn_rot = Vector3(-0.46, -0.24, -0.18) * dip_env
+
+		if gt >= 0.14 and not _grenade_pin_pulled:
+			_grenade_pin_pulled = true
+			if is_inside_tree():
+				SfxBank.play_2d(get_tree(), "grenade_pin", -2.5, 0.96, 1.06)
+			if weapon_manager:
+				var pr := weapon_manager.get_grenade_pull_ring()
+				if pr and is_instance_valid(pr):
+					pr.visible = false
+
+		if gt >= 0.50 and not _grenade_released:
+			_grenade_released = true
+			if is_inside_tree():
+				SfxBank.play_2d(get_tree(), "grenade_throw", -1.5, 0.94, 1.08)
+			if weapon_manager:
+				var gm := weapon_manager.get_grenade_throw_mesh()
+				if gm and is_instance_valid(gm):
+					gm.visible = false
+			if _grenade_release_cb.is_valid():
+				_grenade_release_cb.call()
+			_grenade_release_cb = Callable()
+
+		if weapon_manager:
+			var rig := weapon_manager.get_grenade_throw_rig()
+			var arm_p := weapon_manager.get_grenade_arm_pivot()
+			var led_mat := weapon_manager.get_grenade_led_mat()
+			if led_mat:
+				var blink := sin(gt * TAU * 7.0) > 0.0
+				led_mat.emission_energy_multiplier = 4.5 if (_grenade_pin_pulled and blink) else 0.8
+			if rig and is_instance_valid(rig) and arm_p and is_instance_valid(arm_p):
+				if gt >= 0.88:
+					rig.visible = false
+				else:
+					rig.visible = true
+					var p_raise := Vector3(-0.18, -0.36, -0.16)
+					var p_ready := Vector3(-0.12, -0.06, -0.34)
+					var p_wind := Vector3(-0.24, 0.14, -0.14)
+					var p_throw := Vector3(-0.02, -0.02, -0.52)
+					var p_exit := Vector3(-0.16, -0.44, -0.12)
+					var r_ready := Vector3(0.18, 0.12, 0.10)
+					var r_wind := Vector3(0.68, 0.30, 0.25)
+					var r_throw := Vector3(-0.82, -0.22, -0.18)
+					var r_exit := Vector3(-0.35, 0.0, 0.15)
+					if gt < 0.26:
+						var k := _ease(gt / 0.26)
+						arm_p.position = p_raise.lerp(p_ready, k)
+						arm_p.rotation = Vector3.ZERO.lerp(r_ready, k)
+					elif gt < 0.44:
+						var k := _ease((gt - 0.26) / 0.18)
+						arm_p.position = p_ready.lerp(p_wind, k)
+						arm_p.rotation = r_ready.lerp(r_wind, k)
+					elif gt < 0.62:
+						var k := _ease((gt - 0.44) / 0.18)
+						arm_p.position = p_wind.lerp(p_throw, k)
+						arm_p.rotation = r_wind.lerp(r_throw, k)
+					else:
+						var k := _ease((gt - 0.62) / 0.26)
+						arm_p.position = p_throw.lerp(p_exit, k)
+						arm_p.rotation = r_throw.lerp(r_exit, k)
+	elif weapon_manager:
+		var rig := weapon_manager.get_grenade_throw_rig()
+		if rig and is_instance_valid(rig) and rig.visible:
+			rig.visible = false
+
 	var base_pos: Vector3 = hip_pos.lerp(ads_pos, _ads_blend)
 	current_weapon.model.position = (
 		base_pos
@@ -340,6 +443,7 @@ func _process(delta : float) -> void:
 		+ reload_pos
 		+ sprint_pos
 		+ machete_pos
+		+ grenade_wpn_pos
 	)
 	current_weapon.model.rotation = (
 		sway_values[1] * ads_scale
@@ -349,6 +453,7 @@ func _process(delta : float) -> void:
 		+ reload_rot
 		+ sprint_rot
 		+ machete_rot
+		+ grenade_wpn_rot
 	)
 
 	# Animate MovingPart, FP_Arm_L, MagPart, ReloadShell strictly relative to cached base transforms!

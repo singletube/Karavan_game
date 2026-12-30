@@ -141,6 +141,11 @@ var _base_fov: float = 90.0
 var _shell_sfx_cd: float = 0.0
 var _chainsaw_audio: AudioStreamPlayer = null
 var _chainsaw_idle_audio: AudioStreamPlayer = null
+var _grenade_rig: Node3D = null
+var _grenade_arm_pivot: Node3D = null
+var _grenade_mesh: Node3D = null
+var _grenade_pull_ring: Node3D = null
+var _grenade_led_mat: StandardMaterial3D = null
 
 @export_group("Keybind variables")
 var shoot_action : StringName
@@ -169,6 +174,7 @@ func _ready() -> void:
 	if main_cam:
 		_base_fov = main_cam.fov
 	await initialize()
+	_build_grenade_throw_rig()
 
 func get_weapon_config(w_name: String) -> Dictionary:
 	return POSTAPOC_WEAPON_CONFIG.get(w_name, POSTAPOC_WEAPON_CONFIG["AssaultRifle"])
@@ -208,6 +214,197 @@ func get_reload_shell_base_pos(slot: WeaponSlot) -> Vector3:
 
 func get_reload_shell_base_rot(slot: WeaponSlot) -> Vector3:
 	return _reload_shell_base_rot.get(slot, Vector3.ZERO)
+
+func get_grenade_throw_rig() -> Node3D:
+	return _grenade_rig
+
+func get_grenade_arm_pivot() -> Node3D:
+	return _grenade_arm_pivot
+
+func get_grenade_throw_mesh() -> Node3D:
+	return _grenade_mesh
+
+func get_grenade_pull_ring() -> Node3D:
+	return _grenade_pull_ring
+
+func get_grenade_led_mat() -> StandardMaterial3D:
+	return _grenade_led_mat
+
+func is_throwing_grenade() -> bool:
+	return anim_manager != null and anim_manager.has_method("is_throwing_grenade") and anim_manager.is_throwing_grenade()
+
+func start_grenade_throw(on_release: Callable) -> bool:
+	if is_throwing_grenade():
+		return false
+	if current_weapon and current_weapon.resources and current_weapon.resources.is_reloading:
+		return false
+	if _grenade_rig == null or not is_instance_valid(_grenade_rig):
+		_build_grenade_throw_rig()
+	if anim_manager and anim_manager.has_method("play_grenade_throw"):
+		anim_manager.play_grenade_throw(on_release)
+		return true
+	return false
+
+func _build_grenade_throw_rig() -> void:
+	if weapon_container == null or not is_instance_valid(weapon_container):
+		return
+	if _grenade_rig != null and is_instance_valid(_grenade_rig):
+		return
+
+	_grenade_rig = Node3D.new()
+	_grenade_rig.name = "FP_GrenadeThrowRig"
+	_grenade_rig.visible = false
+	weapon_container.add_child(_grenade_rig)
+
+	_grenade_arm_pivot = Node3D.new()
+	_grenade_arm_pivot.name = "ThrowArmPivot"
+	_grenade_rig.add_child(_grenade_arm_pivot)
+
+	var tex_metal := PropModels3D._load_tex("blued_metal.png")
+	var tex_rust := PropModels3D._load_tex("corrugated_rust.png")
+
+	var sleeve_mat := StandardMaterial3D.new()
+	sleeve_mat.albedo_color = Color(0.42, 0.36, 0.27)
+	sleeve_mat.roughness = 0.88
+
+	var glove_mat := StandardMaterial3D.new()
+	glove_mat.albedo_color = Color(0.14, 0.14, 0.15)
+	glove_mat.roughness = 0.72
+	glove_mat.metallic = 0.15
+
+	# Предплечье в пустынном рукаве
+	var sleeve_mi := MeshInstance3D.new()
+	var sleeve_m := CylinderMesh.new()
+	sleeve_m.top_radius = 0.044
+	sleeve_m.bottom_radius = 0.052
+	sleeve_m.height = 0.36
+	sleeve_m.radial_segments = 12
+	sleeve_mi.mesh = sleeve_m
+	sleeve_mi.position = Vector3(-0.04, -0.16, 0.15)
+	sleeve_mi.rotation_degrees = Vector3(68.0, -14.0, -10.0)
+	sleeve_mi.material_override = sleeve_mat
+	_grenade_arm_pivot.add_child(sleeve_mi)
+
+	# Тактическая перчатка-ладонь
+	var palm_mi := MeshInstance3D.new()
+	var palm_m := BoxMesh.new()
+	palm_m.size = Vector3(0.072, 0.048, 0.088)
+	palm_mi.mesh = palm_m
+	palm_mi.position = Vector3(0.0, -0.015, 0.012)
+	palm_mi.material_override = glove_mat
+	_grenade_arm_pivot.add_child(palm_mi)
+
+	# Согнутые пальцы, охватывающие корпус гранаты
+	for fi in range(4):
+		var f_mi := MeshInstance3D.new()
+		var fm := BoxMesh.new()
+		fm.size = Vector3(0.015, 0.042, 0.046)
+		f_mi.mesh = fm
+		f_mi.position = Vector3(-0.026 + float(fi) * 0.017, 0.022, -0.018)
+		f_mi.rotation_degrees = Vector3(-38.0, 0.0, 0.0)
+		f_mi.material_override = glove_mat
+		_grenade_arm_pivot.add_child(f_mi)
+
+	var thumb_mi := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(0.020, 0.036, 0.044)
+	thumb_mi.mesh = tm
+	thumb_mi.position = Vector3(0.040, 0.018, -0.008)
+	thumb_mi.rotation_degrees = Vector3(-24.0, 0.0, 32.0)
+	thumb_mi.material_override = glove_mat
+	_grenade_arm_pivot.add_child(thumb_mi)
+
+	# 3D-граната в ладони (идентична FragGrenade)
+	_grenade_mesh = Node3D.new()
+	_grenade_mesh.name = "ThrowGrenade"
+	_grenade_mesh.position = Vector3(0.0, 0.032, -0.010)
+	_grenade_mesh.scale = Vector3(0.72, 0.72, 0.72)
+	_grenade_arm_pivot.add_child(_grenade_mesh)
+
+	var body_mat := StandardMaterial3D.new()
+	body_mat.albedo_color = Color(0.28, 0.34, 0.26)
+	body_mat.metallic = 0.78
+	body_mat.roughness = 0.42
+	if tex_metal:
+		body_mat.albedo_texture = tex_metal
+		body_mat.uv1_triplanar = true
+
+	var body_mi := MeshInstance3D.new()
+	var bm := SphereMesh.new()
+	bm.radius = 0.092
+	bm.height = 0.205
+	body_mi.mesh = bm
+	body_mi.material_override = body_mat
+	_grenade_mesh.add_child(body_mi)
+
+	var band_mat := StandardMaterial3D.new()
+	band_mat.albedo_color = Color(0.42, 0.34, 0.28)
+	band_mat.metallic = 0.72
+	band_mat.roughness = 0.52
+	if tex_rust:
+		band_mat.albedo_texture = tex_rust
+		band_mat.uv1_triplanar = true
+	for y_off in [-0.032, 0.032]:
+		var b_mi := MeshInstance3D.new()
+		var c_m := CylinderMesh.new()
+		c_m.top_radius = 0.100
+		c_m.bottom_radius = 0.100
+		c_m.height = 0.022
+		b_mi.mesh = c_m
+		b_mi.position = Vector3(0.0, y_off, 0.0)
+		b_mi.material_override = band_mat
+		_grenade_mesh.add_child(b_mi)
+
+	var brass_mat := StandardMaterial3D.new()
+	brass_mat.albedo_color = Color(0.76, 0.60, 0.22)
+	brass_mat.metallic = 0.90
+	brass_mat.roughness = 0.28
+
+	var head_mi := MeshInstance3D.new()
+	var hm := CylinderMesh.new()
+	hm.top_radius = 0.032
+	hm.bottom_radius = 0.038
+	hm.height = 0.055
+	head_mi.mesh = hm
+	head_mi.position = Vector3(0.0, 0.115, 0.0)
+	head_mi.material_override = brass_mat
+	_grenade_mesh.add_child(head_mi)
+
+	var lever_mi := MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(0.022, 0.11, 0.026)
+	lever_mi.mesh = lm
+	lever_mi.position = Vector3(0.068, 0.075, 0.0)
+	lever_mi.rotation_degrees = Vector3(0.0, 0.0, -18.0)
+	lever_mi.material_override = brass_mat
+	_grenade_mesh.add_child(lever_mi)
+
+	_grenade_pull_ring = MeshInstance3D.new()
+	var rm := CylinderMesh.new()
+	rm.top_radius = 0.028
+	rm.bottom_radius = 0.028
+	rm.height = 0.008
+	(_grenade_pull_ring as MeshInstance3D).mesh = rm
+	_grenade_pull_ring.position = Vector3(-0.042, 0.125, 0.0)
+	_grenade_pull_ring.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	(_grenade_pull_ring as MeshInstance3D).material_override = brass_mat
+	_grenade_mesh.add_child(_grenade_pull_ring)
+
+	var led_mi := MeshInstance3D.new()
+	var led_m := SphereMesh.new()
+	led_m.radius = 0.022
+	led_m.height = 0.044
+	led_mi.mesh = led_m
+	led_mi.position = Vector3(0.0, 0.148, 0.0)
+	_grenade_led_mat = StandardMaterial3D.new()
+	_grenade_led_mat.albedo_color = Color(1.0, 0.12, 0.08)
+	_grenade_led_mat.emission_enabled = true
+	_grenade_led_mat.emission = Color(1.0, 0.15, 0.10)
+	_grenade_led_mat.emission_energy_multiplier = 1.2
+	led_mi.material_override = _grenade_led_mat
+	_grenade_mesh.add_child(led_mi)
+
+	_set_viewmodel_layers_recursive(_grenade_rig)
 
 func _set_viewmodel_layers_recursive(node: Node) -> void:
 	if node is MeshInstance3D:
@@ -599,11 +796,24 @@ func spawn_ejected_shell() -> void:
 	tw.chain().tween_callback(func(): if is_instance_valid(shell): shell.queue_free())
 	_schedule_shell_casing_sfx(0.42)
 
-func add_ammo(percent: float = 0.5) -> void:
+func add_ammo(percent: float = 0.25) -> void:
 	if ammo_manager and ammo_manager.has_method("refill_ammo"):
 		ammo_manager.call("refill_ammo", percent)
 	if hud and hud.has_method("display_weapon_properties"):
 		hud.display_weapon_properties()
+
+func add_scavenged_ammo(tier: String = "small") -> String:
+	var summary: String = ""
+	if ammo_manager and ammo_manager.has_method("add_scavenged_ammo"):
+		var pref_type: int = -1
+		if current_weapon and current_weapon.resources:
+			var wn: String = current_weapon.resources.weapon_name
+			if wn != "Chainsaw" and wn != "Machete":
+				pref_type = int(current_weapon.resources.ammo_type)
+		summary = str(ammo_manager.call("add_scavenged_ammo", tier, pref_type))
+	if hud and hud.has_method("display_weapon_properties"):
+		hud.display_weapon_properties()
+	return summary
 
 func repair_current_weapon(amount: float = 55.0) -> bool:
 	if current_weapon == null or current_weapon.resources == null:
@@ -632,14 +842,17 @@ func upgrade_weapon_by_id(w_id: int) -> Dictionary:
 	if not was_max:
 		res.upgrade_level += 1
 	if res.has_method("repair"):
-		res.repair(res.max_durability)
-	res.total_ammo_in_mag = res.total_ammo_in_mag_ref
+		res.repair(45.0)
 	if ammo_manager and ammo_manager.get("ammo_dict") and ammo_manager.get("max_nb_per_ammo_dict"):
 		var a_type := res.ammo_type
 		if ammo_manager.max_nb_per_ammo_dict.has(a_type):
 			var max_a: int = int(ammo_manager.max_nb_per_ammo_dict[a_type])
 			var cur_a: int = int(ammo_manager.ammo_dict.get(a_type, 0))
-			ammo_manager.ammo_dict[a_type] = mini(max_a, cur_a + int(ceil(float(max_a) * 0.5)))
+			var gain_a: int = 1 if a_type == 4 else int(ceil(float(max_a) * 0.15))
+			if a_type == 3:
+				gain_a = maxi(16, int(round(float(gain_a) / 8.0)) * 8)
+			if a_type != 4 or cur_a == 0:
+				ammo_manager.ammo_dict[a_type] = mini(max_a, cur_a + gain_a)
 	if hud and hud.has_method("display_weapon_properties"):
 		hud.display_weapon_properties()
 	return {"weapon_name": res.weapon_name, "upgrade_level": res.upgrade_level, "was_max": was_max}
@@ -725,20 +938,20 @@ func weapon_inputs() -> void:
 	if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
 		return
 	if Input.is_action_pressed(shoot_action): shoot_manager.shoot()
-	if Input.is_action_just_pressed(reload_action): reload_manager.reload()
+	if Input.is_action_just_pressed(reload_action) and not is_throwing_grenade(): reload_manager.reload()
 
 	if Input.is_action_just_pressed(weapon_wheel_up_action):
-		if can_change_weapons and !current_weapon.resources.is_shooting and !current_weapon.resources.is_reloading:
+		if can_change_weapons and not is_throwing_grenade() and !current_weapon.resources.is_shooting and !current_weapon.resources.is_reloading:
 			weapon_index = min(weapon_index + 1, weapon_stack.size() - 1)
 			await change_weapon(weapon_stack[weapon_index])
 
 	if Input.is_action_just_pressed(weapon_wheel_down_action):
-		if can_change_weapons and !current_weapon.resources.is_shooting and !current_weapon.resources.is_reloading:
+		if can_change_weapons and not is_throwing_grenade() and !current_weapon.resources.is_shooting and !current_weapon.resources.is_reloading:
 			weapon_index = max(weapon_index - 1, 0)
 			await change_weapon(weapon_stack[weapon_index])
 
 func change_weapon(next_weapon : int) -> void:
-	if can_change_weapons and !current_weapon.resources.is_shooting and !current_weapon.resources.is_reloading:
+	if can_change_weapons and not is_throwing_grenade() and !current_weapon.resources.is_shooting and !current_weapon.resources.is_reloading:
 		await exit_weapon(next_weapon)
 
 func rotate_relative_to_viewport_camera() -> void:

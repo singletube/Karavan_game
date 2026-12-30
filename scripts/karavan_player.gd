@@ -311,17 +311,29 @@ func try_throw_grenade() -> void:
 		notify_hud("💣 НЕТ ГРАНАТ! ИЩИТЕ В ДАНЖАХ ИЛИ У ФАРИДА", Color(1.0, 0.42, 0.28))
 		return
 
+	var wm: WeaponManager = get_node_or_null("%WeaponManager") as WeaponManager
+	if wm and wm.has_method("is_throwing_grenade") and wm.is_throwing_grenade():
+		return
+	if wm and wm.current_weapon and wm.current_weapon.resources and wm.current_weapon.resources.is_reloading:
+		return
+
 	grenades -= 1
-	_grenade_cooldown = GRENADE_COOLDOWN_TIME
+	_grenade_cooldown = maxf(GRENADE_COOLDOWN_TIME, 0.85)
 	resources_changed.emit(dinars, scrap_parts)
 
+	if wm and wm.has_method("start_grenade_throw") and wm.start_grenade_throw(Callable(self, "_execute_grenade_release")):
+		return
+	_execute_grenade_release()
+
+func _execute_grenade_release() -> void:
+	if is_dead or not is_inside_tree():
+		return
 	var fwd: Vector3 = -cam.global_transform.basis.z.normalized() if cam else -global_transform.basis.z.normalized()
 	var spawn_pos: Vector3 = (cam.global_position if cam else global_position + Vector3(0.0, 0.6, 0.0)) + fwd * 0.85 + Vector3.DOWN * 0.12
 	var throw_vel: Vector3 = fwd * 17.5 + Vector3.UP * 4.8 + velocity * 0.35
 
 	_spawn_frag_grenade(spawn_pos, throw_vel)
-	_play_kick_whoosh()
-	add_camera_shake(0.08, 0.12)
+	add_camera_shake(0.10, 0.14)
 
 	if multiplayer.multiplayer_peer != null and multiplayer.get_peers().size() > 0:
 		rpc("sync_throw_grenade", spawn_pos, throw_vel)
@@ -703,10 +715,16 @@ func heal(amount: int) -> void:
 	health = mini(100, health + amount)
 	health_changed.emit(health)
 
-func add_ammo(amount: int = 50) -> void:
+func add_ammo(amount: int = 30) -> void:
 	var wm: WeaponManager = get_node_or_null("%WeaponManager") as WeaponManager
 	if wm and wm.has_method("add_ammo"):
 		wm.add_ammo(clampf(float(amount) / 100.0, 0.05, 1.0))
+
+func add_scavenged_ammo(tier: String = "small") -> String:
+	var wm: WeaponManager = get_node_or_null("%WeaponManager") as WeaponManager
+	if wm and wm.has_method("add_scavenged_ammo"):
+		return str(wm.add_scavenged_ammo(tier))
+	return ""
 
 func take_damage(amount: int, _hit_direction: Vector3 = Vector3.ZERO, _hit_position: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
 	if is_dead:
@@ -856,8 +874,6 @@ func _execute_kick_hit() -> void:
 			var kick_dmg: int = randi_range(5, 10)
 			if obj.has_method("take_damage"):
 				obj.take_damage(kick_dmg)
-			if obj.has_method("detonate"):
-				obj.detonate()
 			if obj is RigidBody3D:
 				(obj as RigidBody3D).apply_central_impulse(kick_dir * 32.0 + Vector3.UP * 4.5)
 

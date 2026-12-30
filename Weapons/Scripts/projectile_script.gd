@@ -183,6 +183,15 @@ func explode() -> void:
 				else:
 					target.call("take_damage", maxi(1, roundi(damage * falloff)), blast_dir)
 
+	for b in get_tree().get_nodes_in_group("explosive_barrel"):
+		if b is Node3D and is_instance_valid(b) and global_position.distance_to((b as Node3D).global_position) <= blast_radius and b.has_method("detonate"):
+			var b_ref: WeakRef = weakref(b)
+			get_tree().create_timer(0.08).timeout.connect(func():
+				var tb: Variant = b_ref.get_ref()
+				if tb and is_instance_valid(tb) and tb.has_method("detonate"):
+					tb.detonate()
+			)
+
 	var exp_snd := SfxBank.pick("explosion")
 	if exp_snd == null:
 		exp_snd = explosion_sound

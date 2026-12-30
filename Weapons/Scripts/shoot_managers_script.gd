@@ -67,6 +67,8 @@ func get_current_weapon(current_weapon_ref : WeaponSlot) -> void:
 	current_weapon = current_weapon_ref
 	
 func shoot() -> void:
+	if weapon_manager and weapon_manager.has_method("is_throwing_grenade") and weapon_manager.is_throwing_grenade():
+		return
 	if !current_weapon.resources.is_shooting and !current_weapon.resources.is_reloading:
 		var res: WeaponResource = current_weapon.resources
 		var is_melee: bool = (res.weapon_name == "Chainsaw" or res.weapon_name == "Machete")
@@ -319,6 +321,9 @@ func hitscan_shot(point_of_collision_hitscan : Vector3) -> void:
 					var cur_b: int = int(weapon_manager.ammo_manager.ammo_dict.get(b_type, 0))
 					var max_b: int = int(weapon_manager.ammo_manager.max_nb_per_ammo_dict.get(b_type, 48))
 					weapon_manager.ammo_manager.ammo_dict[b_type] = mini(max_b, cur_b + 1)
+			elif target.is_in_group("explosive_barrel"):
+				hit_enemy = true
+				target.call("take_damage", maxi(1, roundi(damage)), direction, hit.position, current_weapon.resources.weapon_name)
 			else:
 				target.call("take_damage", maxi(1, roundi(damage)))
 		elif target.has_method("hitscan_hit"):
@@ -357,7 +362,7 @@ func hitscan_shot(point_of_collision_hitscan : Vector3) -> void:
 	if not (collider is Node and ((collider as Node).is_in_group("Enemies") or (collider as Node).is_in_group("EnemiesHead"))):
 		if not is_melee:
 			weapon_manager.display_bullet_hole(hit.position, hit.normal)
-		var is_metal := (collider is Node and ((collider as Node).is_in_group("HitableObjects") or (collider as Node).is_in_group("caravan")))
+		var is_metal := (collider is Node and ((collider as Node).is_in_group("HitableObjects") or (collider as Node).is_in_group("caravan") or (collider as Node).is_in_group("metal_surface") or (target != null and target.is_in_group("explosive_barrel"))))
 		if not is_melee:
 			SandEffects.spawn_bullet_impact(hit.position, hit.normal, is_metal)
 			_play_impact_sound(hit.position, "metal" if is_metal else "world")
@@ -436,7 +441,7 @@ func _spawn_chainsaw_blood(pos: Vector3) -> void:
 func _find_damage_target(collider: Object) -> Node:
 	var node := collider as Node
 	while node != null:
-		if node.is_in_group("Enemies") or node.is_in_group("enemy") or node.is_in_group("HitableObjects"):
+		if node.is_in_group("Enemies") or node.is_in_group("enemy") or node.is_in_group("HitableObjects") or node.is_in_group("explosive_barrel"):
 			return node
 		if node.has_method("take_damage") or node.has_method("hitscan_hit"):
 			return node

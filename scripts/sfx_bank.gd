@@ -139,6 +139,12 @@ const POOLS: Dictionary = {
 		BASE_DIR + "explosion_4.ogg",
 		BASE_DIR + "explosion_5.ogg",
 	],
+	"grenade_pin": [
+		BASE_DIR + "grenade_pin.ogg",
+	],
+	"grenade_throw": [
+		BASE_DIR + "grenade_throw.ogg",
+	],
 	"grenade_bounce": [
 		BASE_DIR + "grenade_bounce_1.ogg",
 		BASE_DIR + "grenade_bounce_2.ogg",

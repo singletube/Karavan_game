@@ -265,6 +265,260 @@ static func _ensure_materials() -> void:
 	mat_cushion.albedo_color = Color(0.32, 0.55, 0.62)
 	mat_cushion.roughness = 0.85
 
+static func trigger_barrel_blast(tree: SceneTree, origin: Vector3, blast_radius: float = 9.5, source_node: Node = null) -> void:
+	if tree == null:
+		return
+	var host: Node = tree.current_scene if tree.current_scene else tree.root
+	if host == null:
+		return
+
+	# 1. Звук мощного взрыва бочек
+	SfxBank.play_3d(tree, "explosion", origin, 5.0, 0.85, 1.05, 85.0, 14.0)
+
+	# 2. Кратер и GPU-эффекты (огонь, дым, искры, вспышка без теней)
+	var s_fx := host.get_node_or_null("/root/SandEffects")
+	if s_fx and s_fx.has_method("add_explosion_crater"):
+		s_fx.add_explosion_crater(origin)
+	var puff_tex: Texture2D = s_fx.get("tex_sand_puff") if s_fx else null
+
+	var fire := GPUParticles3D.new()
+	fire.emitting = false
+	fire.one_shot = true
+	fire.explosiveness = 0.96
+	fire.amount = 48
+	fire.lifetime = 0.85
+	fire.visibility_aabb = AABB(Vector3(-6.0, -3.0, -6.0), Vector3(12.0, 12.0, 12.0))
+	var f_pmat := ParticleProcessMaterial.new()
+	f_pmat.direction = Vector3.UP
+	f_pmat.spread = 88.0
+	f_pmat.initial_velocity_min = 7.0
+	f_pmat.initial_velocity_max = 16.5
+	f_pmat.gravity = Vector3(0.0, -10.0, 0.0)
+	fire.process_material = f_pmat
+	var f_mat := StandardMaterial3D.new()
+	f_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	f_mat.albedo_color = Color(1.0, 0.52, 0.14)
+	f_mat.emission_enabled = true
+	f_mat.emission = Color(1.0, 0.38, 0.06)
+	f_mat.emission_energy_multiplier = 4.5
+	var f_sph := SphereMesh.new()
+	f_sph.radius = 0.18
+	f_sph.height = 0.36
+	f_sph.material = f_mat
+	fire.draw_pass_1 = f_sph
+	host.add_child(fire)
+	fire.global_position = origin + Vector3(0.0, 0.8, 0.0)
+	fire.restart()
+	fire.emitting = true
+	tree.create_timer(1.1).timeout.connect(func(): if is_instance_valid(fire): fire.queue_free())
+
+	var sparks := GPUParticles3D.new()
+	sparks.emitting = false
+	sparks.one_shot = true
+	sparks.explosiveness = 0.98
+	sparks.amount = 34
+	sparks.lifetime = 0.70
+	sparks.visibility_aabb = AABB(Vector3(-7.0, -3.0, -7.0), Vector3(14.0, 14.0, 14.0))
+	var sp_pmat := ParticleProcessMaterial.new()
+	sp_pmat.direction = Vector3.UP
+	sp_pmat.spread = 110.0
+	sp_pmat.initial_velocity_min = 9.0
+	sp_pmat.initial_velocity_max = 20.0
+	sp_pmat.gravity = Vector3(0.0, -14.0, 0.0)
+	sparks.process_material = sp_pmat
+	var sp_mat := StandardMaterial3D.new()
+	sp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sp_mat.albedo_color = Color(1.0, 0.78, 0.28)
+	sp_mat.emission_enabled = true
+	sp_mat.emission = Color(1.0, 0.60, 0.15)
+	sp_mat.emission_energy_multiplier = 4.2
+	var sp_box := BoxMesh.new()
+	sp_box.size = Vector3(0.05, 0.05, 0.18)
+	sp_box.material = sp_mat
+	sparks.draw_pass_1 = sp_box
+	host.add_child(sparks)
+	sparks.global_position = origin + Vector3(0.0, 0.8, 0.0)
+	sparks.restart()
+	sparks.emitting = true
+	tree.create_timer(0.9).timeout.connect(func(): if is_instance_valid(sparks): sparks.queue_free())
+
+	if puff_tex:
+		var sm := GPUParticles3D.new()
+		sm.emitting = false
+		sm.one_shot = true
+		sm.explosiveness = 0.90
+		sm.amount = 20
+		sm.lifetime = 1.9
+		sm.visibility_aabb = AABB(Vector3(-7.0, -3.0, -7.0), Vector3(14.0, 14.0, 14.0))
+		var sm_pmat := ParticleProcessMaterial.new()
+		sm_pmat.direction = Vector3.UP
+		sm_pmat.spread = 52.0
+		sm_pmat.initial_velocity_min = 2.2
+		sm_pmat.initial_velocity_max = 5.8
+		sm_pmat.gravity = Vector3(0.0, 1.5, 0.0)
+		sm_pmat.scale_min = 1.5
+		sm_pmat.scale_max = 3.4
+		var grad := Gradient.new()
+		grad.colors = PackedColorArray([Color(0.09, 0.08, 0.07, 0.86), Color(0.14, 0.13, 0.12, 0.0)])
+		grad.offsets = PackedFloat32Array([0.0, 1.0])
+		var ramp := GradientTexture1D.new()
+		ramp.gradient = grad
+		sm_pmat.color_ramp = ramp
+		sm.process_material = sm_pmat
+		var sm_mat := StandardMaterial3D.new()
+		sm_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sm_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm_mat.vertex_color_use_as_albedo = true
+		sm_mat.albedo_texture = puff_tex
+		sm_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		sm_mat.billboard_keep_scale = true
+		var qm := QuadMesh.new()
+		qm.size = Vector2(1.6, 1.6)
+		qm.material = sm_mat
+		sm.draw_pass_1 = qm
+		host.add_child(sm)
+		sm.global_position = origin + Vector3(0.0, 0.9, 0.0)
+		sm.restart()
+		sm.emitting = true
+		tree.create_timer(2.2).timeout.connect(func(): if is_instance_valid(sm): sm.queue_free())
+
+	var flash := OmniLight3D.new()
+	flash.light_color = Color(1.0, 0.56, 0.16)
+	flash.light_energy = 11.0
+	flash.omni_range = 18.0
+	flash.shadow_enabled = false
+	host.add_child(flash)
+	flash.global_position = origin + Vector3(0.0, 1.1, 0.0)
+	var tw := flash.create_tween()
+	tw.tween_property(flash, "light_energy", 0.0, 0.28)
+	tw.tween_callback(func(): if is_instance_valid(flash): flash.queue_free())
+
+	# 3. Урон и пробуждение врагов
+	var seen_enemies: Dictionary = {}
+	var enemy_list: Array = []
+	for grp in ["enemy", "Enemies"]:
+		for e in tree.get_nodes_in_group(grp):
+			if is_instance_valid(e) and e is Node3D and not seen_enemies.has(e.get_instance_id()):
+				seen_enemies[e.get_instance_id()] = true
+				enemy_list.append(e)
+
+	for e in enemy_list:
+		var en := e as Node3D
+		var dist: float = origin.distance_to(en.global_position)
+		if dist <= 48.0 and e.get("is_dormant") == true and e.has_method("wake_up"):
+			e.wake_up(true)
+		if dist <= blast_radius and e.has_method("take_damage"):
+			var falloff: float = clampf(1.0 - (dist / blast_radius) * 0.72, 0.25, 1.0)
+			var dmg: int = maxi(15, roundi(185.0 * falloff))
+			var dir: Vector3 = (en.global_position - origin)
+			dir.y = 0.0
+			dir = dir.normalized() if dir.length_squared() > 0.001 else Vector3.FORWARD
+			e.take_damage(dmg, dir, en.global_position + Vector3(0.0, 0.85, 0.0), "Explosion")
+			if e is CharacterBody3D and not (e.get("is_dead") == true):
+				(e as CharacterBody3D).velocity += dir * 12.0 + Vector3.UP * 5.0
+
+	# 4. Урон и тряска игрокам в радиусе взрыва
+	for p in tree.get_nodes_in_group("player"):
+		if not (p is Node3D) or not is_instance_valid(p) or p.get("is_dead") == true:
+			continue
+		var p_node := p as Node3D
+		var pd: float = origin.distance_to(p_node.global_position)
+		if pd <= 28.0 and p.has_method("add_camera_shake"):
+			p.add_camera_shake(clampf(1.0 - pd / 28.0, 0.15, 1.0) * 0.65, 0.45)
+		if pd <= blast_radius and p.has_method("take_damage"):
+			var falloff: float = clampf(1.0 - (pd / blast_radius) * 0.80, 0.18, 1.0)
+			var p_dmg: int = maxi(8, roundi(75.0 * falloff))
+			var p_dir: Vector3 = (p_node.global_position - origin)
+			p_dir.y = 0.0
+			p_dir = p_dir.normalized() if p_dir.length_squared() > 0.001 else Vector3.FORWARD
+			p.take_damage(p_dmg, p_dir, origin, "Explosion")
+			if p is CharacterBody3D:
+				(p as CharacterBody3D).velocity += p_dir * (8.5 * falloff) + Vector3.UP * 3.5
+
+	# 5. Урон каравану, если он оказался рядом со взрывом бочек
+	var is_auth: bool = (not tree.get_multiplayer().has_multiplayer_peer()) or tree.get_multiplayer().is_server()
+	if is_auth:
+		var caravan_radius: float = blast_radius + 1.5
+		for c in tree.get_nodes_in_group("caravan"):
+			if not (c is Node3D) or not is_instance_valid(c) or c.get("is_destroyed") == true:
+				continue
+			var c_node := c as Node3D
+			var cd: float = origin.distance_to(c_node.global_position)
+			if cd <= caravan_radius and c.has_method("take_damage"):
+				var falloff: float = clampf(1.0 - (cd / caravan_radius) * 0.75, 0.22, 1.0)
+				var c_dmg: int = maxi(35, roundi(220.0 * falloff))
+				var c_dir: Vector3 = (c_node.global_position - origin)
+				c_dir.y = 0.0
+				c_dir = c_dir.normalized() if c_dir.length_squared() > 0.001 else Vector3.FORWARD
+				c.take_damage(c_dmg, c_dir, origin, "Explosion")
+				for p in tree.get_nodes_in_group("player"):
+					if is_instance_valid(p) and p.has_method("notify_hud"):
+						p.notify_hud("⚠️ КАРАВАН ЗАДЕТ ВЗРЫВОМ БОЧЕК! (-%d HP)" % c_dmg, Color(1.0, 0.30, 0.18))
+
+	# 6. Цепная детонация соседних взрывоопасных бочек
+	var chain_radius: float = blast_radius * 0.85
+	for b in tree.get_nodes_in_group("explosive_barrel"):
+		if not is_instance_valid(b) or b == source_node or not (b is Node3D):
+			continue
+		if origin.distance_to((b as Node3D).global_position) <= chain_radius and b.has_method("detonate"):
+			var b_ref: WeakRef = weakref(b)
+			tree.create_timer(randf_range(0.10, 0.22)).timeout.connect(func():
+				var target_b: Variant = b_ref.get_ref()
+				if target_b and is_instance_valid(target_b) and target_b.has_method("detonate"):
+					target_b.detonate()
+			)
+
+static func make_barrel_explosive(drum: Node3D, hp: int = 25) -> void:
+	if drum == null or not is_instance_valid(drum):
+		return
+	drum.add_to_group("explosive_barrel")
+	var body := StaticBody3D.new()
+	body.name = "BarrelCollision"
+	body.collision_layer = 1
+	body.collision_mask = 1
+	var col := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = 0.34
+	cyl.height = 0.92
+	col.shape = cyl
+	col.position = Vector3(0.0, 0.46, 0.0)
+	body.add_child(col)
+	drum.add_child(body)
+
+	var b_script := GDScript.new()
+	b_script.source_code = """
+extends Node3D
+
+var health: int = %d
+var is_detonated: bool = false
+
+func hitscan_hit(damage: float, hit_dir: Vector3 = Vector3.ZERO, hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
+	take_damage(maxi(1, roundi(damage)), hit_dir, hit_pos)
+
+func projectile_hit(damage: float, hit_dir: Vector3 = Vector3.ZERO, hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
+	take_damage(maxi(1, roundi(damage)), hit_dir, hit_pos)
+
+func take_damage(amt: int, _hit_dir: Vector3 = Vector3.ZERO, hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
+	if is_detonated:
+		return
+	health -= amt
+	if health > 0 and is_inside_tree():
+		var fx_pos := hit_pos if hit_pos != Vector3.ZERO else global_position + Vector3(0.0, 0.5, 0.0)
+		SfxBank.play_3d(get_tree(), "hit_metal", fx_pos, -4.0, 0.92, 1.15, 28.0)
+	if health <= 0:
+		detonate()
+
+func detonate() -> void:
+	if is_detonated:
+		return
+	is_detonated = true
+	if is_inside_tree():
+		RoadEvents3D.trigger_barrel_blast(get_tree(), global_position, 8.5, self)
+	queue_free()
+""" % hp
+	b_script.reload()
+	drum.set_script(b_script)
+
 # =========================================================================
 # 1. ДОРОЖНАЯ БАРРИКАДА С БОЧКАМИ (ROAD BARRICADE)
 # =========================================================================
@@ -274,20 +528,20 @@ static func create_road_barricade() -> Node3D:
 	root.name = "RoadBarricade"
 	root.add_to_group("road_obstacle")
 	root.add_to_group("interactive")
+	root.add_to_group("explosive_barrel")
 
 	# Параметры интерактивности
-	root.set_meta("prompt_text", "РАЗОБРАТЬ ЗАВАЛ (Удерживайте [E])")
+	root.set_meta("prompt_text", "РАЗОБРАТЬ ЗАВАЛ [E] ИЛИ РАССТРЕЛЯТЬ БОЧКИ")
 	root.set_meta("requires_hold", true)
 	root.set_meta("hold_duration", 2.2)
-	root.set_meta("health", 45) # Можно также взорвать/расстрелять
+	root.set_meta("health", 40) # Расстреливаются 1-2 выстрелами
 
 	# Скрипт-обработчик взаимодействия и взрыва
 	var script_code := """
 extends Node3D
 
-var health: int = 45
+var health: int = 40
 var is_cleared: bool = false
-var snd_explosion: AudioStream = preload("res://assets/audio/explosion.wav")
 
 func on_interact_completed(player: Node) -> void:
 	if is_cleared:
@@ -299,16 +553,19 @@ func on_interact_completed(player: Node) -> void:
 	else:
 		clear_local(false)
 
-func hitscan_hit(damage: float, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
-	take_damage(int(damage))
+func hitscan_hit(damage: float, hit_dir: Vector3 = Vector3.ZERO, hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
+	take_damage(maxi(1, roundi(damage)), hit_dir, hit_pos)
 
-func projectile_hit(damage: float, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
-	take_damage(int(damage))
+func projectile_hit(damage: float, hit_dir: Vector3 = Vector3.ZERO, hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
+	take_damage(maxi(1, roundi(damage)), hit_dir, hit_pos)
 
-func take_damage(amt: int, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
+func take_damage(amt: int, _hit_dir: Vector3 = Vector3.ZERO, hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
 	if is_cleared:
 		return
 	health -= amt
+	if health > 0 and is_inside_tree():
+		var fx_pos := hit_pos if hit_pos != Vector3.ZERO else global_position + Vector3(0.0, 0.7, -0.5)
+		SfxBank.play_3d(get_tree(), "hit_metal", fx_pos, -3.5, 0.90, 1.12, 32.0)
 	if health <= 0:
 		detonate()
 
@@ -328,31 +585,8 @@ func clear_local(is_detonation: bool) -> void:
 	is_cleared = true
 
 	if is_detonation:
-		# Звук мощного взрыва
-		var ap := AudioStreamPlayer3D.new()
-		ap.stream = snd_explosion
-		ap.pitch_scale = randf_range(0.9, 1.1)
-		ap.max_distance = 60.0
-		get_parent().add_child(ap)
-		ap.global_position = global_position
-		ap.play()
-		ap.finished.connect(ap.queue_free)
-
-		# Сноп огня и искр
-		_spawn_explosion_fx()
-
-		# Урон всем врагам вокруг от взрыва бочек (радиус 7.5м, урон 130)
-		var enemies := get_tree().get_nodes_in_group("Enemies")
-		for e in enemies:
-			if is_instance_valid(e) and e is CharacterBody3D:
-				var dist: float = global_position.distance_to(e.global_position)
-				if dist <= 7.5:
-					var falloff: float = 1.0 - (dist / 7.5)
-					var dmg: int = int(130.0 * falloff)
-					if e.has_method("take_damage"):
-						e.take_damage(dmg, (e.global_position - global_position).normalized(), global_position, "Explosion")
-
-		# Уведомление игрокам
+		if is_inside_tree():
+			RoadEvents3D.trigger_barrel_blast(get_tree(), global_position, 9.5, self)
 		var players := get_tree().get_nodes_in_group("player")
 		for p in players:
 			if is_instance_valid(p) and p.has_method("notify_hud"):
@@ -365,82 +599,6 @@ func clear_local(is_detonation: bool) -> void:
 				p.notify_hud("ЗАВАЛ РАЗОБРАН! ПУТЬ СВОБОДЕН", Color(0.3, 1.0, 0.4))
 
 	queue_free()
-
-func _spawn_explosion_fx() -> void:
-	var s_fx := get_node_or_null("/root/SandEffects")
-	if s_fx and s_fx.has_method("add_explosion_crater"):
-		s_fx.add_explosion_crater(global_position)
-	var puff_tex: Texture2D = s_fx.get("tex_sand_puff") if s_fx else null
-
-	var p := GPUParticles3D.new()
-	p.emitting = false
-	p.one_shot = true
-	p.explosiveness = 0.96
-	p.amount = 42
-	p.lifetime = 1.1
-	p.visibility_aabb = AABB(Vector3(-5.0, -3.0, -5.0), Vector3(10.0, 10.0, 10.0))
-	var pmat := ParticleProcessMaterial.new()
-	pmat.direction = Vector3.UP
-	pmat.spread = 82.0
-	pmat.initial_velocity_min = 6.5
-	pmat.initial_velocity_max = 14.5
-	pmat.gravity = Vector3(0.0, -10.5, 0.0)
-	p.process_material = pmat
-
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 0.50, 0.12)
-	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.35, 0.05)
-	mat.emission_energy_multiplier = 4.2
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.18
-	sphere.height = 0.36
-	sphere.material = mat
-	p.draw_pass_1 = sphere
-
-	get_parent().add_child(p)
-	p.global_position = global_position + Vector3(0.0, 1.0, 0.0)
-	p.emitting = true
-	get_tree().create_timer(1.4).timeout.connect(func(): if is_instance_valid(p): p.queue_free())
-
-	if puff_tex:
-		var sm := GPUParticles3D.new()
-		sm.emitting = false
-		sm.one_shot = true
-		sm.explosiveness = 0.9
-		sm.amount = 18
-		sm.lifetime = 1.8
-		sm.visibility_aabb = AABB(Vector3(-6.0, -3.0, -6.0), Vector3(12.0, 12.0, 12.0))
-		var sm_pmat := ParticleProcessMaterial.new()
-		sm_pmat.direction = Vector3.UP
-		sm_pmat.spread = 45.0
-		sm_pmat.initial_velocity_min = 2.0
-		sm_pmat.initial_velocity_max = 5.5
-		sm_pmat.gravity = Vector3(0.0, 1.4, 0.0)
-		sm_pmat.scale_min = 1.4
-		sm_pmat.scale_max = 3.2
-		var grad := Gradient.new()
-		grad.colors = PackedColorArray([Color(0.08, 0.07, 0.06, 0.85), Color(0.14, 0.13, 0.12, 0.0)])
-		grad.offsets = PackedFloat32Array([0.0, 1.0])
-		var ramp := GradientTexture1D.new()
-		ramp.gradient = grad
-		sm_pmat.color_ramp = ramp
-		sm.process_material = sm_pmat
-		var sm_mat := StandardMaterial3D.new()
-		sm_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		sm_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		sm_mat.vertex_color_use_as_albedo = true
-		sm_mat.albedo_texture = puff_tex
-		sm_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		sm_mat.billboard_keep_scale = true
-		var qm := QuadMesh.new()
-		qm.size = Vector2(1.5, 1.5)
-		qm.material = sm_mat
-		sm.draw_pass_1 = qm
-		get_parent().add_child(sm)
-		sm.global_position = global_position + Vector3(0.0, 0.9, 0.0)
-		sm.emitting = true
-		get_tree().create_timer(2.1).timeout.connect(func(): if is_instance_valid(sm): sm.queue_free())
 
 func _spawn_debris_particles() -> void:
 	var p := CPUParticles3D.new()
@@ -475,7 +633,6 @@ func _spawn_debris_particles() -> void:
 	# --- 3D геометрия баррикады (высокополигональная модель из Blender GLB) ---
 	var col_body := StaticBody3D.new()
 	col_body.name = "BarricadeCollision"
-	col_body.add_to_group("Enemies") # Чтобы принимать попадания пуль
 	root.add_child(col_body)
 
 	if _road_barricade_scene == null and ResourceLoader.exists("res://models/props/road_barricade.glb"):
@@ -488,12 +645,12 @@ func _spawn_debris_particles() -> void:
 	else:
 		_add_box(col_body, Vector3(6.5, 0.9, 0.8), mat_concrete, Vector3(0.0, 0.45, 0.0))
 
-	# Коллизия преграды поперек дороги
+	# Коллизия преграды поперек дороги (захватывает и передние бочки на z=-0.64)
 	var col_shape := CollisionShape3D.new()
 	var box_shape := BoxShape3D.new()
-	box_shape.size = Vector3(6.6, 1.35, 1.45)
+	box_shape.size = Vector3(6.6, 1.35, 1.75)
 	col_shape.shape = box_shape
-	col_shape.position = Vector3(0.0, 0.68, 0.0)
+	col_shape.position = Vector3(0.0, 0.68, -0.12)
 	col_body.add_child(col_shape)
 
 	# 3. Высокополигональные взрывоопасные бочки (из Blender GLB) перед блоками
@@ -627,6 +784,7 @@ static func create_gas_station() -> Node3D:
 	_add_collidable_box(body, root, Vector3(1.2, 1.3, 1.8), mat_military_green, k_center + Vector3(-1.8, 0.65, 5.5))
 	var gas_drum := PropModels3D.create_oil_drum("red")
 	gas_drum.position = k_center + Vector3(0.5, 0.0, 5.5)
+	RoadEvents3D.make_barrel_explosive(gas_drum, 25)
 	root.add_child(gas_drum)
 	# Выброшенные картонные коробки около контейнера
 	_add_box(root, Vector3(0.65, 0.55, 0.65), mat_cardboard, k_center + Vector3(-0.6, 0.62, 5.4), Vector3(0.0, deg_to_rad(18.0), 0.0))
@@ -895,22 +1053,22 @@ func apply_loot_local(looter_peer_id: int) -> void:
 	ap.play()
 	ap.finished.connect(ap.queue_free)
 
-	# Ремонт каравана (+150 HP) и снижение угрозы штурма (-30%) на сервере или локально
+	# Ремонт каравана (+55 HP) и небольшое снижение угрозы (-12%) на сервере или локально
 	if not multiplayer.has_multiplayer_peer() or multiplayer.is_server():
 		var ws = get_tree().get_first_node_in_group("wave_spawner")
 		if ws and ws.has_method("reduce_threat"):
-			ws.reduce_threat(30.0)
+			ws.reduce_threat(12.0)
 		var caravan = get_tree().get_first_node_in_group("caravan")
 		if caravan and is_instance_valid(caravan) and not caravan.get("is_destroyed"):
 			var cur_hp: int = int(caravan.get("health"))
 			var max_hp: int = int(caravan.get("MAX_HEALTH"))
-			caravan.health = mini(max_hp, cur_hp + 150)
+			caravan.health = mini(max_hp, cur_hp + 55)
 			if caravan.has_signal("health_changed"):
 				caravan.health_changed.emit(caravan.health, max_hp)
 			if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
 				caravan.sync_caravan_state.rpc(caravan.global_position, caravan.health, caravan.is_blocked, caravan.is_destroyed, caravan.walk_phase)
 
-	# Пополнение здоровья и патронов игроку, открывшему ящик, и уведомление остальным
+	# Скудное выживальческое пополнение припасов игроку, открывшему ящик
 	var my_id: int = 1
 	if multiplayer.has_multiplayer_peer():
 		my_id = multiplayer.get_unique_id()
@@ -920,20 +1078,33 @@ func apply_loot_local(looter_peer_id: int) -> void:
 		if is_instance_valid(p):
 			var pid: int = p.name.to_int() if p.name.is_valid_int() else 1
 			if pid == looter_peer_id:
-				p.health = 100
-				if p.has_signal("health_changed"):
-					p.health_changed.emit(100)
-				var wm = p.get_node_or_null("WeaponManager")
-				if wm and wm.get("ammo_manager"):
-					var am = wm.ammo_manager
-					if am.get("ammo_dict") and am.get("max_nb_per_ammo_dict"):
-						for a_type in am.max_nb_per_ammo_dict:
-							am.ammo_dict[a_type] = am.max_nb_per_ammo_dict[a_type]
+				if p.has_method("heal"):
+					p.heal(22)
+				var ammo_summary: String = ""
+				if p.has_method("add_scavenged_ammo"):
+					ammo_summary = str(p.add_scavenged_ammo("stash"))
+				elif p.has_method("add_ammo"):
+					p.add_ammo(20)
+					ammo_summary = "+20% ПАТРОНОВ"
+				var dinar_gain: int = randi_range(10, 18)
+				if p.has_method("add_dinars"):
+					p.add_dinars(dinar_gain)
+				var got_part: bool = randf() < 0.55
+				if got_part and p.has_method("add_parts"):
+					p.add_parts(1)
+				var got_gren: bool = randf() < 0.18
+				if got_gren and p.has_method("add_grenades"):
+					p.add_grenades(1)
 				if p.has_method("notify_hud"):
-					p.notify_hud("+150 ХП КАРАВАНА · БОЕЗАПАС ПОПОЛНЕН!", Color(0.25, 1.0, 0.45))
+					var extras: String = "+%d 🪙" % dinar_gain
+					if got_part:
+						extras += " · +1 ⚙️"
+					if got_gren:
+						extras += " · +1 💣"
+					p.notify_hud("ТАЙНИК: %s · %s · +22 HP · +55 КАРАВАН" % [ammo_summary, extras], Color(0.95, 0.80, 0.32))
 			elif pid == my_id:
 				if p.has_method("notify_hud"):
-					p.notify_hud("НАПАРНИК НАШЕЛ ПРИПАСЫ! КАРАВАН ОТРЕМОНТИРОВАН", Color(0.3, 0.85, 1.0))
+					p.notify_hud("НАПАРНИК НАШЕЛ ТАЙНИК! (+55 HP КАРАВАНА)", Color(0.3, 0.85, 1.0))
 """
 	var c_script := GDScript.new()
 	c_script.source_code = script_text
@@ -962,7 +1133,7 @@ func apply_loot_local(looter_peer_id: int) -> void:
 	return crate_root
 
 # =========================================================================
-# 4. АВТОЗАВАЛ ИЗ РАЗБИТЫХ МАШИН (WRECK BLOCKADE)
+# 4. АВТОЗАВАЛ ИЗ РАЗБИТЫХ МАШИН (WRECK BLOCKADE — РАЗБИРАЕТСЯ НА [E], НЕ ПУЛЯМИ)
 # =========================================================================
 static func create_wreck_blockade() -> Node3D:
 	_ensure_materials()
@@ -974,14 +1145,11 @@ static func create_wreck_blockade() -> Node3D:
 	root.set_meta("prompt_text", "РАЗОБРАТЬ АВТОЗАВАЛ (Удерживайте [E])")
 	root.set_meta("requires_hold", true)
 	root.set_meta("hold_duration", 2.4)
-	root.set_meta("health", 65)
 
 	var script_code := """
 extends Node3D
 
-var health: int = 65
 var is_cleared: bool = false
-var snd_explosion: AudioStream = preload("res://assets/audio/explosion.wav")
 
 func on_interact_completed(player: Node) -> void:
 	if is_cleared:
@@ -993,94 +1161,16 @@ func on_interact_completed(player: Node) -> void:
 	else:
 		clear_local(false)
 
-func hitscan_hit(damage: float, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
-	take_damage(int(damage))
-
-func projectile_hit(damage: float, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
-	take_damage(int(damage))
-
-func take_damage(amt: int, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
-	if is_cleared:
-		return
-	health -= amt
-	if health <= 0:
-		detonate()
-
-func detonate() -> void:
-	if is_cleared:
-		return
-	var obst_id: String = str(get_meta("obstacle_id", ""))
-	var net_mgr = get_node_or_null("/root/NetworkManager")
-	if net_mgr != null and net_mgr.has_method("request_clear_obstacle") and not obst_id.is_empty():
-		net_mgr.request_clear_obstacle(obst_id, true)
-	else:
-		clear_local(true)
-
-func clear_local(is_detonation: bool) -> void:
+func clear_local(_is_detonation: bool) -> void:
 	if is_cleared:
 		return
 	is_cleared = true
-
-	if is_detonation:
-		var ap := AudioStreamPlayer3D.new()
-		ap.stream = snd_explosion
-		ap.pitch_scale = randf_range(0.85, 1.05)
-		ap.max_distance = 65.0
-		get_parent().add_child(ap)
-		ap.global_position = global_position
-		ap.play()
-		ap.finished.connect(ap.queue_free)
-
-		_spawn_explosion_fx()
-
-		var enemies := get_tree().get_nodes_in_group("Enemies")
-		for e in enemies:
-			if is_instance_valid(e) and e is CharacterBody3D:
-				var dist: float = global_position.distance_to(e.global_position)
-				if dist <= 8.0:
-					var dmg: int = int(140.0 * (1.0 - dist / 8.0))
-					if e.has_method("take_damage"):
-						e.take_damage(dmg, (e.global_position - global_position).normalized(), global_position, "Explosion")
-
-		var players := get_tree().get_nodes_in_group("player")
-		for p in players:
-			if is_instance_valid(p) and p.has_method("notify_hud"):
-				p.notify_hud("МАШИНЫ ВЗОРВАНЫ! ПРОЕЗД ОТКРЫТ", Color(1.0, 0.6, 0.2))
-	else:
-		_spawn_debris_particles()
-		var players := get_tree().get_nodes_in_group("player")
-		for p in players:
-			if is_instance_valid(p) and p.has_method("notify_hud"):
-				p.notify_hud("АВТОЗАВАЛ РАСЧИЩЕН! ПУТЬ СВОБОДЕН", Color(0.3, 1.0, 0.4))
-
+	_spawn_debris_particles()
+	var players := get_tree().get_nodes_in_group("player")
+	for p in players:
+		if is_instance_valid(p) and p.has_method("notify_hud"):
+			p.notify_hud("АВТОЗАВАЛ РАСЧИЩЕН! ПУТЬ СВОБОДЕН", Color(0.3, 1.0, 0.4))
 	queue_free()
-
-func _spawn_explosion_fx() -> void:
-	var p := CPUParticles3D.new()
-	p.emitting = false
-	p.one_shot = true
-	p.explosiveness = 1.0
-	p.amount = 50
-	p.lifetime = 1.3
-	p.direction = Vector3.UP
-	p.spread = 85.0
-	p.initial_velocity_min = 8.0
-	p.initial_velocity_max = 18.0
-	p.gravity = Vector3(0.0, -9.8, 0.0)
-
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.4, 0.08)
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.3
-	sphere.height = 0.6
-	sphere.material = mat
-	p.mesh = sphere
-
-	get_parent().add_child(p)
-	p.global_position = global_position + Vector3(0.0, 1.2, 0.0)
-	p.emitting = true
-	p.finished.connect(p.queue_free)
 
 func _spawn_debris_particles() -> void:
 	var p := CPUParticles3D.new()
@@ -1115,13 +1205,9 @@ func _spawn_debris_particles() -> void:
 	# Реалистичная баррикада из разбитых машин, бетонных блоков и мешков с песком (Blender GLB)
 	_attach_dungeon_glb(root, "res://models/props/wreck_blockade.glb", false)
 
-	# 3. Взрывоопасная бочка в эпицентре завала
-	var barrel := _add_cyl(root, 0.95, 0.34, 0.34, mat_barrel_red, Vector3(0.0, 0.48, -0.1))
-	_add_cyl(barrel, 0.12, 0.35, 0.35, mat_barrel_stripe, Vector3(0.0, 0.18, 0.0))
-	_add_cyl(barrel, 0.12, 0.35, 0.35, mat_barrel_stripe, Vector3(0.0, -0.18, 0.0))
-
-	# 4. Статичная коллизия перекрытия
+	# Статичная металлическая коллизия перекрытия (пули рикошетят с искрами, не ломают)
 	var body := StaticBody3D.new()
+	body.add_to_group("metal_surface")
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(5.2, 2.0, 2.4)
@@ -1133,7 +1219,7 @@ func _spawn_debris_particles() -> void:
 	return root
 
 # =========================================================================
-# 5. КАМЕННЫЙ ОБВАЛ (ROCKFALL BLOCKADE)
+# 5. КАМЕННЫЙ ОБВАЛ (ROCKFALL BLOCKADE — РАЗБИРАЕТСЯ НА [E], НЕ ПУЛЯМИ)
 # =========================================================================
 static func create_rockfall_blockade() -> Node3D:
 	_ensure_materials()
@@ -1145,14 +1231,11 @@ static func create_rockfall_blockade() -> Node3D:
 	root.set_meta("prompt_text", "РАЗОБРАТЬ КАМЕННЫЙ ЗАВАЛ (Удерживайте [E])")
 	root.set_meta("requires_hold", true)
 	root.set_meta("hold_duration", 2.2)
-	root.set_meta("health", 50)
 
 	var script_code := """
 extends Node3D
 
-var health: int = 50
 var is_cleared: bool = false
-var snd_explosion: AudioStream = preload("res://assets/audio/explosion.wav")
 
 func on_interact_completed(player: Node) -> void:
 	if is_cleared:
@@ -1164,57 +1247,15 @@ func on_interact_completed(player: Node) -> void:
 	else:
 		clear_local(false)
 
-func hitscan_hit(damage: float, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
-	take_damage(int(damage))
-
-func projectile_hit(damage: float, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
-	take_damage(int(damage))
-
-func take_damage(amt: int, _hit_dir: Vector3 = Vector3.ZERO, _hit_pos: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
-	if is_cleared:
-		return
-	health -= amt
-	if health <= 0:
-		detonate()
-
-func detonate() -> void:
-	if is_cleared:
-		return
-	var obst_id: String = str(get_meta("obstacle_id", ""))
-	var net_mgr = get_node_or_null("/root/NetworkManager")
-	if net_mgr != null and net_mgr.has_method("request_clear_obstacle") and not obst_id.is_empty():
-		net_mgr.request_clear_obstacle(obst_id, true)
-	else:
-		clear_local(true)
-
-func clear_local(is_detonation: bool) -> void:
+func clear_local(_is_detonation: bool) -> void:
 	if is_cleared:
 		return
 	is_cleared = true
-
-	if is_detonation:
-		var ap := AudioStreamPlayer3D.new()
-		ap.stream = snd_explosion
-		ap.pitch_scale = randf_range(0.75, 0.95)
-		ap.max_distance = 60.0
-		get_parent().add_child(ap)
-		ap.global_position = global_position
-		ap.play()
-		ap.finished.connect(ap.queue_free)
-
-		_spawn_debris_particles()
-
-		var players := get_tree().get_nodes_in_group("player")
-		for p in players:
-			if is_instance_valid(p) and p.has_method("notify_hud"):
-				p.notify_hud("СКАЛЫ РАЗБИТЫ! КАРАВАН ИДЕТ ДАЛЬШЕ", Color(1.0, 0.8, 0.3))
-	else:
-		_spawn_debris_particles()
-		var players := get_tree().get_nodes_in_group("player")
-		for p in players:
-			if is_instance_valid(p) and p.has_method("notify_hud"):
-				p.notify_hud("КАМНИ РАЗОБРАНЫ! ПУТЬ СВОБОДЕН", Color(0.3, 1.0, 0.4))
-
+	_spawn_debris_particles()
+	var players := get_tree().get_nodes_in_group("player")
+	for p in players:
+		if is_instance_valid(p) and p.has_method("notify_hud"):
+			p.notify_hud("КАМНИ РАЗОБРАНЫ! ПУТЬ СВОБОДЕН", Color(0.3, 1.0, 0.4))
 	queue_free()
 
 func _spawn_debris_particles() -> void:
