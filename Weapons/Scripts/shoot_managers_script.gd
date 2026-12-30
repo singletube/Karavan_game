@@ -126,7 +126,7 @@ func shoot() -> void:
 						vol_db = -2.0
 					"Chainsaw":
 						vol_db = -3.0
-				var p_jit: float = randf_range(0.97, 1.03) if wn_shot == "Chainsaw" else randf_range(0.95, 1.05)
+				var p_jit: float = randf_range(0.98, 1.02) if wn_shot == "Chainsaw" else randf_range(0.975, 1.025)
 				if wn_shot == "Chainsaw" and weapon_manager.has_method("play_chainsaw_sound"):
 					weapon_manager.play_chainsaw_sound(shot_snd, current_weapon.resources.shoot_sound_speed * p_jit, vol_db)
 				else:
@@ -187,13 +187,15 @@ func shoot() -> void:
 						ws.register_player_noise(threat_gain)
 					
 				var player := weapon_manager.get_parent()
-				if player.has_method("play_legacy_muzzle_flash"):
-					player.play_legacy_muzzle_flash(current_weapon.muzzle_flash_spawner.global_transform)
-				elif current_weapon.resources.show_muzzle_flash:
-					weapon_manager.display_muzzle_flash()
+				if current_weapon.resources.show_muzzle_flash:
+					if player.has_method("play_legacy_muzzle_flash"):
+						player.play_legacy_muzzle_flash(current_weapon.muzzle_flash_spawner.global_transform)
+					else:
+						weapon_manager.display_muzzle_flash()
 				
-				weapon_manager.camera_recoil_holder.set_recoil_values(current_weapon.resources.base_rot_speed, current_weapon.resources.target_rot_speed)
-				weapon_manager.camera_recoil_holder.add_recoil(current_weapon.resources.recoil_val)
+				if current_weapon.resources.weapon_name != "Machete":
+					weapon_manager.camera_recoil_holder.set_recoil_values(current_weapon.resources.base_rot_speed, current_weapon.resources.target_rot_speed)
+					weapon_manager.camera_recoil_holder.add_recoil(current_weapon.resources.recoil_val)
 
 				var shake_amt: float = 0.08
 				var bloom_amt: float = 10.0
@@ -331,6 +333,10 @@ func hitscan_shot(point_of_collision_hitscan : Vector3) -> void:
 
 		if hit_enemy:
 			var wn_hit: String = current_weapon.resources.weapon_name
+			if wn_hit == "Chainsaw" and weapon_manager.has_method("play_chainsaw_sound"):
+				var cs_hit := SfxBank.pick("chainsaw_hit")
+				if cs_hit:
+					weapon_manager.play_chainsaw_sound(cs_hit, randf_range(0.96, 1.06), -2.0)
 			var hit_kind: String = "flesh"
 			if wn_hit == "Machete" or wn_hit == "Chainsaw":
 				hit_kind = "blade_flesh"
@@ -349,7 +355,8 @@ func hitscan_shot(point_of_collision_hitscan : Vector3) -> void:
 		var dropoff := damage_curve.sample(distance_ratio) if damage_curve else 1.0
 		(collider as Node).call("hitscan_hit", current_weapon.resources.damage_per_proj * dropoff / 6.0, direction, hit.position)
 	if not (collider is Node and ((collider as Node).is_in_group("Enemies") or (collider as Node).is_in_group("EnemiesHead"))):
-		weapon_manager.display_bullet_hole(hit.position, hit.normal)
+		if not is_melee:
+			weapon_manager.display_bullet_hole(hit.position, hit.normal)
 		var is_metal := (collider is Node and ((collider as Node).is_in_group("HitableObjects") or (collider as Node).is_in_group("caravan")))
 		if not is_melee:
 			SandEffects.spawn_bullet_impact(hit.position, hit.normal, is_metal)

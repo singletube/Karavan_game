@@ -7,45 +7,33 @@ class_name SfxBank
 const BASE_DIR := "res://assets/audio/sfx_v2/"
 
 const POOLS: Dictionary = {
-	# --- Оружие игрока ---
+	# --- Оружие игрока (единый характерный звук на каждое огнестрельное оружие) ---
 	"shot_ak": [
 		BASE_DIR + "shot_ak_1.ogg",
-		BASE_DIR + "shot_ak_2.ogg",
-		BASE_DIR + "shot_ak_3.ogg",
-		BASE_DIR + "shot_ak_4.ogg",
-		BASE_DIR + "shot_ak_5.ogg",
 	],
 	"shot_revolver": [
 		BASE_DIR + "shot_revolver_1.ogg",
-		BASE_DIR + "shot_revolver_2.ogg",
-		BASE_DIR + "shot_revolver_3.ogg",
-		BASE_DIR + "shot_revolver_4.ogg",
-		BASE_DIR + "shot_revolver_5.ogg",
 	],
 	"shot_shotgun": [
 		BASE_DIR + "shot_shotgun_1.ogg",
-		BASE_DIR + "shot_shotgun_2.ogg",
-		BASE_DIR + "shot_shotgun_3.ogg",
-		BASE_DIR + "shot_shotgun_4.ogg",
-		BASE_DIR + "shot_shotgun_5.ogg",
 	],
 	"shot_sniper": [
 		BASE_DIR + "shot_sniper_1.ogg",
-		BASE_DIR + "shot_sniper_2.ogg",
-		BASE_DIR + "shot_sniper_3.ogg",
-		BASE_DIR + "shot_sniper_4.ogg",
-		BASE_DIR + "shot_sniper_5.ogg",
 	],
 	"shot_rpg": [
 		BASE_DIR + "shot_rpg_1.ogg",
-		BASE_DIR + "shot_rpg_2.ogg",
-		BASE_DIR + "shot_rpg_3.ogg",
-		BASE_DIR + "shot_rpg_4.ogg",
+	],
+	"chainsaw_up": [
+		BASE_DIR + "chainsaw_up.wav",
+	],
+	"chainsaw_idle": [
+		BASE_DIR + "chainsaw_idle.wav",
 	],
 	"shot_chainsaw": [
-		BASE_DIR + "shot_chainsaw_1.ogg",
-		BASE_DIR + "shot_chainsaw_2.wav",
-		BASE_DIR + "shot_chainsaw_3.wav",
+		BASE_DIR + "chainsaw_rev.wav",
+	],
+	"chainsaw_hit": [
+		BASE_DIR + "chainsaw_hit.wav",
 	],
 	"shot_crossbow": [
 		BASE_DIR + "shot_crossbow_1.ogg",
@@ -59,22 +47,32 @@ const POOLS: Dictionary = {
 		BASE_DIR + "shot_machete_4.ogg",
 	],
 
-	# --- Перезарядка, экипировка, гильзы ---
-	"reload_mag_out": [
-		BASE_DIR + "reload_mag_out_1.wav",
-		BASE_DIR + "reload_mag_out_2.wav",
+	# --- Перезарядка (реальные звуки под каждое оружие), экипировка, гильзы ---
+	"reload_ak": [
+		BASE_DIR + "reload_ak_1.ogg",
+		BASE_DIR + "reload_ak_2.ogg",
 	],
-	"reload_mag_in": [
-		BASE_DIR + "reload_mag_in_1.ogg",
-		BASE_DIR + "reload_mag_in_2.ogg",
+	"reload_revolver": [
+		BASE_DIR + "reload_revolver_1.ogg",
+		BASE_DIR + "reload_revolver_2.ogg",
 	],
-	"reload_bolt": [
-		BASE_DIR + "reload_bolt_1.wav",
-		BASE_DIR + "reload_bolt_2.wav",
+	"reload_shotgun_shell": [
+		BASE_DIR + "reload_shotgun_shell_1.ogg",
+		BASE_DIR + "reload_shotgun_shell_2.ogg",
+		BASE_DIR + "reload_shotgun_shell_3.ogg",
 	],
-	"reload_shell": [
-		BASE_DIR + "reload_shell_1.ogg",
-		BASE_DIR + "reload_shell_2.ogg",
+	"reload_shotgun_pump": [
+		BASE_DIR + "reload_shotgun_pump.ogg",
+	],
+	"reload_sniper": [
+		BASE_DIR + "reload_sniper_1.ogg",
+		BASE_DIR + "reload_sniper_2.ogg",
+	],
+	"reload_rpg": [
+		BASE_DIR + "reload_rpg_1.ogg",
+	],
+	"reload_crossbow": [
+		BASE_DIR + "reload_crossbow_1.ogg",
 	],
 	"weapon_equip": [
 		BASE_DIR + "weapon_equip_1.ogg",
@@ -148,35 +146,66 @@ const POOLS: Dictionary = {
 
 	# --- Зомби, киборги, вражеское оружие ---
 	"zombie_groan": [
+		BASE_DIR + "z_groan_01.ogg",
+		BASE_DIR + "z_groan_02.ogg",
+		BASE_DIR + "z_groan_03.ogg",
+		BASE_DIR + "z_groan_04.ogg",
+		BASE_DIR + "z_groan_05.ogg",
+		BASE_DIR + "z_groan_06.ogg",
+		BASE_DIR + "z_groan_07.ogg",
+		BASE_DIR + "z_groan_08.ogg",
+		BASE_DIR + "z_groan_09.ogg",
+		BASE_DIR + "z_groan_10.ogg",
+		BASE_DIR + "z_groan_11.wav",
+		BASE_DIR + "z_groan_12.wav",
+		BASE_DIR + "z_groan_13.wav",
+		BASE_DIR + "z_groan_14.wav",
 		BASE_DIR + "zombie_groan_1.ogg",
 		BASE_DIR + "zombie_groan_2.ogg",
 		BASE_DIR + "zombie_groan_3.ogg",
 		BASE_DIR + "zombie_groan_4.ogg",
-		BASE_DIR + "zombie_groan_5.ogg",
-		BASE_DIR + "zombie_groan_6.ogg",
 	],
 	"zombie_bite": [
-		BASE_DIR + "zombie_bite_1.ogg",
-		BASE_DIR + "zombie_bite_2.ogg",
-		BASE_DIR + "zombie_bite_3.ogg",
+		BASE_DIR + "z_bite_01.ogg",
+		BASE_DIR + "z_bite_02.ogg",
+		BASE_DIR + "z_bite_03.ogg",
+		BASE_DIR + "z_bite_04.ogg",
+		BASE_DIR + "z_bite_05.ogg",
+		BASE_DIR + "z_bite_06.wav",
+		BASE_DIR + "z_bite_07.wav",
 	],
 	"zombie_hurt": [
-		BASE_DIR + "zombie_hurt_1.ogg",
-		BASE_DIR + "zombie_hurt_2.ogg",
-		BASE_DIR + "zombie_hurt_3.ogg",
-		BASE_DIR + "zombie_hurt_4.ogg",
+		BASE_DIR + "z_hurt_01.ogg",
+		BASE_DIR + "z_hurt_02.ogg",
+		BASE_DIR + "z_hurt_03.ogg",
+		BASE_DIR + "z_hurt_04.ogg",
+		BASE_DIR + "z_hurt_05.ogg",
+		BASE_DIR + "z_hurt_06.wav",
+		BASE_DIR + "z_hurt_07.wav",
+		BASE_DIR + "z_hurt_08.wav",
+		BASE_DIR + "z_hurt_09.wav",
 	],
 	"zombie_die": [
-		BASE_DIR + "zombie_die_1.ogg",
-		BASE_DIR + "zombie_die_2.ogg",
-		BASE_DIR + "zombie_die_3.ogg",
-		BASE_DIR + "zombie_die_4.ogg",
+		BASE_DIR + "z_die_01.ogg",
+		BASE_DIR + "z_die_02.ogg",
+		BASE_DIR + "z_die_03.ogg",
+		BASE_DIR + "z_die_04.ogg",
+		BASE_DIR + "z_die_05.wav",
+		BASE_DIR + "z_die_06.wav",
+		BASE_DIR + "z_die_07.wav",
+		BASE_DIR + "z_die_08.wav",
+		BASE_DIR + "z_die_09.wav",
+		BASE_DIR + "z_die_10.wav",
 	],
 	"zombie_scream": [
-		BASE_DIR + "zombie_scream_1.ogg",
-		BASE_DIR + "zombie_scream_2.ogg",
-		BASE_DIR + "zombie_scream_3.ogg",
-		BASE_DIR + "zombie_scream_4.ogg",
+		BASE_DIR + "z_scream_01.ogg",
+		BASE_DIR + "z_scream_02.ogg",
+		BASE_DIR + "z_scream_03.ogg",
+		BASE_DIR + "z_scream_04.ogg",
+		BASE_DIR + "z_scream_05.ogg",
+		BASE_DIR + "z_scream_06.wav",
+		BASE_DIR + "z_scream_07.wav",
+		BASE_DIR + "z_scream_08.wav",
 	],
 	"cyber_hydraulic": [
 		BASE_DIR + "cyber_hydraulic_1.ogg",

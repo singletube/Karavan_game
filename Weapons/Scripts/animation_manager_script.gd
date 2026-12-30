@@ -19,6 +19,8 @@ var _equip_rot : Vector3 = Vector3.ZERO
 var _moving_part_kick : float = 0.0
 var _revolver_cyl_angle : float = 0.0
 var _machete_slash_dir : float = 1.0
+var _machete_swing_t : float = 1.0
+const MACHETE_SWING_DUR : float = 0.36
 
 @onready var camera_holder : CameraHolder = %CameraHolder
 @onready var play_char : PlayerCharacter = $"../.."
@@ -30,6 +32,7 @@ func get_current_weapon(current_weapon_ref : WeaponSlot) -> void:
 	_recoil_pos = Vector3.ZERO
 	_recoil_rot = Vector3.ZERO
 	_moving_part_kick = 0.0
+	_machete_swing_t = 1.0
 
 static func _ease(t: float) -> float:
 	var c := clampf(t, 0.0, 1.0)
@@ -304,6 +307,29 @@ func _process(delta : float) -> void:
 	var sprint_pos := Vector3(-0.06, -0.05, 0.03) * _sprint_blend
 	var sprint_rot := Vector3(-0.18, 0.42, 0.16) * _sprint_blend
 
+	var machete_pos := Vector3.ZERO
+	var machete_rot := Vector3.ZERO
+	if w_name == "Machete" and _machete_swing_t < 1.0:
+		_machete_swing_t = minf(1.0, _machete_swing_t + delta / MACHETE_SWING_DUR)
+		var d: float = _machete_slash_dir
+		var wind_pos := Vector3(0.10 * d, 0.11, 0.05)
+		var wind_rot := Vector3(0.45, -0.35 * d, -0.60 * d)
+		var slash_pos := Vector3(-0.28 * d, -0.14, -0.14)
+		var slash_rot := Vector3(-0.82, 0.92 * d, 1.18 * d)
+		if _machete_swing_t < 0.22:
+			var k := _ease(_machete_swing_t / 0.22)
+			machete_pos = wind_pos * k
+			machete_rot = wind_rot * k
+		elif _machete_swing_t < 0.56:
+			var k := _ease((_machete_swing_t - 0.22) / 0.34)
+			var thrust := sin(k * PI) * -0.08
+			machete_pos = wind_pos.lerp(slash_pos, k) + Vector3(0.0, 0.0, thrust)
+			machete_rot = wind_rot.lerp(slash_rot, k)
+		else:
+			var k := _ease((_machete_swing_t - 0.56) / 0.44)
+			machete_pos = slash_pos * (1.0 - k)
+			machete_rot = slash_rot * (1.0 - k)
+
 	var base_pos: Vector3 = hip_pos.lerp(ads_pos, _ads_blend)
 	current_weapon.model.position = (
 		base_pos
@@ -313,6 +339,7 @@ func _process(delta : float) -> void:
 		+ _equip_offset
 		+ reload_pos
 		+ sprint_pos
+		+ machete_pos
 	)
 	current_weapon.model.rotation = (
 		sway_values[1] * ads_scale
@@ -321,6 +348,7 @@ func _process(delta : float) -> void:
 		+ _equip_rot
 		+ reload_rot
 		+ sprint_rot
+		+ machete_rot
 	)
 
 	# Animate MovingPart, FP_Arm_L, MagPart, ReloadShell strictly relative to cached base transforms!
@@ -414,7 +442,7 @@ func play_animation(anim_name : String, _anim_speed : float, _has_to_restart_ani
 	if anim_name.begins_with("ShootAnim"):
 		if anim_name == "ShootAnimMachete":
 			_machete_slash_dir = -_machete_slash_dir
-			trigger_shoot_kick(Vector3(-0.08 * _machete_slash_dir, -0.05, -0.14), Vector3(-0.85, 0.45 * _machete_slash_dir, 0.72 * _machete_slash_dir))
+			_machete_swing_t = 0.0
 			return
 		var cfg: Dictionary = weapon_manager.get_weapon_config(current_weapon.resources.weapon_name) if weapon_manager else {}
 		trigger_shoot_kick(cfg.get("kick_pos", Vector3(0, 0.012, 0.05)), cfg.get("kick_rot", Vector3(0.08, 0.02, 0.02)))

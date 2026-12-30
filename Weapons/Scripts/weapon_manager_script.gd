@@ -140,6 +140,7 @@ var _left_grips: Dictionary = {}    # WeaponSlot -> Node3D
 var _base_fov: float = 90.0
 var _shell_sfx_cd: float = 0.0
 var _chainsaw_audio: AudioStreamPlayer = null
+var _chainsaw_idle_audio: AudioStreamPlayer = null
 
 @export_group("Keybind variables")
 var shoot_action : StringName
@@ -645,6 +646,8 @@ func upgrade_weapon_by_id(w_id: int) -> Dictionary:
 
 func exit_weapon(next_weapon : int) -> void:
 	stop_chainsaw_sound()
+	if _chainsaw_idle_audio and is_instance_valid(_chainsaw_idle_audio) and _chainsaw_idle_audio.playing:
+		_chainsaw_idle_audio.stop()
 	can_change_weapons = false
 	can_use_weapon = false
 	is_aiming = false
@@ -667,11 +670,17 @@ func enter_weapon(next_weapon : int) -> void:
 	reload_manager.get_current_weapon(current_weapon)
 	anim_manager.get_current_weapon(current_weapon)
 
-	var eq_snd := SfxBank.pick("weapon_equip")
-	if eq_snd:
-		await weapon_sound_management(eq_snd, randf_range(0.94, 1.08), -4.0)
-	elif current_weapon.resources.equip_sound:
-		await weapon_sound_management(current_weapon.resources.equip_sound, current_weapon.resources.equip_sound_speed)
+	if current_weapon.resources.weapon_name == "Chainsaw":
+		var up_snd := SfxBank.pick("chainsaw_up")
+		if up_snd:
+			await weapon_sound_management(up_snd, 1.0, -3.0)
+		_start_chainsaw_idle()
+	else:
+		var eq_snd := SfxBank.pick("weapon_equip")
+		if eq_snd:
+			await weapon_sound_management(eq_snd, randf_range(0.94, 1.08), -4.0)
+		elif current_weapon.resources.equip_sound:
+			await weapon_sound_management(current_weapon.resources.equip_sound, current_weapon.resources.equip_sound_speed)
 
 	anim_manager.play_animation("EquipAnim%s" % current_weapon.resources.weapon_name, 1.0, false)
 	await get_tree().create_timer(minf(0.18, current_weapon.resources.equip_time)).timeout
@@ -689,6 +698,7 @@ func _process(delta : float) -> void:
 			and not get_tree().paused
 			and not current_weapon.resources.is_reloading
 			and current_weapon.resources.weapon_name != "Chainsaw"
+			and current_weapon.resources.weapon_name != "Machete"
 		)
 		is_aiming = can_ads and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 		await weapon_inputs()
@@ -766,9 +776,33 @@ func weapon_sound_management(sound_name : AudioStream, sound_speed : float, volu
 	ap.play()
 	ap.finished.connect(ap.queue_free)
 
+func _start_chainsaw_idle() -> void:
+	if DisplayServer.get_name() == "headless" or not is_inside_tree():
+		return
+	var idle_st := SfxBank.get_loop("chainsaw_idle")
+	if not idle_st:
+		return
+	if _chainsaw_idle_audio == null or not is_instance_valid(_chainsaw_idle_audio):
+		_chainsaw_idle_audio = AudioStreamPlayer.new()
+		_chainsaw_idle_audio.name = "ChainsawIdlePlayer"
+		_chainsaw_idle_audio.bus = &"Sfx" if AudioServer.get_bus_index("Sfx") != -1 else &"Master"
+		add_child(_chainsaw_idle_audio)
+	_chainsaw_idle_audio.stream = idle_st
+	_chainsaw_idle_audio.volume_db = -14.0
+	_chainsaw_idle_audio.pitch_scale = 1.0
+	if not _chainsaw_idle_audio.playing:
+		_chainsaw_idle_audio.play()
+
 func play_chainsaw_sound(sound_name: AudioStream, sound_speed: float, volume_db: float = -3.0) -> void:
 	if not sound_name or DisplayServer.get_name() == "headless" or not is_inside_tree():
 		return
+	if _chainsaw_idle_audio and is_instance_valid(_chainsaw_idle_audio) and _chainsaw_idle_audio.playing:
+		_chainsaw_idle_audio.stop()
+	if sound_name is AudioStreamWAV:
+		var wav := sound_name as AudioStreamWAV
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = int(wav.data.size() / 2)
 	if _chainsaw_audio == null or not is_instance_valid(_chainsaw_audio):
 		_chainsaw_audio = AudioStreamPlayer.new()
 		_chainsaw_audio.name = "ChainsawLoopPlayer"
@@ -776,7 +810,11 @@ func play_chainsaw_sound(sound_name: AudioStream, sound_speed: float, volume_db:
 		add_child(_chainsaw_audio)
 	_chainsaw_audio.volume_db = volume_db
 	if _chainsaw_audio.playing:
-		_chainsaw_audio.pitch_scale = lerpf(_chainsaw_audio.pitch_scale, sound_speed, 0.35)
+		if _chainsaw_audio.stream != sound_name:
+			_chainsaw_audio.stream = sound_name
+			_chainsaw_audio.play()
+		else:
+			_chainsaw_audio.pitch_scale = lerpf(_chainsaw_audio.pitch_scale, sound_speed, 0.35)
 		return
 	_chainsaw_audio.stream = sound_name
 	_chainsaw_audio.pitch_scale = sound_speed
@@ -785,6 +823,8 @@ func play_chainsaw_sound(sound_name: AudioStream, sound_speed: float, volume_db:
 func stop_chainsaw_sound() -> void:
 	if _chainsaw_audio and is_instance_valid(_chainsaw_audio) and _chainsaw_audio.playing:
 		_chainsaw_audio.stop()
+	if current_weapon and current_weapon.resources and current_weapon.resources.weapon_name == "Chainsaw":
+		_start_chainsaw_idle()
 
 func force_attack_point_transform_values(attack_point : Marker3D) -> void:
 	if attack_point and attack_point.rotation != Vector3.ZERO:

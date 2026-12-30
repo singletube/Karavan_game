@@ -261,20 +261,23 @@ func _physics_process(delta: float) -> void:
 		_cyber_sfx_timer = randf_range(4.5, 11.5)
 		if hit_sound and not hit_sound.playing and player and is_instance_valid(player) and global_position.distance_squared_to(player.global_position) < 900.0:
 			var roll_sfx: float = randf()
-			var key_sfx: String = "cyber_hydraulic"
-			if roll_sfx < 0.28:
-				key_sfx = "cyber_hydraulic"
-			elif roll_sfx < 0.54:
-				key_sfx = "cyber_chatter"
-			elif roll_sfx < 0.78:
-				key_sfx = "metal_scrape"
-			else:
-				key_sfx = "metal_clang"
+			var key_sfx: String = "zombie_groan"
+			var is_voice: bool = (roll_sfx < 0.45)
+			if not is_voice:
+				var r2: float = randf()
+				if r2 < 0.28:
+					key_sfx = "cyber_hydraulic"
+				elif r2 < 0.54:
+					key_sfx = "cyber_chatter"
+				elif r2 < 0.78:
+					key_sfx = "metal_scrape"
+				else:
+					key_sfx = "metal_clang"
 			var st_cyber := SfxBank.pick(key_sfx)
 			if st_cyber:
 				hit_sound.stream = st_cyber
-				hit_sound.pitch_scale = randf_range(0.84, 1.12)
-				hit_sound.volume_db = -9.0
+				hit_sound.pitch_scale = _get_voice_pitch() if is_voice else randf_range(0.84, 1.12)
+				hit_sound.volume_db = -8.0 if is_voice else -10.0
 				hit_sound.play()
 
 	_apply_gravity(delta)
@@ -841,12 +844,25 @@ func _attack_juggernaut() -> void:
 		gp.emitting = true
 		get_tree().create_timer(0.7).timeout.connect(func(): if is_instance_valid(gp): gp.queue_free())
 
+func _get_voice_pitch() -> float:
+	match zombie_type:
+		"Juggernaut":
+			return randf_range(0.62, 0.74)
+		"Brute":
+			return randf_range(0.72, 0.85)
+		"Runner", "Crawler":
+			return randf_range(1.08, 1.26)
+		"Screamer":
+			return randf_range(1.05, 1.22)
+		_:
+			return randf_range(0.86, 1.12)
+
 func _attack_melee() -> void:
 	if hit_sound:
 		var bite_snd := SfxBank.pick("zombie_bite")
 		if bite_snd:
 			hit_sound.stream = bite_snd
-			hit_sound.pitch_scale = randf_range(0.88, 1.12)
+			hit_sound.pitch_scale = _get_voice_pitch()
 			hit_sound.volume_db = -2.0
 			hit_sound.play()
 	if player and is_instance_valid(player) and player.has_method("take_damage"):
@@ -1094,7 +1110,7 @@ func wake_up(alert_allies: bool = true) -> void:
 		var gr_snd := SfxBank.pick("zombie_groan")
 		if gr_snd:
 			hit_sound.stream = gr_snd
-			hit_sound.pitch_scale = randf_range(0.75, 0.98)
+			hit_sound.pitch_scale = _get_voice_pitch()
 			hit_sound.volume_db = -2.0
 			hit_sound.play()
 	if alert_allies and is_inside_tree():
@@ -1320,7 +1336,7 @@ func _play_hit_flinch(hit_direction: Vector3, hit_position: Vector3, is_headshot
 		var hurt_snd := SfxBank.pick("zombie_hurt")
 		if hurt_snd:
 			hit_sound.stream = hurt_snd
-			hit_sound.pitch_scale = randf_range(0.86, 1.12)
+			hit_sound.pitch_scale = _get_voice_pitch()
 			hit_sound.volume_db = -3.0
 			hit_sound.play()
 	if randf() < 0.45 and is_inside_tree():
@@ -1598,7 +1614,7 @@ func _die() -> void:
 		var d_snd := SfxBank.pick("zombie_die")
 		if d_snd:
 			die_sound.stream = d_snd
-		die_sound.pitch_scale = randf_range(0.85, 1.08)
+		die_sound.pitch_scale = _get_voice_pitch()
 		die_sound.play()
 
 	sprite.frame = FRAME_DIE1
