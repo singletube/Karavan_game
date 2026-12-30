@@ -224,7 +224,7 @@ func setup_type(type_name: String) -> void:
 		_walk_variant = "Walk_RifleAim"
 	elif current_type == "Walker":
 		var r := randf()
-		_walk_variant = "Walk" if r < 0.42 else ("Walk_Limp" if r < 0.65 else ("Walk_Stagger" if r < 0.85 else "Walk_Hunched"))
+		_walk_variant = "Walk" if r < 0.50 else ("Walk_Limp" if r < 0.68 else ("Walk_Stagger" if r < 0.84 else "Walk_Hunched"))
 	else:
 		_walk_variant = "Walk" if randf() < 0.72 else "Walk_Stagger"
 	_current_idle_anim = "Idle_RifleAim" if (current_type == "Rifleman" or current_type == "Lasergunner") else "Idle"
