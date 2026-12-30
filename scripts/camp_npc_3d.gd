@@ -23,6 +23,7 @@ const PRESET_NAMES := {
 
 @export var npc_type: NPCType = NPCType.TRADER
 @export var npc_name: String = "Торговец Фарид"
+@export var preset_override: String = ""
 
 var torso_node: Node3D
 var head_node: Node3D
@@ -167,7 +168,12 @@ func _update_head_look(delta: float) -> void:
 
 
 func _build_model() -> void:
-	var preset_name: String = PRESET_NAMES.get(npc_type, "Trader")
+	var preset_name: String = preset_override if not preset_override.is_empty() else PRESET_NAMES.get(npc_type, "Trader")
+	if preset_override.is_empty() and npc_type == NPCType.TRAVELER:
+		if npc_name.contains("Лейла"):
+			preset_name = "ScoutFemale"
+		elif npc_name.contains("Амина"):
+			preset_name = "ScoutFemale2"
 	var model_root := HumanSurvivorCustomizer.instantiate_customized(preset_name)
 	if model_root == null:
 		push_warning("CampNPC3D: failed to instantiate human model for %s" % preset_name)
@@ -183,7 +189,7 @@ func _build_model() -> void:
 	anim_player = model_root.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if anim_player:
 		if _skeleton:
-			HumanAnimLib.install_on(anim_player, _skeleton)
+			HumanAnimLib.install_on(anim_player, _skeleton, preset_name)
 		_setup_npc_playlist()
 		if not _idle_playlist.is_empty():
 			anim_player.play(_idle_playlist[0])

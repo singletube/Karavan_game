@@ -19,7 +19,7 @@ ROOT = r"c:\Users\user\Documents\идет-караван-из-ирана"
 CACHE_DIR = os.path.join(ROOT, "tools", "humans", "_rocketbox_cache")
 OUT_DIR = os.path.join(ROOT, "models", "humans")
 
-AVATARS = ["courier", "commander", "mechanic", "trader", "traveler"]
+AVATARS = ["courier", "commander", "mechanic", "trader", "traveler", "scout_f1", "scout_f2"]
 
 
 def find_fbx_and_texdir(key: str):

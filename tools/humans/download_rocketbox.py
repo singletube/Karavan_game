@@ -4,8 +4,8 @@
 import argparse
 import json
 import os
+import subprocess
 import time
-import urllib.request
 
 ROOT = r"c:\Users\user\Documents\идет-караван-из-ирана"
 CACHE_DIR = os.path.join(ROOT, "tools", "humans", "_rocketbox_cache")
@@ -17,15 +17,18 @@ AVATARS = {
     "mechanic": "Professions/Construction_Male_01",
     "trader": "Professions/Security_Male_01",
     "traveler": "Professions/Wood_Male_01",
+    "scout_f1": "Professions/Military_Female_01",
+    "scout_f2": "Professions/Military_Female_02",
 }
 
 
 def fetch_json(url: str):
     for attempt in range(4):
         try:
-            req = urllib.request.Request(url, headers=HEADERS)
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                return json.loads(resp.read().decode("utf-8"))
+            raw = subprocess.check_output(
+                ["curl.exe", "--http1.1", "-fSL", "--max-time", "30", "-A", HEADERS["User-Agent"], url]
+            )
+            return json.loads(raw.decode("utf-8"))
         except Exception as e:
             if attempt == 3:
                 raise
@@ -39,12 +42,10 @@ def download_file(url: str, out_path: str) -> int:
         return os.path.getsize(out_path)
     for attempt in range(4):
         try:
-            req = urllib.request.Request(url, headers=HEADERS)
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                data = resp.read()
-            with open(out_path, "wb") as f:
-                f.write(data)
-            return len(data)
+            subprocess.check_call(
+                ["curl.exe", "--http1.1", "-fSL", "--max-time", "60", "-A", HEADERS["User-Agent"], "-o", out_path, url]
+            )
+            return os.path.getsize(out_path)
         except Exception as e:
             if attempt == 3:
                 raise

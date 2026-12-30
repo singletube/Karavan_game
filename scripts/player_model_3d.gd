@@ -93,7 +93,7 @@ func _build_model() -> void:
 
 	if anim_player:
 		if skeleton:
-			HumanAnimLib.install_on(anim_player, skeleton)
+			HumanAnimLib.install_on(anim_player, skeleton, "Courier")
 		for key in ["Idle", "Walk", "Run", "Kick", "Crouch_Idle", "Crouch_Walk", "Reload_3P"]:
 			var found: StringName = _find_anim_name(anim_player, key)
 			if found != &"":

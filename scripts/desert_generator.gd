@@ -1276,6 +1276,10 @@ func _spawn_roadside_traveler(chunk: Node3D, _coord: Vector2i, rng: RandomNumber
 	var npc := CampNPC3DClass.new()
 	npc.npc_type = CampNPC3DClass.NPCType.TRAVELER
 	npc.npc_name = npc_name
+	if npc_name.contains("Лейла"):
+		npc.preset_override = "ScoutFemale"
+	elif npc_name.contains("Амина"):
+		npc.preset_override = "ScoutFemale2"
 	npc.position.y = exact_y - camp_root.position.y
 	camp_root.add_child(npc)
 

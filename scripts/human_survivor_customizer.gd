@@ -10,6 +10,8 @@ const PRESET_SCENES: Dictionary = {
 	"Mechanic": "res://models/humans/human_mechanic.glb",
 	"Trader": "res://models/humans/human_trader.glb",
 	"Traveler": "res://models/humans/human_traveler.glb",
+	"ScoutFemale": "res://models/humans/human_scout_f1.glb",
+	"ScoutFemale2": "res://models/humans/human_scout_f2.glb",
 }
 
 const TEMPLATE_SCENE_PATH := "res://models/humans/human_courier.glb"
