@@ -183,7 +183,10 @@ func explode() -> void:
 				else:
 					target.call("take_damage", maxi(1, roundi(damage * falloff)), blast_dir)
 
-	sound_management(explosion_sound)
+	var exp_snd := SfxBank.pick("explosion")
+	if exp_snd == null:
+		exp_snd = explosion_sound
+	sound_management(exp_snd)
 	_spawn_blast_flash_and_sparks()
 
 	if explosion_particle_effect:
@@ -249,7 +252,8 @@ func sound_management(sound : AudioStream) -> void:
 		var audio_ins : AudioStreamPlayer3D = audio_manager.instantiate()
 		audio_ins.global_transform = global_transform
 		get_tree().get_root().add_child(audio_ins)
-		audio_ins.bus = "Sfx"
+		audio_ins.bus = &"Sfx" if AudioServer.get_bus_index("Sfx") != -1 else &"Master"
 		audio_ins.volume_db = 5.0
+		audio_ins.pitch_scale = randf_range(0.90, 1.06)
 		audio_ins.stream = sound
 		audio_ins.play()

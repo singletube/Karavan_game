@@ -96,10 +96,12 @@ func reload_follow(delta : float) -> void:
 
 	if play_sound_and_anim:
 		play_sound_and_anim = false
-		if res.reload_sound and current_part_index == 0:
-			weapon_manager.weapon_sound_management(res.reload_sound, res.reload_sound_speed)
+		if current_part_index == 0:
+			var start_snd := SfxBank.pick("reload_mag_out")
+			weapon_manager.weapon_sound_management(start_snd if start_snd else _snd_click, randf_range(0.92, 1.05))
 		else:
-			weapon_manager.weapon_sound_management(_snd_click, 0.92 if current_part_index == 0 else 1.18)
+			var part_snd := SfxBank.pick("reload_shell")
+			weapon_manager.weapon_sound_management(part_snd if part_snd else _snd_click, randf_range(0.96, 1.12))
 		weapon_manager.anim_manager.play_animation("ReloadAnim%s" % res.weapon_name, res.reload_anim_speed, true)
 
 	if reload_time > 0.0:
@@ -113,7 +115,9 @@ func reload_follow(delta : float) -> void:
 				one_part_reload_calculus()
 			else:
 				multi_part_reload_calculus()
-			weapon_manager.weapon_sound_management(_snd_click, 1.30)
+			var end_key := "reload_bolt" if is_final_part() else "reload_shell"
+			var end_snd := SfxBank.pick(end_key)
+			weapon_manager.weapon_sound_management(end_snd if end_snd else _snd_click, randf_range(0.95, 1.08))
 
 			current_part_index += 1
 			if current_part_index < total_parts and not force_reload_stop:
@@ -130,47 +134,51 @@ func reload_follow(delta : float) -> void:
 			reload_progress = 0.0
 			part_progress = 0.0
 
+func _play_stage_sfx(key: String, pitch: float) -> void:
+	var st := SfxBank.pick(key)
+	weapon_manager.weapon_sound_management(st if st else _snd_click, pitch)
+
 func _process_stage_cues(w_name: String) -> void:
 	if w_name == "Pistol":
 		if not _played_stage1 and reload_progress >= 0.24:
 			_played_stage1 = true
-			weapon_manager.weapon_sound_management(_snd_click, 0.85)
+			_play_stage_sfx("reload_mag_out", randf_range(0.90, 1.02))
 			if weapon_manager.has_method("spawn_revolver_spent_shells"):
 				weapon_manager.spawn_revolver_spent_shells()
 		if not _played_stage2 and reload_progress >= 0.60:
 			_played_stage2 = true
-			weapon_manager.weapon_sound_management(_snd_click, 1.22)
+			_play_stage_sfx("reload_shell", randf_range(0.95, 1.08))
 		if not _played_stage3 and reload_progress >= 0.84:
 			_played_stage3 = true
-			weapon_manager.weapon_sound_management(_snd_click, 1.48)
+			_play_stage_sfx("reload_bolt", randf_range(0.98, 1.10))
 	elif w_name == "AssaultRifle" or w_name == "SniperRifle":
 		if not _played_stage1 and reload_progress >= 0.22:
 			_played_stage1 = true
-			weapon_manager.weapon_sound_management(_snd_click, 0.82)
+			_play_stage_sfx("reload_mag_out", randf_range(0.88, 1.02))
 		if not _played_stage2 and reload_progress >= 0.54:
 			_played_stage2 = true
-			weapon_manager.weapon_sound_management(_snd_click, 1.15)
+			_play_stage_sfx("reload_mag_in", randf_range(0.94, 1.06))
 		if not _played_stage3 and reload_progress >= 0.78:
 			_played_stage3 = true
-			weapon_manager.weapon_sound_management(_snd_click, 1.42)
+			_play_stage_sfx("reload_bolt", randf_range(0.96, 1.08))
 	elif w_name == "Shotgun":
 		if is_final_part() and not _played_stage3 and part_progress >= 0.70:
 			_played_stage3 = true
-			weapon_manager.weapon_sound_management(_snd_click, 0.78)
+			_play_stage_sfx("reload_bolt", randf_range(0.88, 1.00))
 	elif w_name == "RocketLauncher":
 		if not _played_stage1 and reload_progress >= 0.45:
 			_played_stage1 = true
-			weapon_manager.weapon_sound_management(_snd_click, 0.76)
+			_play_stage_sfx("reload_mag_in", randf_range(0.82, 0.94))
 		if not _played_stage2 and reload_progress >= 0.78:
 			_played_stage2 = true
-			weapon_manager.weapon_sound_management(_snd_click, 1.10)
+			_play_stage_sfx("reload_bolt", randf_range(0.85, 0.98))
 	elif w_name == "Crossbow":
 		if not _played_stage1 and reload_progress >= 0.35:
 			_played_stage1 = true
-			weapon_manager.weapon_sound_management(_snd_click, 0.72)
+			_play_stage_sfx("reload_mag_out", randf_range(0.80, 0.92))
 		if not _played_stage2 and reload_progress >= 0.75:
 			_played_stage2 = true
-			weapon_manager.weapon_sound_management(_snd_click, 1.25)
+			_play_stage_sfx("reload_bolt", randf_range(1.04, 1.16))
 
 func one_part_reload_calculus() -> void:
 	var res := current_weapon.resources

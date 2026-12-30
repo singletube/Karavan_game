@@ -1,0 +1,339 @@
+extends RefCounted
+class_name SfxBank
+
+## Центральный кэшируемый пул многовариантных CC0-звуков (sfx_v2).
+## Исключает повторение одного и того же сэмпла подряд и не делает лишних аллокаций в _process.
+
+const BASE_DIR := "res://assets/audio/sfx_v2/"
+
+const POOLS: Dictionary = {
+	# --- Оружие игрока ---
+	"shot_ak": [
+		BASE_DIR + "shot_ak_1.wav",
+		BASE_DIR + "shot_ak_2.wav",
+		BASE_DIR + "shot_ak_3.wav",
+		BASE_DIR + "shot_ak_4.wav",
+	],
+	"shot_revolver": [
+		BASE_DIR + "shot_revolver_1.wav",
+		BASE_DIR + "shot_revolver_2.wav",
+		BASE_DIR + "shot_revolver_3.wav",
+		BASE_DIR + "shot_revolver_4.wav",
+	],
+	"shot_shotgun": [
+		BASE_DIR + "shot_shotgun_1.wav",
+		BASE_DIR + "shot_shotgun_2.wav",
+		BASE_DIR + "shot_shotgun_3.wav",
+		BASE_DIR + "shot_shotgun_4.wav",
+	],
+	"shot_sniper": [
+		BASE_DIR + "shot_sniper_1.wav",
+		BASE_DIR + "shot_sniper_2.wav",
+		BASE_DIR + "shot_sniper_3.wav",
+		BASE_DIR + "shot_sniper_4.wav",
+	],
+	"shot_rpg": [
+		BASE_DIR + "shot_rpg_1.ogg",
+		BASE_DIR + "shot_rpg_2.ogg",
+	],
+	"shot_chainsaw": [
+		BASE_DIR + "shot_chainsaw_1.ogg",
+		BASE_DIR + "shot_chainsaw_2.wav",
+		BASE_DIR + "shot_chainsaw_3.wav",
+		BASE_DIR + "shot_chainsaw_4.wav",
+	],
+	"shot_crossbow": [
+		BASE_DIR + "shot_crossbow_1.ogg",
+		BASE_DIR + "shot_crossbow_2.ogg",
+		BASE_DIR + "shot_crossbow_3.ogg",
+	],
+	"shot_machete": [
+		BASE_DIR + "shot_machete_1.ogg",
+		BASE_DIR + "shot_machete_2.ogg",
+		BASE_DIR + "shot_machete_3.ogg",
+		BASE_DIR + "shot_machete_4.wav",
+	],
+
+	# --- Перезарядка, экипировка, гильзы ---
+	"reload_mag_out": [
+		BASE_DIR + "reload_mag_out_1.wav",
+		BASE_DIR + "reload_mag_out_2.wav",
+	],
+	"reload_mag_in": [
+		BASE_DIR + "reload_mag_in_1.ogg",
+		BASE_DIR + "reload_mag_in_2.ogg",
+	],
+	"reload_bolt": [
+		BASE_DIR + "reload_bolt_1.wav",
+		BASE_DIR + "reload_bolt_2.wav",
+	],
+	"reload_shell": [
+		BASE_DIR + "reload_shell_1.ogg",
+		BASE_DIR + "reload_shell_2.ogg",
+	],
+	"weapon_equip": [
+		BASE_DIR + "weapon_equip_1.ogg",
+		BASE_DIR + "weapon_equip_2.ogg",
+	],
+	"weapon_dry_fire": [
+		BASE_DIR + "weapon_dry_fire_1.ogg",
+	],
+	"shell_casing": [
+		BASE_DIR + "shell_casing_1.ogg",
+		BASE_DIR + "shell_casing_2.ogg",
+		BASE_DIR + "shell_casing_3.ogg",
+		BASE_DIR + "shell_casing_4.ogg",
+	],
+	"repair_wrench": [
+		BASE_DIR + "reload_bolt_1.wav",
+		BASE_DIR + "reload_mag_out_1.wav",
+		BASE_DIR + "metal_clang_1.ogg",
+	],
+
+	# --- Попадания и импакт ---
+	"hit_flesh": [
+		BASE_DIR + "hit_flesh_1.ogg",
+		BASE_DIR + "hit_flesh_2.ogg",
+		BASE_DIR + "hit_flesh_3.ogg",
+		BASE_DIR + "hit_flesh_4.ogg",
+		BASE_DIR + "hit_flesh_5.ogg",
+	],
+	"hit_blade_flesh": [
+		BASE_DIR + "hit_blade_flesh_1.ogg",
+		BASE_DIR + "hit_blade_flesh_2.ogg",
+		BASE_DIR + "hit_blade_flesh_3.ogg",
+	],
+	"hit_metal": [
+		BASE_DIR + "hit_metal_1.ogg",
+		BASE_DIR + "hit_metal_2.ogg",
+		BASE_DIR + "hit_metal_3.ogg",
+		BASE_DIR + "hit_metal_4.ogg",
+		BASE_DIR + "hit_metal_5.ogg",
+	],
+	"hit_ricochet": [
+		BASE_DIR + "hit_ricochet_1.ogg",
+		BASE_DIR + "hit_ricochet_2.ogg",
+		BASE_DIR + "hit_ricochet_3.ogg",
+		BASE_DIR + "hit_ricochet_4.ogg",
+	],
+	"hit_wood": [
+		BASE_DIR + "hit_wood_1.ogg",
+		BASE_DIR + "hit_wood_2.ogg",
+		BASE_DIR + "hit_wood_3.ogg",
+	],
+	"hit_arrow": [
+		BASE_DIR + "hit_arrow_1.ogg",
+		BASE_DIR + "hit_arrow_2.ogg",
+		BASE_DIR + "hit_arrow_3.ogg",
+	],
+
+	# --- Взрывы и гранаты ---
+	"explosion": [
+		BASE_DIR + "explosion_1.ogg",
+		BASE_DIR + "explosion_2.ogg",
+		BASE_DIR + "explosion_3.ogg",
+		BASE_DIR + "explosion_4.ogg",
+		BASE_DIR + "explosion_5.ogg",
+	],
+	"grenade_bounce": [
+		BASE_DIR + "grenade_bounce_1.ogg",
+		BASE_DIR + "grenade_bounce_2.ogg",
+	],
+
+	# --- Зомби, киборги, вражеское оружие ---
+	"zombie_groan": [
+		BASE_DIR + "zombie_groan_1.ogg",
+		BASE_DIR + "zombie_groan_2.ogg",
+		BASE_DIR + "zombie_groan_3.ogg",
+		BASE_DIR + "zombie_groan_4.ogg",
+		BASE_DIR + "zombie_groan_5.ogg",
+		BASE_DIR + "zombie_groan_6.ogg",
+	],
+	"zombie_bite": [
+		BASE_DIR + "zombie_bite_1.ogg",
+		BASE_DIR + "zombie_bite_2.ogg",
+		BASE_DIR + "zombie_bite_3.ogg",
+	],
+	"zombie_hurt": [
+		BASE_DIR + "zombie_hurt_1.ogg",
+		BASE_DIR + "zombie_hurt_2.ogg",
+		BASE_DIR + "zombie_hurt_3.ogg",
+		BASE_DIR + "zombie_hurt_4.ogg",
+	],
+	"zombie_die": [
+		BASE_DIR + "zombie_die_1.ogg",
+		BASE_DIR + "zombie_die_2.ogg",
+		BASE_DIR + "zombie_die_3.ogg",
+		BASE_DIR + "zombie_die_4.ogg",
+	],
+	"zombie_scream": [
+		BASE_DIR + "zombie_scream_1.ogg",
+		BASE_DIR + "zombie_scream_2.ogg",
+		BASE_DIR + "zombie_scream_3.ogg",
+		BASE_DIR + "zombie_scream_4.ogg",
+	],
+	"cyber_hydraulic": [
+		BASE_DIR + "cyber_hydraulic_1.ogg",
+		BASE_DIR + "cyber_hydraulic_2.ogg",
+		BASE_DIR + "cyber_hydraulic_3.ogg",
+		BASE_DIR + "cyber_hydraulic_4.ogg",
+	],
+	"cyber_chatter": [
+		BASE_DIR + "cyber_chatter_1.ogg",
+		BASE_DIR + "cyber_chatter_2.ogg",
+		BASE_DIR + "cyber_chatter_3.ogg",
+		BASE_DIR + "cyber_chatter_4.ogg",
+	],
+	"metal_clang": [
+		BASE_DIR + "metal_clang_1.ogg",
+		BASE_DIR + "metal_clang_2.ogg",
+		BASE_DIR + "metal_clang_3.ogg",
+	],
+	"metal_scrape": [
+		BASE_DIR + "metal_scrape_1.wav",
+		BASE_DIR + "metal_scrape_2.wav",
+		BASE_DIR + "metal_scrape_3.wav",
+	],
+	"enemy_rifle": [
+		BASE_DIR + "enemy_rifle_1.wav",
+		BASE_DIR + "enemy_rifle_2.wav",
+		BASE_DIR + "enemy_rifle_3.wav",
+		BASE_DIR + "enemy_rifle_4.wav",
+	],
+	"enemy_laser": [
+		BASE_DIR + "enemy_laser_1.ogg",
+		BASE_DIR + "enemy_laser_2.ogg",
+		BASE_DIR + "enemy_laser_3.ogg",
+		BASE_DIR + "enemy_laser_4.ogg",
+	],
+
+	# --- Шаги, караван, лагерь, пустыня ---
+	"step_sand": [
+		BASE_DIR + "step_sand_1.ogg",
+		BASE_DIR + "step_sand_2.ogg",
+		BASE_DIR + "step_sand_3.ogg",
+		BASE_DIR + "step_sand_4.ogg",
+	],
+	"wagon_creak": [
+		BASE_DIR + "wagon_creak_1.ogg",
+		BASE_DIR + "wagon_creak_2.ogg",
+		BASE_DIR + "wagon_creak_3.ogg",
+	],
+	"campfire_loop": [
+		BASE_DIR + "campfire_loop.ogg",
+	],
+	"generator_loop": [
+		BASE_DIR + "generator_loop.ogg",
+	],
+	"desert_wind_loop": [
+		BASE_DIR + "desert_wind_loop.ogg",
+	],
+	"desert_eerie_wind": [
+		BASE_DIR + "desert_eerie_wind.ogg",
+	],
+	"desert_distant": [
+		BASE_DIR + "desert_distant_1.ogg",
+		BASE_DIR + "desert_distant_2.ogg",
+		BASE_DIR + "desert_distant_3.ogg",
+	],
+}
+
+static var _cache: Dictionary = {}
+static var _last_idx: Dictionary = {}
+
+static func _resolve_bus() -> StringName:
+	if AudioServer.get_bus_index("Sfx") != -1:
+		return &"Sfx"
+	return &"Master"
+
+static func get_pool(key: String) -> Array[AudioStream]:
+	if _cache.has(key):
+		return _cache[key] as Array[AudioStream]
+	var arr: Array[AudioStream] = []
+	var paths: Array = POOLS.get(key, [])
+	for p in paths:
+		var path_str: String = str(p)
+		if ResourceLoader.exists(path_str):
+			var st := load(path_str) as AudioStream
+			if st:
+				arr.append(st)
+	_cache[key] = arr
+	return arr
+
+static func pick(key: String) -> AudioStream:
+	var pool := get_pool(key)
+	var n: int = pool.size()
+	if n == 0:
+		return null
+	if n == 1:
+		return pool[0]
+	var prev: int = int(_last_idx.get(key, -1))
+	var idx: int = randi() % n
+	if idx == prev:
+		idx = (idx + 1 + (randi() % (n - 1))) % n
+	_last_idx[key] = idx
+	return pool[idx]
+
+static func get_loop(key: String) -> AudioStream:
+	var pool := get_pool(key)
+	if pool.is_empty():
+		return null
+	var st := pool[0]
+	if st is AudioStreamOggVorbis:
+		(st as AudioStreamOggVorbis).loop = true
+	elif st is AudioStreamWAV:
+		var wav := st as AudioStreamWAV
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = int(wav.data.size() / 2)
+	return st
+
+static func play_3d(
+	tree: SceneTree,
+	key: String,
+	pos: Vector3,
+	volume_db: float = 0.0,
+	pitch_min: float = 0.94,
+	pitch_max: float = 1.06,
+	max_dist: float = 35.0,
+	unit_size: float = 6.0
+) -> AudioStreamPlayer3D:
+	if DisplayServer.get_name() == "headless" or tree == null or tree.root == null:
+		return null
+	var st := pick(key)
+	if st == null:
+		return null
+	var ap := AudioStreamPlayer3D.new()
+	ap.stream = st
+	ap.bus = _resolve_bus()
+	ap.volume_db = volume_db
+	ap.pitch_scale = randf_range(pitch_min, pitch_max)
+	ap.max_distance = max_dist
+	ap.unit_size = unit_size
+	tree.root.add_child(ap)
+	ap.global_position = pos
+	ap.play()
+	ap.finished.connect(ap.queue_free)
+	return ap
+
+static func play_2d(
+	tree: SceneTree,
+	key: String,
+	volume_db: float = 0.0,
+	pitch_min: float = 0.95,
+	pitch_max: float = 1.05
+) -> AudioStreamPlayer:
+	if DisplayServer.get_name() == "headless" or tree == null or tree.root == null:
+		return null
+	var st := pick(key)
+	if st == null:
+		return null
+	var ap := AudioStreamPlayer.new()
+	ap.stream = st
+	ap.bus = _resolve_bus()
+	ap.volume_db = volume_db
+	ap.pitch_scale = randf_range(pitch_min, pitch_max)
+	tree.root.add_child(ap)
+	ap.play()
+	ap.finished.connect(ap.queue_free)
+	return ap

@@ -162,10 +162,10 @@ func _update_sandstorm(delta: float) -> void:
 func _setup_desert_ambience() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var wind_res: AudioStream = null
-	if ResourceLoader.exists("res://assets/audio/sfx_desert_wind_loop.wav"):
+	var wind_res: AudioStream = SfxBank.get_loop("desert_eerie_wind")
+	if wind_res == null and ResourceLoader.exists("res://assets/audio/sfx_desert_wind_loop.wav"):
 		wind_res = load("res://assets/audio/sfx_desert_wind_loop.wav") as AudioStream
-	elif ResourceLoader.exists("res://assets/audio/sand_wind_howl.wav"):
+	elif wind_res == null and ResourceLoader.exists("res://assets/audio/sand_wind_howl.wav"):
 		wind_res = load("res://assets/audio/sand_wind_howl.wav") as AudioStream
 	if wind_res is AudioStreamWAV:
 		var wav := wind_res as AudioStreamWAV
@@ -177,32 +177,33 @@ func _setup_desert_ambience() -> void:
 		_wind_player.name = "DesertWindAmbience"
 		_wind_player.stream = wind_res
 		_wind_player.bus = "Master"
-		_wind_player.volume_db = -18.0
+		_wind_player.volume_db = -21.0
 		add_child(_wind_player)
 		_wind_player.play()
 
-	if ResourceLoader.exists("res://assets/audio/sfx_metal_scrape.wav"):
-		_creak_player = AudioStreamPlayer.new()
-		_creak_player.name = "DesertDistantCreak"
-		_creak_player.stream = load("res://assets/audio/sfx_metal_scrape.wav") as AudioStream
-		_creak_player.bus = "Master"
-		_creak_player.volume_db = -26.0
-		_creak_player.pitch_scale = 0.72
-		add_child(_creak_player)
+	_creak_player = AudioStreamPlayer.new()
+	_creak_player.name = "DesertDistantCreak"
+	_creak_player.bus = "Master"
+	_creak_player.volume_db = -23.0
+	add_child(_creak_player)
 
 func _update_desert_ambience(delta: float) -> void:
 	if _wind_player and is_instance_valid(_wind_player):
-		var target_db: float = lerpf(-19.0, -5.0, sandstorm_intensity)
+		var target_db: float = lerpf(-21.0, -6.5, sandstorm_intensity)
 		_wind_player.volume_db = lerpf(_wind_player.volume_db, target_db, minf(1.0, delta * 2.5))
-		_wind_player.pitch_scale = lerpf(0.92, 1.18, sandstorm_intensity)
+		_wind_player.pitch_scale = lerpf(0.92, 1.16, sandstorm_intensity)
 	if _creak_player and is_instance_valid(_creak_player):
 		_creak_timer -= delta
 		if _creak_timer <= 0.0:
-			_creak_timer = randf_range(22.0, 48.0)
+			_creak_timer = randf_range(20.0, 42.0)
 			if not _creak_player.playing:
-				_creak_player.pitch_scale = randf_range(0.62, 0.88)
-				_creak_player.volume_db = randf_range(-28.0, -21.0)
-				_creak_player.play()
+				var dist_key := "desert_distant" if randf() < 0.65 else "metal_scrape"
+				var dist_snd := SfxBank.pick(dist_key)
+				if dist_snd:
+					_creak_player.stream = dist_snd
+					_creak_player.pitch_scale = randf_range(0.68, 0.95)
+					_creak_player.volume_db = randf_range(-24.0, -18.0)
+					_creak_player.play()
 
 # =====================================================================
 # ПУБЛИЧНЫЕ МЕТОДЫ ДЛЯ HUD И ДРУГИХ СИСТЕМ

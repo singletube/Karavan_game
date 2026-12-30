@@ -1812,6 +1812,18 @@ func on_interact_completed(player: Node) -> void:
 	# --- 6. МАСТЕРСКАЯ ОРУЖЕЙНИКА ГАССАНА ---
 	var mechanic_pos := Vector3(8.5, 0.0, -3.5)
 	_spawn_outpost_glb(root, "outpost_workshop.glb", mechanic_pos, 0.0)
+	if DisplayServer.get_name() != "headless":
+		var gen_strm := SfxBank.get_loop("generator_loop")
+		if gen_strm:
+			var gen_audio := AudioStreamPlayer3D.new()
+			gen_audio.name = "WorkshopGeneratorAudio"
+			gen_audio.stream = gen_strm
+			gen_audio.max_distance = 15.0
+			gen_audio.unit_size = 3.0
+			gen_audio.volume_db = -16.0
+			gen_audio.autoplay = true
+			gen_audio.position = mechanic_pos + Vector3(2.2, 0.8, 0.0)
+			root.add_child(gen_audio)
 	var mc_col := CollisionShape3D.new()
 	var mc_box := BoxShape3D.new()
 	mc_box.size = Vector3(3.6, 0.95, 1.1)
@@ -2083,6 +2095,19 @@ static func _add_fire_fx(parent: Node3D, pos: Vector3, radius: float = 0.35) -> 
 	smoke.draw_pass_1 = qm
 	smoke.position = pos + Vector3(0.0, 0.25, 0.0)
 	parent.add_child(smoke)
+
+	if DisplayServer.get_name() != "headless":
+		var fire_strm := SfxBank.get_loop("campfire_loop")
+		if fire_strm:
+			var fire_audio := AudioStreamPlayer3D.new()
+			fire_audio.name = "CampfireAudio"
+			fire_audio.stream = fire_strm
+			fire_audio.max_distance = 16.0
+			fire_audio.unit_size = 3.5
+			fire_audio.volume_db = -10.0
+			fire_audio.autoplay = true
+			fire_audio.position = pos
+			parent.add_child(fire_audio)
 
 static func _add_electrical_sparks_fx(parent: Node3D, pos: Vector3) -> void:
 	var sp := GPUParticles3D.new()

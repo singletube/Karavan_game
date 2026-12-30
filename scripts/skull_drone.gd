@@ -81,7 +81,10 @@ func _ready() -> void:
 	hit_audio.name = "HitAudio"
 	hit_audio.max_distance = 35.0
 	hit_audio.volume_db = 0.0
-	if ResourceLoader.exists("res://assets/audio/reload_click.wav"):
+	var metal_hit := SfxBank.pick("hit_metal")
+	if metal_hit:
+		hit_audio.stream = metal_hit
+	elif ResourceLoader.exists("res://assets/audio/reload_click.wav"):
 		hit_audio.stream = load("res://assets/audio/reload_click.wav")
 	add_child(hit_audio)
 
@@ -379,18 +382,7 @@ func _detonate_on_impact() -> void:
 
 	if is_inside_tree() and world_root:
 		# 1. Звук взрыва при падении на песок
-		var boom_audio := AudioStreamPlayer3D.new()
-		boom_audio.name = "ExplosionAudio"
-		boom_audio.max_distance = 55.0
-		boom_audio.volume_db = 2.0
-		if ResourceLoader.exists("res://assets/audio/explosion.wav"):
-			boom_audio.stream = load("res://assets/audio/explosion.wav")
-		elif ResourceLoader.exists("res://assets/audio/explosion.mp3"):
-			boom_audio.stream = load("res://assets/audio/explosion.mp3")
-		world_root.add_child(boom_audio)
-		boom_audio.global_position = global_position
-		boom_audio.play()
-		boom_audio.finished.connect(boom_audio.queue_free)
+		SfxBank.play_3d(get_tree(), "explosion", global_position, 2.0, 0.85, 1.05, 55.0, 8.0)
 
 		# 2. Кратер на песке и тряска камеры рядом
 		var s_fx := get_node_or_null("/root/SandEffects")

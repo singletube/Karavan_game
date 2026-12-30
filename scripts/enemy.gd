@@ -37,18 +37,8 @@ var preferred_detour_sign  : float   = 1.0
 @onready var die_sound       : AudioStreamPlayer3D = $DieSound
 @onready var nav_agent       : NavigationAgent3D   = $NavigationAgent3D
 
-# --- Звуки зомби ---
-var snd_groan    : AudioStream = preload("res://assets/audio/sfx_zombie_groan.ogg")
-var snd_screamer : AudioStream = preload("res://assets/audio/sfx_zombie_screamer.ogg")
-var snd_acid     : AudioStream = preload("res://assets/audio/zombie_acid.wav")
-var snd_bite     : AudioStream = preload("res://assets/audio/sfx_zombie_bite.ogg")
-var snd_die      : AudioStream = preload("res://assets/audio/sfx_zombie_die.ogg")
-var snd_exp      : AudioStream = preload("res://assets/audio/sfx_explosion_new.ogg")
-var snd_cyber_servo  : AudioStream = preload("res://assets/audio/sfx_cyber_servo.wav")
-var snd_metal_scrape : AudioStream = preload("res://assets/audio/sfx_metal_scrape.wav")
-var snd_robot_chatter: AudioStream = preload("res://assets/audio/sfx_robot_chatter.ogg")
-var snd_enemy_rifle  : AudioStream = preload("res://assets/audio/sfx_enemy_rifle.wav")
-var snd_enemy_laser  : AudioStream = preload("res://assets/audio/sfx_enemy_laser.ogg")
+# --- Звуки зомби (основные пулы в SfxBank) ---
+var snd_acid         : AudioStream = preload("res://assets/audio/zombie_acid.wav")
 var _cyber_sfx_timer : float = randf_range(3.5, 9.5)
 var _strafe_sign     : float = 1.0 if randf() < 0.5 else -1.0
 
@@ -121,9 +111,9 @@ func _ready() -> void:
 	if nav_agent and not nav_agent.velocity_computed.is_connected(_on_velocity_computed):
 		nav_agent.velocity_computed.connect(_on_velocity_computed)
 	if die_sound:
-		die_sound.stream = snd_die
+		die_sound.stream = SfxBank.pick("zombie_die")
 	if hit_sound:
-		hit_sound.stream = snd_bite
+		hit_sound.stream = SfxBank.pick("zombie_bite")
 
 func _init_zombie_type() -> void:
 	if cyborg_model_3d:
@@ -271,10 +261,21 @@ func _physics_process(delta: float) -> void:
 		_cyber_sfx_timer = randf_range(4.5, 11.5)
 		if hit_sound and not hit_sound.playing and player and is_instance_valid(player) and global_position.distance_squared_to(player.global_position) < 900.0:
 			var roll_sfx: float = randf()
-			hit_sound.stream = snd_cyber_servo if roll_sfx < 0.38 else (snd_metal_scrape if roll_sfx < 0.72 else snd_robot_chatter)
-			hit_sound.pitch_scale = randf_range(0.84, 1.12)
-			hit_sound.volume_db = -9.0
-			hit_sound.play()
+			var key_sfx: String = "cyber_hydraulic"
+			if roll_sfx < 0.28:
+				key_sfx = "cyber_hydraulic"
+			elif roll_sfx < 0.54:
+				key_sfx = "cyber_chatter"
+			elif roll_sfx < 0.78:
+				key_sfx = "metal_scrape"
+			else:
+				key_sfx = "metal_clang"
+			var st_cyber := SfxBank.pick(key_sfx)
+			if st_cyber:
+				hit_sound.stream = st_cyber
+				hit_sound.pitch_scale = randf_range(0.84, 1.12)
+				hit_sound.volume_db = -9.0
+				hit_sound.play()
 
 	_apply_gravity(delta)
 	_update_target_and_state()
@@ -676,10 +677,12 @@ func _run_rifle_burst() -> void:
 		if cyborg_model_3d and cyborg_model_3d.has_method("flash_weapon_muzzle"):
 			cyborg_model_3d.flash_weapon_muzzle(Color(1.0, 0.65, 0.18), 4.2, 0.06)
 		if hit_sound:
-			hit_sound.stream = snd_enemy_rifle
-			hit_sound.pitch_scale = randf_range(0.92, 1.08)
-			hit_sound.volume_db = -5.0
-			hit_sound.play()
+			var rifle_snd := SfxBank.pick("enemy_rifle")
+			if rifle_snd:
+				hit_sound.stream = rifle_snd
+				hit_sound.pitch_scale = randf_range(0.92, 1.08)
+				hit_sound.volume_db = -5.0
+				hit_sound.play()
 
 		var space := get_world_3d().direct_space_state
 		var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * 32.0)
@@ -722,13 +725,12 @@ func _fire_laser_after_telegraph(aim_point: Vector3) -> void:
 	if cyborg_model_3d and cyborg_model_3d.has_method("flash_weapon_muzzle"):
 		cyborg_model_3d.flash_weapon_muzzle(Color(0.12, 0.88, 1.0), 6.2, 0.14)
 	if hit_sound:
-		hit_sound.stream = snd_enemy_laser
-		hit_sound.pitch_scale = randf_range(0.94, 1.06)
-		hit_sound.volume_db = -3.0
-		hit_sound.play()
-		hit_sound.pitch_scale = 1.45
-		hit_sound.volume_db = -4.0
-		hit_sound.play()
+		var laser_snd := SfxBank.pick("enemy_laser")
+		if laser_snd:
+			hit_sound.stream = laser_snd
+			hit_sound.pitch_scale = randf_range(0.92, 1.08)
+			hit_sound.volume_db = -3.0
+			hit_sound.play()
 
 	var space := get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * 38.0)
@@ -786,9 +788,12 @@ static var _jugg_slam_mesh: SphereMesh = null
 
 func _attack_juggernaut() -> void:
 	if hit_sound:
-		hit_sound.stream = snd_screamer
-		hit_sound.pitch_scale = 0.55
-		hit_sound.play()
+		var roar_snd := SfxBank.pick("zombie_scream")
+		if roar_snd:
+			hit_sound.stream = roar_snd
+			hit_sound.pitch_scale = randf_range(0.55, 0.72)
+			hit_sound.volume_db = 1.0
+			hit_sound.play()
 	var slam_r: float = 4.2
 	for p in get_tree().get_nodes_in_group("player"):
 		if p is Node3D and is_instance_valid(p) and not (p.get("is_dead") == true):
@@ -838,8 +843,12 @@ func _attack_juggernaut() -> void:
 
 func _attack_melee() -> void:
 	if hit_sound:
-		hit_sound.stream = snd_bite
-		hit_sound.play()
+		var bite_snd := SfxBank.pick("zombie_bite")
+		if bite_snd:
+			hit_sound.stream = bite_snd
+			hit_sound.pitch_scale = randf_range(0.88, 1.12)
+			hit_sound.volume_db = -2.0
+			hit_sound.play()
 	if player and is_instance_valid(player) and player.has_method("take_damage"):
 		var reach_bonus: float = 3.6 if player.is_in_group("caravan") else 0.8
 		var dist: float = global_position.distance_to(player.global_position)
@@ -862,8 +871,12 @@ func _attack_spitter() -> void:
 func _attack_screamer() -> void:
 	# АОЕ звуковая волна: урон всем игрокам и каравану в радиусе досягаемости
 	if hit_sound:
-		hit_sound.stream = snd_screamer
-		hit_sound.play()
+		var scr_snd := SfxBank.pick("zombie_scream")
+		if scr_snd:
+			hit_sound.stream = scr_snd
+			hit_sound.pitch_scale = randf_range(0.95, 1.12)
+			hit_sound.volume_db = 0.0
+			hit_sound.play()
 	var players: Array = get_tree().get_nodes_in_group("player")
 	for p: Node in players:
 		if p is Node3D and is_instance_valid(p) and not (p.get("is_dead") == true):
@@ -888,9 +901,8 @@ func _get_sand_fx() -> Node:
 
 func _attack_exploder() -> void:
 	# Самоубийственный взрыв: наносит урон всем игрокам, каравану и другим зомби в радиусе 6.0, затем погибает
-	if die_sound:
-		die_sound.stream = snd_exp
-		die_sound.play()
+	if is_inside_tree():
+		SfxBank.play_3d(get_tree(), "explosion", global_position, 3.0, 0.88, 1.06, 65.0, 10.0)
 	var exp_radius: float = 6.0
 	var players: Array = get_tree().get_nodes_in_group("player")
 	for p: Node in players:
@@ -1023,9 +1035,12 @@ func wake_up(alert_allies: bool = true) -> void:
 	if cyborg_model_3d and cyborg_model_3d.has_method("play_wake_up"):
 		cyborg_model_3d.play_wake_up()
 	if hit_sound:
-		hit_sound.stream = snd_groan
-		hit_sound.pitch_scale = randf_range(0.75, 0.95)
-		hit_sound.play()
+		var gr_snd := SfxBank.pick("zombie_groan")
+		if gr_snd:
+			hit_sound.stream = gr_snd
+			hit_sound.pitch_scale = randf_range(0.75, 0.98)
+			hit_sound.volume_db = -2.0
+			hit_sound.play()
 	if alert_allies and is_inside_tree():
 		for e in get_tree().get_nodes_in_group("enemy"):
 			if e != self and is_instance_valid(e) and (e.get("is_dormant") == true or e.get("is_buried") == true):
@@ -1246,7 +1261,14 @@ func _play_hit_flinch(hit_direction: Vector3, hit_position: Vector3, is_headshot
 		s_fx.add_blood_splatter(global_position, hit_direction)
 
 	if hit_sound and not hit_sound.playing:
-		hit_sound.play()
+		var hurt_snd := SfxBank.pick("zombie_hurt")
+		if hurt_snd:
+			hit_sound.stream = hurt_snd
+			hit_sound.pitch_scale = randf_range(0.86, 1.12)
+			hit_sound.volume_db = -3.0
+			hit_sound.play()
+	if randf() < 0.45 and is_inside_tree():
+		SfxBank.play_3d(get_tree(), "cyber_hydraulic" if randf() < 0.55 else "metal_clang", global_position + Vector3(0.0, 1.0, 0.0), -8.0, 0.90, 1.15, 22.0)
 
 func hitscan_hit(damage: float, hit_direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO, weapon_name: String = "") -> bool:
 	return take_damage(int(damage), hit_direction, hit_position, weapon_name)
@@ -1517,6 +1539,10 @@ func _die() -> void:
 				s_fx.add_blood_splatter(global_position + Vector3(cos(ang) * 1.4, 0.0, sin(ang) * 1.4), _last_hit_dir, 1.4)
 
 	if die_sound:
+		var d_snd := SfxBank.pick("zombie_die")
+		if d_snd:
+			die_sound.stream = d_snd
+		die_sound.pitch_scale = randf_range(0.85, 1.08)
 		die_sound.play()
 
 	sprite.frame = FRAME_DIE1

@@ -8,12 +8,36 @@ var _jam_timer: float = 0.0
 
 @onready var weapon_manager : Node3D = %WeaponManager
 
+func _get_weapon_shot_key(w_name: String) -> String:
+	match w_name:
+		"Pistol":
+			return "shot_revolver"
+		"AssaultRifle":
+			return "shot_ak"
+		"Shotgun":
+			return "shot_shotgun"
+		"SniperRifle":
+			return "shot_sniper"
+		"RocketLauncher":
+			return "shot_rpg"
+		"Chainsaw":
+			return "shot_chainsaw"
+		"Crossbow":
+			return "shot_crossbow"
+		"Machete":
+			return "shot_machete"
+		_:
+			return "shot_ak"
+
 func _trigger_weapon_jam(is_broken: bool) -> void:
 	var now: float = Time.get_ticks_msec() / 1000.0
 	if now - _jam_timer < 0.45:
 		return
 	_jam_timer = now
-	weapon_manager.weapon_sound_management(preload("res://assets/audio/reload_click.wav"), 1.7)
+	var jam_snd := SfxBank.pick("weapon_dry_fire")
+	if jam_snd == null:
+		jam_snd = preload("res://assets/audio/reload_click.wav")
+	weapon_manager.weapon_sound_management(jam_snd, randf_range(0.92, 1.08))
 	if weapon_manager.hud and weapon_manager.hud.has_method("show_toast"):
 		var msg := "⚠️ ОРУЖИЕ СЛОМАНО! [T] ПОЧИНИТЬ (1 ЗАПЧ.)" if is_broken else "⚠️ КЛИН! ОРУЖИЕ ИЗНОШЕНО — [T] ПОЧИНИТЬ"
 		weapon_manager.hud.show_toast(msg, Color(1.0, 0.35, 0.25))
@@ -33,7 +57,10 @@ func _trigger_dry_fire_out_of_ammo() -> void:
 	_dry_fire_timer = now
 	if weapon_manager.hud and weapon_manager.hud.has_method("show_out_of_ammo_meme"):
 		weapon_manager.hud.show_out_of_ammo_meme()
-	weapon_manager.weapon_sound_management(preload("res://assets/audio/reload_click.wav"), 1.4)
+	var dry_snd := SfxBank.pick("weapon_dry_fire")
+	if dry_snd == null:
+		dry_snd = preload("res://assets/audio/reload_click.wav")
+	weapon_manager.weapon_sound_management(dry_snd, randf_range(0.95, 1.08))
 
 func get_current_weapon(current_weapon_ref : WeaponSlot) -> void:
 	#get current weapon resources
@@ -87,7 +114,12 @@ func shoot() -> void:
 			var can_fire_step: bool = is_inf_ammo or (current_weapon.resources.weapon_name == "Machete") or ((current_weapon.resources.total_ammo_in_mag > 0 and current_weapon.resources.total_ammo_in_mag >= current_weapon.resources.nb_proj_shots_at_same_time) or (current_weapon.resources.all_ammo_in_mag and weapon_manager.ammo_manager.ammo_dict[current_weapon.resources.ammo_type] > 0 and weapon_manager.ammo_manager.ammo_dict[current_weapon.resources.ammo_type] >= current_weapon.resources.nb_proj_shots_at_same_time))
 			if can_fire_step:
 				
-				weapon_manager.weapon_sound_management(current_weapon.resources.shoot_sound, current_weapon.resources.shoot_sound_speed)
+				var wn_shot: String = current_weapon.resources.weapon_name
+				var shot_snd: AudioStream = SfxBank.pick(_get_weapon_shot_key(wn_shot))
+				if shot_snd == null:
+					shot_snd = current_weapon.resources.shoot_sound
+				var p_jit: float = randf_range(0.97, 1.03) if wn_shot == "Chainsaw" else randf_range(0.95, 1.05)
+				weapon_manager.weapon_sound_management(shot_snd, current_weapon.resources.shoot_sound_speed * p_jit)
 				weapon_manager.anim_manager.play_animation("ShootAnim%s" % current_weapon.resources.weapon_name, current_weapon.resources.shoot_anim_speed, true)
 				if weapon_manager.has_method("flash_muzzle_light") and current_weapon.resources.show_muzzle_flash:
 					weapon_manager.flash_muzzle_light()
@@ -285,7 +317,13 @@ func hitscan_shot(point_of_collision_hitscan : Vector3) -> void:
 					weapon_manager.hud.add_screen_blood_splatter(randi_range(2, 4))
 
 		if hit_enemy:
-			_play_impact_sound(hit.position, false)
+			var wn_hit: String = current_weapon.resources.weapon_name
+			var hit_kind: String = "flesh"
+			if wn_hit == "Machete" or wn_hit == "Chainsaw":
+				hit_kind = "blade_flesh"
+			elif wn_hit == "Crossbow":
+				hit_kind = "arrow"
+			_play_impact_sound(hit.position, hit_kind)
 			if was_headshot:
 				if weapon_manager.hud and weapon_manager.hud.has_method("show_headshot_feedback"):
 					weapon_manager.hud.show_headshot_feedback()
@@ -299,39 +337,37 @@ func hitscan_shot(point_of_collision_hitscan : Vector3) -> void:
 		(collider as Node).call("hitscan_hit", current_weapon.resources.damage_per_proj * dropoff / 6.0, direction, hit.position)
 	if not (collider is Node and ((collider as Node).is_in_group("Enemies") or (collider as Node).is_in_group("EnemiesHead"))):
 		weapon_manager.display_bullet_hole(hit.position, hit.normal)
+		var is_metal := (collider is Node and ((collider as Node).is_in_group("HitableObjects") or (collider as Node).is_in_group("caravan")))
 		if not is_melee:
-			var is_metal := (collider is Node and ((collider as Node).is_in_group("HitableObjects") or (collider as Node).is_in_group("caravan")))
 			SandEffects.spawn_bullet_impact(hit.position, hit.normal, is_metal)
-			if is_metal:
-				_play_impact_sound(hit.position, true)
+			_play_impact_sound(hit.position, "metal" if is_metal else "world")
+		elif is_metal:
+			_play_impact_sound(hit.position, "metal")
 
-var _snd_hit_flesh: AudioStream = null
-var _snd_hit_metal: AudioStream = null
 var _impact_snd_cd: float = 0.0
 
-func _play_impact_sound(pos: Vector3, is_metal: bool) -> void:
-	if not is_inside_tree():
+func _play_impact_sound(pos: Vector3, surface_kind: String) -> void:
+	if not is_inside_tree() or DisplayServer.get_name() == "headless":
 		return
 	var now: float = Time.get_ticks_msec() * 0.001
 	if now < _impact_snd_cd:
 		return
 	_impact_snd_cd = now + 0.055
-	if _snd_hit_flesh == null and ResourceLoader.exists("res://assets/audio/sfx_hit_flesh.ogg"):
-		_snd_hit_flesh = load("res://assets/audio/sfx_hit_flesh.ogg") as AudioStream
-	if _snd_hit_metal == null and ResourceLoader.exists("res://assets/audio/sfx_hit_metal.ogg"):
-		_snd_hit_metal = load("res://assets/audio/sfx_hit_metal.ogg") as AudioStream
-	var strm: AudioStream = _snd_hit_metal if is_metal else _snd_hit_flesh
-	if strm == null:
-		return
-	var ap := AudioStreamPlayer3D.new()
-	ap.stream = strm
-	ap.max_distance = 32.0
-	ap.volume_db = -4.0 if is_metal else -2.0
-	ap.pitch_scale = randf_range(0.88, 1.14)
-	get_tree().root.add_child(ap)
-	ap.global_position = pos
-	ap.play()
-	ap.finished.connect(ap.queue_free)
+	match surface_kind:
+		"blade_flesh":
+			SfxBank.play_3d(get_tree(), "hit_blade_flesh", pos, -1.5, 0.90, 1.12, 30.0)
+		"arrow":
+			SfxBank.play_3d(get_tree(), "hit_arrow", pos, -2.0, 0.90, 1.12, 30.0)
+		"metal":
+			SfxBank.play_3d(get_tree(), "hit_metal", pos, -3.5, 0.88, 1.14, 34.0)
+			if randf() < 0.35:
+				SfxBank.play_3d(get_tree(), "hit_ricochet", pos, -6.0, 0.92, 1.14, 34.0)
+		"world":
+			SfxBank.play_3d(get_tree(), "hit_wood", pos, -7.5, 0.85, 1.15, 26.0)
+			if randf() < 0.25:
+				SfxBank.play_3d(get_tree(), "hit_ricochet", pos, -10.0, 0.92, 1.15, 28.0)
+		_:
+			SfxBank.play_3d(get_tree(), "hit_flesh", pos, -1.5, 0.88, 1.14, 32.0)
 
 static var _chainsaw_blood_pmat: ParticleProcessMaterial = null
 static var _chainsaw_blood_mesh: SphereMesh = null

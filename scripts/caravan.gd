@@ -45,7 +45,8 @@ const MIN_DAMAGE_INTERVAL: float = 0.18 # Кулдаун между тиками
 @onready var hit_sound: AudioStreamPlayer3D = $HitSound
 @onready var break_sound: AudioStreamPlayer3D = $BreakSound
 
-var snd_wood_hit: AudioStream = preload("res://assets/audio/shoot_revolver.mp3")
+var _creak_audio: AudioStreamPlayer3D = null
+var _wagon_creak_timer: float = randf_range(4.0, 8.0)
 
 func _get_sand_effects() -> Node:
 	return get_node_or_null("/root/SandEffects")
@@ -76,8 +77,13 @@ func _ready() -> void:
 	health_changed.emit(health, max_health)
 	contract_changed.emit(active_contract)
 
-	if hit_sound and snd_wood_hit:
-		hit_sound.stream = snd_wood_hit
+	if DisplayServer.get_name() != "headless":
+		_creak_audio = AudioStreamPlayer3D.new()
+		_creak_audio.name = "WagonCreakAudio"
+		_creak_audio.max_distance = 22.0
+		_creak_audio.unit_size = 4.0
+		_creak_audio.volume_db = -14.0
+		add_child(_creak_audio)
 
 func get_max_health() -> int:
 	return max_health
@@ -353,6 +359,16 @@ func _physics_process(delta: float) -> void:
 
 	walk_phase += delta * (current_move_speed * 1.5)
 
+	if _creak_audio and not _creak_audio.playing:
+		_wagon_creak_timer -= delta
+		if _wagon_creak_timer <= 0.0:
+			_wagon_creak_timer = randf_range(5.5, 11.5)
+			var creak_snd := SfxBank.pick("wagon_creak")
+			if creak_snd:
+				_creak_audio.stream = creak_snd
+				_creak_audio.pitch_scale = randf_range(0.85, 1.08)
+				_creak_audio.play()
+
 	# 1. Следы колес повозки на песке (каждые 0.85м пути)
 	track_dist += current_move_speed * delta
 	var se := _get_sand_effects()
@@ -470,7 +486,10 @@ func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_positio
 	_spawn_wood_splinters(hit_position if hit_position != Vector3.ZERO else global_position + Vector3(0.0, 1.0, 0.0), hit_direction)
 
 	if hit_sound and not hit_sound.playing:
-		hit_sound.pitch_scale = randf_range(0.65, 0.85)
+		var hit_snd := SfxBank.pick("hit_metal" if armor_level >= 1 else "hit_wood")
+		if hit_snd:
+			hit_sound.stream = hit_snd
+		hit_sound.pitch_scale = randf_range(0.82, 1.04)
 		hit_sound.play()
 
 	if is_inside_tree():

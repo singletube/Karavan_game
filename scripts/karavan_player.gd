@@ -378,9 +378,7 @@ func try_repair_current_weapon() -> void:
 		return
 	if manager.repair_current_weapon(55.0):
 		spend_parts(1)
-		var snd := load("res://assets/audio/reload_click.wav") as AudioStream
-		if snd:
-			manager.weapon_sound_management(snd, 1.2)
+		SfxBank.play_2d(get_tree(), "repair_wrench", -3.0, 0.92, 1.08)
 		var pct := int(round(res.get_durability_ratio() * 100.0))
 		notify_hud("🔧 ОРУЖИЕ ПОЧИНЕНО (%d%%)" % pct, Color(0.45, 0.95, 0.55))
 
@@ -400,6 +398,7 @@ func try_repair_caravan_field() -> void:
 		notify_hud("Нужно 2 запчасти для ремонта каравана", Color(1.0, 0.40, 0.30))
 		return
 	spend_parts(2)
+	SfxBank.play_2d(get_tree(), "repair_wrench", -3.0, 0.88, 1.04)
 	if caravan.has_method("heal_caravan"):
 		caravan.heal_caravan(150)
 	else:
@@ -953,13 +952,19 @@ func _build_kick_audio() -> void:
 	add_child(_kick_hit_audio_player)
 
 func _play_kick_whoosh() -> void:
+	var w_snd := SfxBank.pick("shot_machete")
 	if _kick_audio_player:
-		_kick_audio_player.pitch_scale = randf_range(0.92, 1.08)
+		if w_snd:
+			_kick_audio_player.stream = w_snd
+		_kick_audio_player.pitch_scale = randf_range(0.88, 1.04)
 		_kick_audio_player.play()
 
 func _play_kick_hit() -> void:
+	var h_snd := SfxBank.pick("hit_flesh")
 	if _kick_hit_audio_player:
-		_kick_hit_audio_player.pitch_scale = randf_range(0.95, 1.05)
+		if h_snd:
+			_kick_hit_audio_player.stream = h_snd
+		_kick_hit_audio_player.pitch_scale = randf_range(0.86, 1.02)
 		_kick_hit_audio_player.play()
 
 static func _create_kick_whoosh_stream() -> AudioStreamWAV:

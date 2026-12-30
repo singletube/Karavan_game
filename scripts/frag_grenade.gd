@@ -12,6 +12,7 @@ var thrower: Node = null
 
 var _detonated: bool = false
 var _blink_timer: float = 0.0
+var _bounce_sfx_cd: float = 0.0
 var _led_mat: StandardMaterial3D = null
 var _led_light: OmniLight3D = null
 
@@ -144,11 +145,17 @@ func _physics_process(delta: float) -> void:
 	if _led_mat:
 		_led_mat.emission_energy_multiplier = 4.5 if blink_on else 0.4
 
+	if _bounce_sfx_cd > 0.0:
+		_bounce_sfx_cd -= delta
+
 	# Защита от провала под дюны
 	var gh: float = DesertGenerator.get_height(global_position.x, global_position.z) + 0.14
 	if global_position.y < gh:
 		global_position.y = gh
 		if linear_velocity.y < 0.0:
+			if absf(linear_velocity.y) > 1.8 and _bounce_sfx_cd <= 0.0:
+				_bounce_sfx_cd = 0.16
+				SfxBank.play_3d(get_tree(), "grenade_bounce", global_position, -5.0, 0.90, 1.15, 22.0)
 			linear_velocity.y = absf(linear_velocity.y) * 0.32
 			linear_velocity.x *= 0.65
 			linear_velocity.z *= 0.65
@@ -166,15 +173,8 @@ func detonate() -> void:
 	var pos := global_position
 
 	# 1. Звук взрыва
-	if root_node and ResourceLoader.exists("res://assets/audio/explosion.wav"):
-		var ap := AudioStreamPlayer3D.new()
-		ap.stream = load("res://assets/audio/explosion.wav")
-		ap.max_distance = 65.0
-		ap.volume_db = 4.0
-		root_node.add_child(ap)
-		ap.global_position = pos
-		ap.play()
-		ap.finished.connect(ap.queue_free)
+	if tree:
+		SfxBank.play_3d(tree, "explosion", pos, 4.5, 0.88, 1.06, 75.0, 12.0)
 
 	# 2. Кратер и гарь на песке
 	var s_fx := get_node_or_null("/root/SandEffects")

@@ -138,6 +138,7 @@ var _reload_shell_base_rot: Dictionary = {} # WeaponSlot -> Vector3
 var _right_grips: Dictionary = {}   # WeaponSlot -> Node3D
 var _left_grips: Dictionary = {}    # WeaponSlot -> Node3D
 var _base_fov: float = 90.0
+var _shell_sfx_cd: float = 0.0
 
 @export_group("Keybind variables")
 var shoot_action : StringName
@@ -529,6 +530,20 @@ func spawn_revolver_spent_shells() -> void:
 			shell.rotation += spin * dt
 		, 0.0, 1.0, 0.45)
 		tw.tween_callback(func(): if is_instance_valid(shell): shell.queue_free())
+	_schedule_shell_casing_sfx(0.38)
+
+func _schedule_shell_casing_sfx(delay_sec: float) -> void:
+	if DisplayServer.get_name() == "headless" or not is_inside_tree():
+		return
+	var now: float = Time.get_ticks_msec() * 0.001
+	if now < _shell_sfx_cd:
+		return
+	_shell_sfx_cd = now + 0.11
+	var t := get_tree().create_timer(delay_sec)
+	t.timeout.connect(func():
+		if is_inside_tree():
+			SfxBank.play_2d(get_tree(), "shell_casing", -13.0, 0.92, 1.15)
+	)
 
 func spawn_ejected_shell() -> void:
 	if not current_weapon or not current_weapon.resources:
@@ -580,6 +595,7 @@ func spawn_ejected_shell() -> void:
 		shell.rotation += spin * dt
 	, 0.0, 1.0, 0.52)
 	tw.chain().tween_callback(func(): if is_instance_valid(shell): shell.queue_free())
+	_schedule_shell_casing_sfx(0.42)
 
 func add_ammo(percent: float = 0.5) -> void:
 	if ammo_manager and ammo_manager.has_method("refill_ammo"):
@@ -649,7 +665,10 @@ func enter_weapon(next_weapon : int) -> void:
 	reload_manager.get_current_weapon(current_weapon)
 	anim_manager.get_current_weapon(current_weapon)
 
-	if current_weapon.resources.equip_sound:
+	var eq_snd := SfxBank.pick("weapon_equip")
+	if eq_snd:
+		await weapon_sound_management(eq_snd, randf_range(0.94, 1.08), -4.0)
+	elif current_weapon.resources.equip_sound:
 		await weapon_sound_management(current_weapon.resources.equip_sound, current_weapon.resources.equip_sound_speed)
 
 	anim_manager.play_animation("EquipAnim%s" % current_weapon.resources.weapon_name, 1.0, false)
@@ -730,7 +749,7 @@ func display_bullet_hole(collider_point : Vector3, collider_normal : Vector3) ->
 	bullet_decal_instance.look_at(collider_point - collider_normal, Vector3.UP)
 	bullet_decal_instance.rotate_object_local(Vector3(1.0, 0.0, 0.0), 90)
 
-func weapon_sound_management(sound_name : AudioStream, sound_speed : float) -> void:
+func weapon_sound_management(sound_name : AudioStream, sound_speed : float, volume_db: float = 0.0) -> void:
 	if not sound_name:
 		return
 	var audio_ins : AudioStreamPlayer3D = audio_manager.instantiate()
@@ -739,6 +758,7 @@ func weapon_sound_management(sound_name : AudioStream, sound_speed : float) -> v
 	if audio_ins.is_inside_tree() and current_weapon and current_weapon.attack_point:
 		audio_ins.global_transform = current_weapon.attack_point.global_transform
 		audio_ins.bus = "Master"
+		audio_ins.volume_db = volume_db
 		audio_ins.pitch_scale = sound_speed
 		audio_ins.stream = sound_name
 		audio_ins.play()

@@ -64,7 +64,8 @@ func _init_resources() -> void:
 
 	if ResourceLoader.exists("res://assets/audio/step_sand.wav"):
 		snd_step = load("res://assets/audio/step_sand.wav") as AudioStream
-	if ResourceLoader.exists("res://assets/audio/sand_wind_howl.wav"):
+	snd_wind = SfxBank.get_loop("desert_wind_loop")
+	if snd_wind == null and ResourceLoader.exists("res://assets/audio/sand_wind_howl.wav"):
 		snd_wind = load("res://assets/audio/sand_wind_howl.wav") as AudioStream
 
 	_tracer_mat = StandardMaterial3D.new()
@@ -122,12 +123,12 @@ func _setup_step_audio() -> void:
 		add_child(sp)
 		step_players.append(sp)
 
-	if snd_wind:
+	if snd_wind and DisplayServer.get_name() != "headless":
 		wind_audio = AudioStreamPlayer.new()
 		wind_audio.name = "DesertWindAudio"
 		wind_audio.stream = snd_wind
 		wind_audio.bus = "Master"
-		wind_audio.volume_db = -22.0
+		wind_audio.volume_db = -20.0
 		wind_audio.finished.connect(func():
 			if is_instance_valid(wind_audio) and wind_audio.stream:
 				wind_audio.play()
@@ -374,10 +375,16 @@ func add_bootprint(pos: Vector3, forward_dir: Vector3, is_left: bool) -> void:
 	_register_decal(dec, 20.0)
 
 func play_sand_step(pos: Vector3, is_local_player: bool = false) -> void:
-	if not snd_step:
+	if DisplayServer.get_name() == "headless":
+		return
+	var step_snd := SfxBank.pick("step_sand")
+	if step_snd == null:
+		step_snd = snd_step
+	if step_snd == null:
 		return
 	if is_local_player and local_step_player:
-		local_step_player.pitch_scale = randf_range(0.92, 1.08)
+		local_step_player.stream = step_snd
+		local_step_player.pitch_scale = randf_range(0.88, 1.14)
 		local_step_player.play()
 		return
 
@@ -386,8 +393,9 @@ func play_sand_step(pos: Vector3, is_local_player: bool = false) -> void:
 	var player: AudioStreamPlayer3D = step_players[step_player_idx]
 	step_player_idx = (step_player_idx + 1) % step_players.size()
 	if is_instance_valid(player):
+		player.stream = step_snd
 		player.global_position = pos
-		player.pitch_scale = randf_range(0.90, 1.10)
+		player.pitch_scale = randf_range(0.88, 1.14)
 		player.play()
 
 # =========================================================================
