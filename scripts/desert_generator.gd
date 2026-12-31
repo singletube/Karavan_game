@@ -46,6 +46,9 @@ var mat_rock_dark         : StandardMaterial3D
 var mat_canyon_terrain    : StandardMaterial3D
 var mat_toxic_terrain     : StandardMaterial3D
 
+const DesertScenery3D = preload("res://scripts/desert_scenery_3d.gd")
+const DungeonLoot3D = preload("res://scripts/dungeon_loot_3d.gd")
+
 static var instance: DesertGenerator = null
 
 func _enter_tree() -> void:
@@ -72,14 +75,25 @@ static func get_normal(wx: float, wz: float) -> Vector3:
 		return instance.get_terrain_normal(wx, wz)
 	return Vector3.UP
 
+func get_biome_at_z(wz: float) -> String:
+	var cyc: float = wz if wz >= -2400.0 else -fposmod(-wz, 2400.0)
+	if cyc <= -550.0 and cyc >= -1250.0:
+		return "red_canyon"
+	elif cyc < -1250.0 and cyc >= -1850.0:
+		return "ash_wasteland"
+	elif cyc < -1850.0:
+		return "salt_flats"
+	return "golden_dunes"
+
 # =========================================================================
 # ВЫСОТА И РЕЛЬЕФ ПУСТЫНИ (PROCEDURAL DUNES & ELEVATION)
 # =========================================================================
 func get_raw_terrain_height(wx: float, wz: float) -> float:
 	var seed_f: float = float(world_seed % 10000) * 0.05
 
-	# 1. Основной равномерный и пологий рельеф песчаных барханов (gentle rolling dunes)
-	var ang: float = deg_to_rad(28.0)
+	# 1. Основной равномерный и пологий рельеф песчаных барханов (сид-вариативный угол ветра)
+	var wind_deg: float = 15.0 + float(world_seed % 60)
+	var ang: float = deg_to_rad(wind_deg)
 	var wind_u: float = wx * cos(ang) + wz * sin(ang)
 	var wind_v: float = -wx * sin(ang) + wz * cos(ang)
 
@@ -108,9 +122,18 @@ func get_raw_terrain_height(wx: float, wz: float) -> float:
 
 	var wild_h: float = gentle_dunes + big_mountain
 
+	# Пересохшие русла рек (вади / wadis), пересекающие пустыню
+	var wadi_curve: float = sin(wz * 0.011 + seed_f * 1.4) * 32.0 + wx * 0.35
+	var wadi_band: float = absf(sin(wadi_curve * 0.045 + seed_f))
+	if wadi_band < 0.18 and absf(wx) > 8.0:
+		var w_depth: float = (1.0 - wadi_band / 0.18)
+		wild_h -= w_depth * w_depth * 1.85
+
+	var cyc_z: float = wz if wz >= -2400.0 else -fposmod(-wz, 2400.0)
+
 	# А. Красный Каньон (Z от -550м до -1250м): плавные естественные террасы без угловатых ступенек
-	if wz <= -550.0 and wz >= -1250.0:
-		var canyon_blend: float = clampf((-550.0 - wz) / 80.0, 0.0, 1.0) * clampf((wz - (-1250.0)) / 80.0, 0.0, 1.0)
+	if cyc_z <= -550.0 and cyc_z >= -1250.0:
+		var canyon_blend: float = clampf((-550.0 - cyc_z) / 80.0, 0.0, 1.0) * clampf((cyc_z - (-1250.0)) / 80.0, 0.0, 1.0)
 		if absf(wx) > 9.0:
 			var cliff_t: float = clampf((absf(wx) - 9.0) / 22.0, 0.0, 1.0)
 			var smooth_terrace: float = cliff_t * cliff_t * (3.0 - 2.0 * cliff_t)
@@ -119,12 +142,17 @@ func get_raw_terrain_height(wx: float, wz: float) -> float:
 			wild_h += canyon_wall
 
 	# Б. Токсичная Кибер-Пустошь (Z от -1250м до -1850м): кислотные провалы, радиоактивные кратеры
-	if wz <= -1250.0 and wz >= -1850.0:
-		var toxic_blend: float = clampf((-1250.0 - wz) / 80.0, 0.0, 1.0) * clampf((wz - (-1850.0)) / 80.0, 0.0, 1.0)
+	if cyc_z <= -1250.0 and cyc_z >= -1850.0:
+		var toxic_blend: float = clampf((-1250.0 - cyc_z) / 80.0, 0.0, 1.0) * clampf((cyc_z - (-1850.0)) / 80.0, 0.0, 1.0)
 		if absf(wx) > 7.0:
 			var crater_sample: float = sin(wx * 0.045 + wz * 0.032 + seed_f) * cos(wx * 0.034 - wz * 0.042 + seed_f * 1.7)
 			var crater_h: float = crater_sample * 2.8 * toxic_blend
 			wild_h += crater_h
+
+	# В. Белое Море / Солончак (Z от -1850м до -2400м): плоские соляные плато с редкими останцами
+	if cyc_z < -1850.0:
+		var salt_blend: float = clampf((-1850.0 - cyc_z) / 90.0, 0.0, 1.0) * clampf((cyc_z - (-2400.0)) / 90.0, 0.0, 1.0)
+		wild_h = lerpf(wild_h, gentle_dunes * 0.22, salt_blend * 0.85)
 
 	# 3. Сглаженный тракт каравана по центру дороги (|wx| < 5.0м)
 	# Дорога практически плоская и комфортная для каравана (перепад всего ±0.2м)
@@ -549,6 +577,14 @@ func _create_poi_node(p_type: String) -> Node3D:
 			return RoadEvents3D.create_plane_wreck_ruins()
 		"clay_ruins":
 			return RoadEvents3D.create_clay_ruins()
+		"radar_tower":
+			return RoadEvents3D.create_radar_tower_ruins()
+		"convoy_ambush":
+			return RoadEvents3D.create_convoy_ambush_ruins()
+		"solar_farm":
+			return RoadEvents3D.create_solar_farm_ruins()
+		"missile_silo":
+			return RoadEvents3D.create_missile_silo_ruins()
 		"outpost_camp":
 			return RoadEvents3D.create_outpost_camp()
 		_:
@@ -571,37 +607,28 @@ func _is_far_enough_from_pois(coord: Vector2i, min_dist: int = MIN_POI_CHUNK_DIS
 func _pick_random_poi_type(rng: RandomNumberGenerator, is_road: bool) -> String:
 	var roll := rng.randf()
 	if is_road:
-		# На караванном тракте: разнообразные постройки
-		if roll < 0.18:
-			return "gas_station"
-		elif roll < 0.32:
-			return "oasis"
-		elif roll < 0.48:
-			return "crawl_shelter"
-		elif roll < 0.64:
-			return "ancient_ruins"
-		elif roll < 0.78:
-			return "bunker_ruins"
-		elif roll < 0.90:
-			return "plane_wreck"
-		else:
-			return "clay_ruins"
+		if roll < 0.13: return "gas_station"
+		elif roll < 0.24: return "oasis"
+		elif roll < 0.34: return "crawl_shelter"
+		elif roll < 0.44: return "ancient_ruins"
+		elif roll < 0.54: return "bunker_ruins"
+		elif roll < 0.64: return "plane_wreck"
+		elif roll < 0.73: return "clay_ruins"
+		elif roll < 0.82: return "convoy_ambush"
+		elif roll < 0.90: return "radar_tower"
+		elif roll < 0.95: return "solar_farm"
+		else: return "missile_silo"
 	else:
-		# В глубине пустыни: загадочные развалины, обломки и тайники
-		if roll < 0.22:
-			return "crawl_shelter"
-		elif roll < 0.42:
-			return "ancient_ruins"
-		elif roll < 0.60:
-			return "plane_wreck"
-		elif roll < 0.76:
-			return "bunker_ruins"
-		elif roll < 0.88:
-			return "clay_ruins"
-		elif roll < 0.95:
-			return "oasis"
-		else:
-			return "gas_station"
+		if roll < 0.14: return "crawl_shelter"
+		elif roll < 0.27: return "ancient_ruins"
+		elif roll < 0.39: return "plane_wreck"
+		elif roll < 0.51: return "bunker_ruins"
+		elif roll < 0.61: return "clay_ruins"
+		elif roll < 0.72: return "radar_tower"
+		elif roll < 0.82: return "solar_farm"
+		elif roll < 0.91: return "missile_silo"
+		elif roll < 0.96: return "convoy_ambush"
+		else: return "oasis"
 
 func _populate_starting_location(chunk: Node3D, coord: Vector2i, rng: RandomNumberGenerator, exclusion_zones: Array[Vector3]) -> void:
 	# Безопасная зона спавна каравана, осла и игроков (радиус 10м вокруг центра X=0, Z=0)
@@ -793,7 +820,7 @@ func _populate_chunk_scenery(chunk: Node3D, coord: Vector2i, rng: RandomNumberGe
 			_setup_poi_loot_crate(node, coord, p_type)
 			exclusion_zones.append(Vector3(wx, wz, 18.0))
 
-		elif rng.randf() < 0.068 and _is_far_enough_from_pois(coord, 2):
+		elif rng.randf() < 0.115 and _is_far_enough_from_pois(coord, 2):
 			# В дикой пустыне спавнятся развалины храмов, обломки самолетов, бункеры, караван-сараи, засыпанные схроны
 			var p_type := _pick_random_poi_type(rng, false)
 			var wild_z: float = rng.randf_range(-26.0, 26.0)
@@ -986,6 +1013,73 @@ func _populate_chunk_scenery(chunk: Node3D, coord: Vector2i, rng: RandomNumberGe
 			trophy.rotation.y = rng.randf_range(0.0, TAU)
 			chunk.add_child(trophy)
 
+	# 14. ДЕКОРАЦИИ БЕЛОГО МОРЯ / СОЛОНЧАКА (salt_flats)
+	if get_biome_at_z(chunk_wz) == "salt_flats":
+		var salt_count: int = rng.randi_range(1, 3)
+		for _si in range(salt_count):
+			var spos: Vector3 = _get_prop_pos(chunk.position.x, chunk.position.z, half, rng, true, 1.5)
+			if not is_in_exclusion.call(spos):
+				var sp := DesertScenery3D.create_salt_pillar_3d()
+				var swx: float = chunk.position.x + spos.x
+				var swz: float = chunk.position.z + spos.z
+				sp.position = Vector3(spos.x, get_footprint_min_height(swx, swz, 0.8) - 0.12, spos.z)
+				sp.basis = make_ground_basis(swx, swz, rng.randf_range(0.0, TAU), 0.35, 16.0)
+				chunk.add_child(sp)
+
+	# 15. НОВЫЕ РАНДОМНЫЕ ОРИЕНТИРЫ ВОЙНЫ И ЖИВАЯ АТМОСФЕРА ПУСТЫНИ
+	# Остов танка / БТР (16% шанс; в Каньоне и Пустоши чаще)
+	var tank_chance: float = 0.24 if get_biome_at_z(chunk_wz) in ["red_canyon", "ash_wasteland"] else 0.14
+	if rng.randf() < tank_chance:
+		var tpos: Vector3 = _get_prop_pos(chunk.position.x, chunk.position.z, half, rng, true, 3.0)
+		if not is_in_exclusion.call(tpos):
+			var twx: float = chunk.position.x + tpos.x
+			var twz: float = chunk.position.z + tpos.z
+			var tank := DesertScenery3D.create_tank_husk_3d()
+			tank.position = Vector3(tpos.x, get_footprint_min_height(twx, twz, 2.2) - 0.22, tpos.z)
+			tank.basis = make_ground_basis(twx, twz, rng.randf_range(0.0, TAU), 0.85, 22.0)
+			chunk.add_child(tank)
+			exclusion_zones.append(Vector3(tpos.x, tpos.z, 4.5))
+
+	# Поваленная ЛЭП-опора (14% шанс)
+	if rng.randf() < 0.14:
+		var ppos: Vector3 = _get_prop_pos(chunk.position.x, chunk.position.z, half, rng, true, 2.5)
+		if not is_in_exclusion.call(ppos):
+			var pwx: float = chunk.position.x + ppos.x
+			var pwz: float = chunk.position.z + ppos.z
+			var pylon := DesertScenery3D.create_fallen_pylon_3d()
+			pylon.position = Vector3(ppos.x, get_footprint_min_height(pwx, pwz, 1.5) - 0.15, ppos.z)
+			pylon.basis = make_ground_basis(pwx, pwz, rng.randf_range(0.0, TAU), 0.75, 20.0)
+			chunk.add_child(pylon)
+
+	# Упавшая спасательная капсула снабжения в диких чанках (5% шанс) с лутом!
+	if coord.x != 0 and abs(coord.y) > 0 and rng.randf() < 0.05:
+		var cpos: Vector3 = _get_prop_pos(chunk.position.x, chunk.position.z, half, rng, true, 3.0)
+		if not is_in_exclusion.call(cpos):
+			var cwx: float = chunk.position.x + cpos.x
+			var cwz: float = chunk.position.z + cpos.z
+			var pod := DesertScenery3D.create_supply_pod_3d()
+			pod.position = Vector3(cpos.x, get_footprint_min_height(cwx, cwz, 0.8) - 0.10, cpos.z)
+			pod.basis = make_ground_basis(cwx, cwz, rng.randf_range(0.0, TAU), 0.45, 18.0)
+			chunk.add_child(pod)
+			var loot_a := DungeonLoot3D.create_ammo_pickup(Vector3(1.6, 0.25, 0.8))
+			pod.add_child(loot_a)
+			if rng.randf() < 0.55:
+				var loot_b := DungeonLoot3D.create_scrap_parts_pickup(Vector3(-1.4, 0.25, -0.7))
+				pod.add_child(loot_b)
+
+	# Пылевой вихрь (12% шанс в диких чанках)
+	if coord.x != 0 and rng.randf() < 0.12:
+		var dpos: Vector3 = _get_prop_pos(chunk.position.x, chunk.position.z, half, rng, false)
+		var devil := DesertScenery3D.create_dust_devil_3d()
+		devil.position = dpos
+		chunk.add_child(devil)
+
+	# Падальщики высоко в небе над POI или развалинами
+	if spawned_pois.has(coord) and rng.randf() < 0.65:
+		var vult := DesertScenery3D.create_circling_vultures_3d()
+		vult.position = Vector3(0.0, 26.0, 0.0)
+		chunk.add_child(vult)
+
 # Расчет позиции объекта с обязательной проверкой свободного коридора дороги каравана
 func _get_prop_pos(chunk_wx: float, chunk_wz: float, half: float, rng: RandomNumberGenerator, is_obstacle: bool, extra_clearance: float = 0.0) -> Vector3:
 	var lx: float = rng.randf_range(-half, half)
@@ -1129,7 +1223,7 @@ func _get_net_mgr() -> Node:
 
 func _setup_poi_loot_crate(poi_node: Node, coord: Vector2i, p_type: String = "") -> void:
 	var crate := poi_node.find_child("LootCrate", true, false)
-	var is_dungeon: bool = p_type in ["ancient_ruins", "bunker_ruins", "clay_ruins", "plane_wreck_ruins", "crawl_shelter", "gas_station"]
+	var is_dungeon: bool = p_type in ["ancient_ruins", "bunker_ruins", "clay_ruins", "plane_wreck_ruins", "crawl_shelter", "gas_station", "radar_tower", "convoy_ambush", "solar_farm", "missile_silo"]
 
 	if crate:
 		if is_dungeon:

@@ -405,3 +405,180 @@ static func create_oil_drums_cluster_3d() -> Node3D:
 	root.add_child(tire)
 
 	return root
+
+# =========================================================================
+# 11. ОСТОВ ТАНКА / БТР СТАРОЙ ВОЙНЫ (TANK HUSK)
+# =========================================================================
+static func create_tank_husk_3d() -> Node3D:
+	var root := Node3D.new()
+	root.name = "TankHusk3D"
+	var hull_mat := StandardMaterial3D.new()
+	hull_mat.albedo_color = Color(0.28, 0.25, 0.21)
+	hull_mat.metallic = 0.65
+	hull_mat.roughness = 0.68
+	var tex_rust := PropModels3D._load_tex("corrugated_rust.png")
+	if tex_rust:
+		hull_mat.albedo_texture = tex_rust
+		hull_mat.uv1_triplanar = true
+
+	var track_mat := StandardMaterial3D.new()
+	track_mat.albedo_color = Color(0.14, 0.13, 0.12)
+	track_mat.metallic = 0.45
+	track_mat.roughness = 0.85
+
+	# Корпус и гусеницы
+	_add_box(root, Vector3(2.8, 1.05, 5.2), hull_mat, Vector3(0.0, 0.65, 0.0))
+	_add_box(root, Vector3(2.5, 0.55, 1.4), hull_mat, Vector3(0.0, 0.72, -2.7), Vector3(deg_to_rad(24.0), 0.0, 0.0))
+	_add_box(root, Vector3(0.65, 0.85, 5.4), track_mat, Vector3(-1.45, 0.42, 0.0))
+	_add_box(root, Vector3(0.65, 0.85, 5.4), track_mat, Vector3(1.45, 0.42, 0.0))
+
+	# Свёрнутая набок башня и ствол орудия
+	var turret := Node3D.new()
+	turret.position = Vector3(0.0, 1.45, -0.25)
+	turret.rotation = Vector3(deg_to_rad(5.0), deg_to_rad(32.0), deg_to_rad(-6.0))
+	root.add_child(turret)
+	_add_cyl(turret, 0.72, 1.05, 1.25, hull_mat, Vector3.ZERO, Vector3.ZERO, 8)
+	_add_cyl(turret, 3.2, 0.08, 0.11, hull_mat, Vector3(0.0, 0.08, -2.1), Vector3(deg_to_rad(98.0), 0.0, 0.0), 10)
+	PropModels3D._setup_prop_visibility(root, 150.0)
+	return root
+
+# =========================================================================
+# 12. ПОВАЛЕННАЯ ОПОРА ЛЭП (FALLEN PYLON)
+# =========================================================================
+static func create_fallen_pylon_3d() -> Node3D:
+	var root := Node3D.new()
+	root.name = "FallenPylon3D"
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.32, 0.27, 0.22)
+	mat.metallic = 0.70
+	mat.roughness = 0.62
+
+	_add_cyl(root, 7.5, 0.12, 0.22, mat, Vector3(0.0, 0.28, 0.0), Vector3(deg_to_rad(84.0), 0.0, deg_to_rad(10.0)), 8)
+	_add_box(root, Vector3(3.4, 0.14, 0.14), mat, Vector3(0.0, 0.45, -2.4), Vector3(0.0, deg_to_rad(12.0), deg_to_rad(18.0)))
+	_add_box(root, Vector3(2.4, 0.12, 0.12), mat, Vector3(0.0, 0.38, -1.1), Vector3(0.0, deg_to_rad(-8.0), deg_to_rad(14.0)))
+	PropModels3D._setup_prop_visibility(root, 130.0)
+	return root
+
+# =========================================================================
+# 13. УПАВШАЯ СПАСАТЕЛЬНАЯ КАПСУЛА СНАБЖЕНИЯ (SUPPLY POD)
+# =========================================================================
+static func create_supply_pod_3d() -> Node3D:
+	var root := Node3D.new()
+	root.name = "SupplyPod3D"
+	var pod_mat := StandardMaterial3D.new()
+	pod_mat.albedo_color = Color(0.36, 0.34, 0.30)
+	pod_mat.metallic = 0.78
+	pod_mat.roughness = 0.42
+
+	var beacon_mat := StandardMaterial3D.new()
+	beacon_mat.albedo_color = Color(1.0, 0.68, 0.16)
+	beacon_mat.emission_enabled = true
+	beacon_mat.emission = Color(1.0, 0.62, 0.12)
+	beacon_mat.emission_energy_multiplier = 4.0
+
+	var pod := Node3D.new()
+	pod.rotation = Vector3(deg_to_rad(16.0), 0.0, deg_to_rad(-18.0))
+	root.add_child(pod)
+	_add_cyl(pod, 1.85, 0.55, 0.72, pod_mat, Vector3(0.0, 0.85, 0.0), Vector3.ZERO, 12)
+	_add_cyl(pod, 0.32, 0.25, 0.55, pod_mat, Vector3(0.0, 1.92, 0.0), Vector3.ZERO, 12)
+	_add_cyl(pod, 0.14, 0.16, 0.16, beacon_mat, Vector3(0.0, 2.12, 0.0), Vector3.ZERO, 10)
+
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.68, 0.20)
+	light.light_energy = 2.4
+	light.omni_range = 9.0
+	light.shadow_enabled = false
+	light.distance_fade_enabled = true
+	light.position = Vector3(0.0, 2.3, 0.0)
+	root.add_child(light)
+
+	PropModels3D._setup_prop_visibility(root, 150.0)
+	return root
+
+# =========================================================================
+# 14. СОЛЯНЫЕ ОСТАНЦЫ (SALT PILLARS) ДЛЯ БЕЛОГО МОРЯ
+# =========================================================================
+static func create_salt_pillar_3d() -> Node3D:
+	var root := Node3D.new()
+	root.name = "SaltPillar3D"
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.84, 0.86, 0.85)
+	mat.roughness = 0.42
+	mat.metallic = 0.08
+	_add_cyl(root, 2.8, 0.22, 0.85, mat, Vector3(0.0, 1.4, 0.0), Vector3(deg_to_rad(4.0), 0.0, deg_to_rad(-3.0)), 6)
+	_add_cyl(root, 1.7, 0.14, 0.52, mat, Vector3(0.65, 0.85, 0.25), Vector3(deg_to_rad(-6.0), 0.0, deg_to_rad(14.0)), 6)
+	PropModels3D._setup_prop_visibility(root, 140.0)
+	return root
+
+# =========================================================================
+# 15. КРУЖАЩИЕ В НЕБЕ ПУСТЫННЫЕ ПТИЦЫ-ПАДАЛЬЩИКИ (без физики, 0 draw cost)
+# =========================================================================
+static func create_circling_vultures_3d() -> Node3D:
+	var root := Node3D.new()
+	root.name = "CirclingVultures3D"
+	var script_code := """
+extends Node3D
+var _t: float = randf() * TAU
+func _process(delta: float) -> void:
+	_t += delta * 0.42
+	rotation.y = _t
+	for i in range(get_child_count()):
+		var b := get_child(i) as Node3D
+		if b:
+			b.position.y = sin(_t * 2.2 + float(i) * 1.9) * 0.8
+"""
+	var sc := GDScript.new()
+	sc.source_code = script_code
+	sc.reload()
+	root.set_script(sc)
+
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.08, 0.07, 0.07)
+	mat.roughness = 0.9
+	for i in range(3):
+		var bird := Node3D.new()
+		var ang := float(i) * (TAU / 3.0)
+		var rad := 6.5 + float(i) * 1.8
+		bird.position = Vector3(cos(ang) * rad, float(i) * 1.2, sin(ang) * rad)
+		bird.rotation.y = -ang
+		_add_box(bird, Vector3(1.15, 0.04, 0.24), mat, Vector3.ZERO)
+		_add_box(bird, Vector3(0.22, 0.08, 0.62), mat, Vector3.ZERO)
+		root.add_child(bird)
+	PropModels3D._setup_prop_visibility(root, 180.0)
+	return root
+
+# =========================================================================
+# 16. ПЫЛЕВОЙ ВИХРЬ (DUST DEVIL GPU PARTICLES)
+# =========================================================================
+static func create_dust_devil_3d() -> Node3D:
+	var root := Node3D.new()
+	root.name = "DustDevil3D"
+	var gp := GPUParticles3D.new()
+	gp.amount = 18
+	gp.lifetime = 1.8
+	gp.visibility_aabb = AABB(Vector3(-4.0, -1.0, -4.0), Vector3(8.0, 10.0, 8.0))
+	var pmat := ParticleProcessMaterial.new()
+	pmat.direction = Vector3.UP
+	pmat.spread = 22.0
+	pmat.initial_velocity_min = 2.8
+	pmat.initial_velocity_max = 5.2
+	pmat.angular_velocity_min = 45.0
+	pmat.angular_velocity_max = 120.0
+	pmat.gravity = Vector3(0.0, 0.6, 0.0)
+	pmat.scale_min = 0.9
+	pmat.scale_max = 2.1
+	gp.process_material = pmat
+
+	var qmat := StandardMaterial3D.new()
+	qmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	qmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	qmat.albedo_color = Color(0.76, 0.64, 0.46, 0.36)
+	qmat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	qmat.billboard_keep_scale = true
+	var qm := QuadMesh.new()
+	qm.size = Vector2(1.4, 1.4)
+	qm.material = qmat
+	gp.draw_pass_1 = qm
+	root.add_child(gp)
+	PropModels3D._setup_prop_visibility(root, 130.0)
+	return root

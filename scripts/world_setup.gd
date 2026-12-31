@@ -4,6 +4,7 @@ extends Node3D
 # процедурное небо, солнце, луна, туман, bloom, SSAO и шейдер барханов песка.
 
 const CutsceneManagerClass = preload("res://scripts/cutscene_manager.gd")
+const StoryDirectorClass = preload("res://scripts/story_director.gd")
 
 signal phase_changed(new_phase: String)
 signal time_changed(time_norm: float, time_str: String, phase: String)
@@ -21,6 +22,7 @@ signal sandstorm_warning()
 var sandstorm_intensity: float = 0.0
 var sandstorm_target: float = 0.0
 var is_sandstorm: bool = false
+var is_emp_haze: bool = false
 var sandstorm_timer: float = 105.0
 var sandstorm_duration: float = 0.0
 var _storm_warned: bool = false
@@ -52,6 +54,10 @@ func _ready() -> void:
 		var cm := CutsceneManagerClass.new()
 		cm.name = "CutsceneManager"
 		add_child(cm)
+	if get_node_or_null("StoryDirector") == null:
+		var sd := StoryDirectorClass.new()
+		sd.name = "StoryDirector"
+		add_child(sd)
 	call_deferred("_start_intro_cutscene_if_ready")
 
 func _start_intro_cutscene_if_ready() -> void:
@@ -123,8 +129,15 @@ func is_sandstorm_active() -> bool:
 func trigger_sandstorm(duration: float = 38.0) -> void:
 	sandstorm_target = 1.0
 	is_sandstorm = true
+	var caravan := get_tree().get_first_node_in_group("caravan") as Node3D
+	var c_z: float = caravan.global_position.z if (caravan and is_instance_valid(caravan)) else 0.0
+	is_emp_haze = (c_z < -900.0 and randf() < 0.35)
 	sandstorm_duration = maxf(5.0, duration)
 	_storm_warned = false
+	if is_emp_haze:
+		var radio := get_tree().get_first_node_in_group("radio_chronicle")
+		if radio and radio.has_method("trigger_event_transmission"):
+			radio.trigger_event_transmission("ЭМИ-АНОМАЛИЯ // СЕКТОР ЗАР-9", "Фиксируется красная ЭМИ-мгла! Сквозь помехи не видно и десяти шагов.", Color(1.0, 0.30, 0.18))
 	if is_inside_tree() and multiplayer.has_multiplayer_peer() and multiplayer.is_server():
 		sync_sandstorm_state.rpc(sandstorm_target, is_sandstorm)
 
@@ -139,6 +152,7 @@ func _update_sandstorm(delta: float) -> void:
 			sandstorm_target = 0.2 if in_camp else 1.0
 			if sandstorm_duration <= 0.0:
 				is_sandstorm = false
+				is_emp_haze = false
 				sandstorm_target = 0.0
 				sandstorm_timer = randf_range(135.0, 195.0)
 				_storm_warned = false
@@ -355,6 +369,8 @@ func _update_lighting_and_sky() -> void:
 	var s: float = sandstorm_intensity
 	var day_factor: float = clampf((sun_dir.y + 0.1) / 0.4, 0.0, 1.0)
 	var storm_color: Color = Color(0.14, 0.10, 0.08).lerp(Color(0.84, 0.58, 0.30), day_factor)
+	if is_emp_haze:
+		storm_color = storm_color.lerp(Color(0.68, 0.18, 0.14), 0.72)
 
 	# Настройка неба
 	sky_mat.sky_top_color = (p["sky_top"] as Color).lerp(storm_color * 0.75, s * 0.75)

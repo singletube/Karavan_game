@@ -25,6 +25,10 @@ uniform vec3 ash_light    : source_color = vec3(0.36, 0.34, 0.33);
 uniform vec3 ash_mid      : source_color = vec3(0.22, 0.21, 0.21);
 uniform vec3 ash_dark     : source_color = vec3(0.11, 0.10, 0.11);
 
+uniform vec3 salt_light   : source_color = vec3(0.84, 0.85, 0.83);
+uniform vec3 salt_mid     : source_color = vec3(0.70, 0.72, 0.71);
+uniform vec3 salt_dark    : source_color = vec3(0.50, 0.52, 0.52);
+
 uniform vec3 road_color   : source_color = vec3(0.46, 0.37, 0.27);
 
 // Масштаб и параметры
@@ -86,13 +90,14 @@ void fragment() {
 	float cam_dist = distance(world_pos, CAMERA_POSITION_WORLD);
 	float dist_fade = 1.0 - smoothstep(14.0, 85.0, cam_dist);
 
-	// Органические границы биомов
+	// Органические границы биомов + циклическая бесконечность после 2400м
 	float border_jitter = (fbm(world_pos.xz * 0.012) - 0.5) * 48.0;
-	float bz = world_pos.z + border_jitter;
+	float bz_raw = world_pos.z + border_jitter;
+	float bz = (bz_raw < -2400.0) ? -mod(-bz_raw, 2400.0) : bz_raw;
 
 	float canyon_w = (1.0 - smoothstep(-610.0, -500.0, bz)) * smoothstep(-1300.0, -1190.0, bz);
-	float ash_w    = (1.0 - smoothstep(-1310.0, -1190.0, bz)) * smoothstep(-1930.0, -1800.0, bz);
-	float deep_w   = 1.0 - smoothstep(-1980.0, -1800.0, bz);
+	float ash_w    = (1.0 - smoothstep(-1310.0, -1190.0, bz)) * smoothstep(-1900.0, -1790.0, bz);
+	float salt_w   = (1.0 - smoothstep(-1900.0, -1790.0, bz)) * smoothstep(-2420.0, -2300.0, bz);
 
 	// Сэмплирование PBR-карт песка
 	vec3 s_alb_1 = texture(sand_albedo_tex, uv_detail).rgb;
@@ -120,13 +125,14 @@ void fragment() {
 	vec3 desert_col = sand_tex_col * mix(sand_mid, sand_light, macro_var) * 1.02 * dune_ridge;
 	vec3 canyon_col = mix(sand_tex_col * canyon_light * 1.05, r_alb * canyon_mid * 1.15, 0.65);
 	vec3 ash_col    = a_alb * mix(ash_mid, ash_light, macro_var) * 1.15;
+	vec3 salt_col   = mix(sand_tex_col * salt_light * 0.92, a_alb * salt_mid * 1.15, 0.35);
 
 	vec3 col = mix(desert_col, canyon_col, canyon_w);
 	col = mix(col, ash_col, ash_w);
-	col = mix(col, mix(desert_col * 0.85, ash_col, 0.55), deep_w);
+	col = mix(col, salt_col, salt_w);
 
 	vec3 n_final = mix(sand_nrm, r_nrm, canyon_w * 0.65);
-	n_final = mix(n_final, a_nrm, clamp(ash_w + deep_w * 0.5, 0.0, 1.0) * 0.8);
+	n_final = mix(n_final, a_nrm, clamp(ash_w + salt_w * 0.35, 0.0, 1.0) * 0.8);
 
 	// Смешивание скальной породы по уклону склонов (Slope-based Cliff Blending)
 	float slope = 1.0 - clamp(world_norm.y, 0.0, 1.0);
@@ -141,14 +147,16 @@ void fragment() {
 	float road_mask = 1.0 - smoothstep(2.4, 5.2, rx);
 	float rut = 1.0 - smoothstep(0.18, 0.52, abs(rx - 1.18));
 	vec3 biome_road = mix(road_color, canyon_dark * 1.2, canyon_w);
-	biome_road = mix(biome_road, ash_dark * 1.3, clamp(ash_w + deep_w * 0.6, 0.0, 1.0));
+	biome_road = mix(biome_road, ash_dark * 1.3, ash_w);
+	biome_road = mix(biome_road, salt_dark * 1.1, salt_w);
 	col = mix(col, biome_road * (0.85 + 0.3 * sand_tex_col.r), road_mask * 0.45);
 	col = mix(col, biome_road * 0.78, rut * road_mask * 0.35);
 
-	// Солнечное искрение песчинок (micro-glint, только вблизи)
+	// Солнечное искрение песчинок и кристаллов соли (micro-glint, только вблизи)
 	float glint_n = hash2(floor(world_pos.xz * 18.0));
-	float glint = smoothstep(0.985, 0.999, glint_n) * glint_strength * dist_fade * (1.0 - ash_w * 0.75) * (1.0 - road_mask * 0.65) * (1.0 - rock_mask * 0.8) * (1.0 - sandstorm_intensity * 0.85);
-	col += vec3(1.0, 0.95, 0.82) * glint * 0.26;
+	float salt_boost = 1.0 + salt_w * 1.35;
+	float glint = smoothstep(0.985, 0.999, glint_n) * glint_strength * salt_boost * dist_fade * (1.0 - ash_w * 0.75) * (1.0 - road_mask * 0.65) * (1.0 - rock_mask * 0.8) * (1.0 - sandstorm_intensity * 0.85);
+	col += vec3(1.0, 0.95, 0.86) * glint * 0.26;
 
 	// Наземная песчаная позёмка во время бури
 	if (sandstorm_intensity > 0.01) {

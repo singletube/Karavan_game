@@ -220,6 +220,7 @@ func shoot() -> void:
 					player.add_camera_shake(shake_amt, 0.12)
 				if weapon_manager.hud and weapon_manager.hud.has_method("add_crosshair_bloom"):
 					weapon_manager.hud.add_crosshair_bloom(bloom_amt)
+				_alert_enemies_by_gunshot(current_weapon.resources.weapon_name)
 				
 				await get_tree().create_timer(current_weapon.resources.time_between_shots).timeout
 				
@@ -437,6 +438,27 @@ func _spawn_chainsaw_blood(pos: Vector3) -> void:
 
 	var timer := get_tree().create_timer(p.lifetime + 0.1)
 	timer.timeout.connect(func(): if is_instance_valid(p): p.queue_free())
+
+func _alert_enemies_by_gunshot(w_name: String) -> void:
+	if not is_inside_tree():
+		return
+	var loudness: float = 34.0
+	match w_name:
+		"Machete", "Crossbow":
+			loudness = 7.0
+		"Pistol":
+			loudness = 28.0
+		"AssaultRifle", "Shotgun":
+			loudness = 38.0
+		"SniperRifle", "RocketLauncher":
+			loudness = 52.0
+		"Chainsaw":
+			loudness = 24.0
+	var origin: Vector3 = weapon_manager.global_position if weapon_manager else global_position
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if e is Node3D and is_instance_valid(e) and not (e.get("is_dead") == true):
+			if e.has_method("alert_to_sound") and (e as Node3D).global_position.distance_to(origin) <= loudness:
+				e.alert_to_sound(origin, loudness)
 
 func _find_damage_target(collider: Object) -> Node:
 	var node := collider as Node

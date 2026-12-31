@@ -29,6 +29,12 @@ const LORE_ENTRIES: Array[Dictionary] = [
 	{"title": "АРХИВ БУНКЕРА", "text": "Последняя рота заварила шлюз изнутри. Если вы читаете это — забирайте ящики и уходите до заката."},
 	{"title": "КАРТА КОЧЕВНИКОВ", "text": "В оазисах вода чистая, но у костров лучше не задерживаться: буря скрывает подход мертвецов."},
 	{"title": "ШИФРОВКА ГИЛЬДИИ", "text": "За каждый доставленный груз база платит динарами. Берегите осла — без него в пустыне не выжить."},
+	{"title": "ПРОТОКОЛ «ТИШИНА-0»", "text": "Крио-ядро в повозке содержит мастер-ключ отключения всех ретрансляторов ЗАР-9. Доставить любой ценой."},
+	{"title": "ЧЁРНЫЙ ЯЩИК БОРТА-12", "text": "Мы шли на малом ходу над Красным каньоном, когда ЭМИ-импульс погасил приборы. Выжившие ушли к башне РЛС."},
+	{"title": "ПОСЛЕДНИЙ КАРАВАН", "text": "Засада накрыла нас на 900-м километре. Бегуны зашли с флангов, пока стрелки прижимали к дюнам. Прячусь в схроне."},
+	{"title": "ЗАМЕТКИ ОРУЖЕЙНИКА", "text": "Старые калаши держат песок лучше всего, но без запчастей затвор клинит уже после пары магазинов."},
+	{"title": "ОТЧЁТ ПО «КОЛОССУ-04»", "text": "Броня Джаггернаута держит дробь в упор. Бейте в оптику черепа или подрывайте бочки на его пути."},
+	{"title": "МАЯК БЕЛОГО МОРЯ", "text": "За пепельной пустошью лежит солончак. Там уже виден маяк Врат Тегерана — последний рубеж людей."},
 ]
 
 # -------------------------------------------------------------------------
@@ -136,6 +142,34 @@ static func _get_dungeon_spawn_points(dungeon_type: String) -> Array[Vector3]:
 				Vector3(-1.8, 0.35, -1.5),
 				Vector3(1.8, 0.35, -1.5),
 				Vector3(0.0, 0.35, 2.2)
+			]
+		"radar_tower":
+			return [
+				Vector3(-2.4, 0.50, 1.8),
+				Vector3(2.2, 0.50, 1.6),
+				Vector3(0.0, 0.50, -2.5),
+				Vector3(-3.0, 0.50, -2.2)
+			]
+		"convoy_ambush":
+			return [
+				Vector3(2.0, 0.40, 1.2),
+				Vector3(-2.5, 0.40, -1.4),
+				Vector3(0.4, 0.40, -2.4),
+				Vector3(-1.8, 0.40, 2.2)
+			]
+		"solar_farm":
+			return [
+				Vector3(-4.2, 0.40, 2.2),
+				Vector3(0.0, 0.40, -1.5),
+				Vector3(3.0, 0.40, 2.2),
+				Vector3(-2.2, 0.40, -3.5)
+			]
+		"missile_silo":
+			return [
+				Vector3(-3.2, 0.40, 1.8),
+				Vector3(3.2, 0.40, -1.8),
+				Vector3(0.0, 0.40, 3.6),
+				Vector3(0.0, 0.40, -3.6)
 			]
 		_: # По умолчанию
 			return [
@@ -791,9 +825,12 @@ func collect(player: Node) -> void:
 					dp_count = int(player.register_datapad(l_title))
 				var hud_p := player.get_node_or_null("HUD")
 				if hud_p and hud_p.has_method("show_datapad_entry"):
-					hud_p.show_datapad_entry(l_title, l_text, dp_count, 10)
+					hud_p.show_datapad_entry(l_title, l_text, dp_count, 16)
 				elif player.has_method("notify_hud"):
 					player.notify_hud("📡 [%s] %s (+12 🪙)" % [l_title, l_text], Color(0.35, 0.95, 0.92))
+				var sd := get_tree().get_first_node_in_group("story_director")
+				if sd and sd.has_method("on_datapad_collected"):
+					sd.on_datapad_collected(dp_count)
 
 	# Спавн золотистых искр подбора (GPUParticles3D)
 	var p := GPUParticles3D.new()

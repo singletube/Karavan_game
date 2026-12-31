@@ -85,11 +85,18 @@ func _on_caravan_entered_camp(_caravan: Node3D) -> void:
 	if caravan and caravan.has_method("check_contract_delivery"):
 		caravan.check_contract_delivery(true)
 
-	# Уведомление игрокам
+	# Уведомление игрокам и кинематографичный въезд в первый лагерь
 	var players := get_tree().get_nodes_in_group("player")
 	for p in players:
 		if is_instance_valid(p) and p.has_method("notify_hud"):
 			p.notify_hud("⛺ КАРАВАН В БЕЗОПАСНОСТИ! ЛАГЕРЬ ВЫЖИВШИХ", Color(0.35, 1.0, 0.45))
+
+	var cm := get_tree().get_first_node_in_group("cutscene_manager")
+	if cm and cm.has_method("play_outpost_arrival_cutscene") and not CutsceneManager.is_cutscene_active(get_tree()):
+		var c_title: String = "ЛАГЕРЬ ВЫЖИВШИХ"
+		if caravan and caravan.has_method("get_base_name_for_z"):
+			c_title = str(caravan.get_base_name_for_z(global_position.z))
+		cm.play_outpost_arrival_cutscene(self, c_title)
 
 func open_exit_gate_by_player(player: Node) -> void:
 	if exit_gate_opened:

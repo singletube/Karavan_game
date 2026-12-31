@@ -522,6 +522,14 @@ func spawn_dungeon_guardians(poi_node: Node, poi_type: String, world_pos: Vector
 				guard_types = ["Crawler", "Runner"]
 			"clay_ruins":
 				guard_types = ["Crawler", "Walker"]
+			"radar_tower":
+				guard_types = ["Rifleman", "Walker", "Runner"]
+			"convoy_ambush":
+				guard_types = ["Runner", "Walker", "Crawler"]
+			"solar_farm":
+				guard_types = ["Lasergunner", "Walker"]
+			"missile_silo":
+				guard_types = ["Brute", "Rifleman", "Walker"]
 			_:
 				guard_types = ["Walker", "Runner"]
 
@@ -873,6 +881,9 @@ func _spawn_skull_drone(caravan: Node3D) -> void:
 	drone.global_position = spawn_pos
 
 	add_child(drone)
+	var cm := get_tree().get_first_node_in_group("cutscene_manager")
+	if cm and cm.has_method("play_skull_drone_cutscene"):
+		cm.play_skull_drone_cutscene(drone)
 
 func set_skull_drone_scanning(val: bool) -> void:
 	if is_skull_drone_scanning == val:

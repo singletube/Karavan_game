@@ -41,6 +41,27 @@ var preferred_detour_sign  : float   = 1.0
 var snd_acid         : AudioStream = preload("res://assets/audio/zombie_acid.wav")
 var _cyber_sfx_timer : float = randf_range(3.5, 9.5)
 var _strafe_sign     : float = 1.0 if randf() < 0.5 else -1.0
+var _ai_tick_timer   : float = randf_range(0.0, 0.22)
+var _sep_vec         : Vector3 = Vector3.ZERO
+var _patrol_origin   : Vector3 = Vector3.ZERO
+var _patrol_target   : Vector3 = Vector3.ZERO
+var _patrol_wait     : float = 0.0
+var _investigate_pos : Vector3 = Vector3.ZERO
+var _investigate_timer: float = 0.0
+var _flank_sign      : float = 1.0 if randf() < 0.5 else -1.0
+var _flank_enabled   : bool = false
+var _aggro_target    : Node3D = null
+var _aggro_timer     : float = 0.0
+var _has_los         : bool = true
+var _leap_cd         : float = 2.0
+var _charge_cd       : float = 5.5
+var _charge_windup   : float = 0.0
+var _charge_time     : float = 0.0
+var _charge_dir      : Vector3 = Vector3.ZERO
+var _rally_timer     : float = 0.0
+var _overheat_active : bool = false
+var _overheat_fx_cd  : float = 0.0
+var _juke_timer      : float = 0.0
 
 # --- Кадры спрайт-листа (10 кадров) ---
 const FRAME_IDLE       := 0
@@ -82,7 +103,7 @@ var remote_is_atk   : bool = false
 var remote_is_hurt  : bool = false
 var remote_windup   : bool = false
 
-enum EnemyState { IDLE, CHASE, ATTACK, DEAD, DORMANT }
+enum EnemyState { IDLE, PATROL, INVESTIGATE, CHASE, FLANK, RETREAT, ATTACK, DEAD, DORMANT }
 var state : EnemyState = EnemyState.IDLE
 
 func net_sync(pos: Vector3, rot_y: float, spd: float, is_atk: bool, is_hurt: bool, windup: bool = false) -> void:
@@ -95,6 +116,8 @@ func net_sync(pos: Vector3, rot_y: float, spd: float, is_atk: bool, is_hurt: boo
 
 func _ready() -> void:
 	add_to_group("enemy")
+	_patrol_origin = global_position
+	_flank_enabled = (zombie_type in ["Runner", "Crawler"] or (zombie_type == "Walker" and randf() < 0.45))
 	if cyborg_model_3d:
 		cyborg_model_3d.hide()
 	_init_zombie_type()
@@ -204,6 +227,7 @@ func _init_zombie_type() -> void:
 			scale = Vector3(1.0, 1.0, 1.0)
 
 	health = max_hp
+	_flank_enabled = (zombie_type in ["Runner", "Crawler"] or (zombie_type == "Walker" and randf() < 0.45))
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
@@ -251,9 +275,34 @@ func _physics_process(delta: float) -> void:
 					cyborg_model_3d.rotate_y(PI)
 		return
 
-	# Кулдаун удара плавно тикает каждый кадр независимо от состояния (бег/замах/покой)
+	# Кулдаун удара и тактические таймеры тикают каждый кадр
 	if attack_timer > 0.0:
 		attack_timer = maxf(0.0, attack_timer - delta)
+	if _aggro_timer > 0.0:
+		_aggro_timer = maxf(0.0, _aggro_timer - delta)
+		if _aggro_timer <= 0.0:
+			_aggro_target = null
+	if _investigate_timer > 0.0:
+		_investigate_timer = maxf(0.0, _investigate_timer - delta)
+	if _leap_cd > 0.0:
+		_leap_cd = maxf(0.0, _leap_cd - delta)
+	if _charge_cd > 0.0:
+		_charge_cd = maxf(0.0, _charge_cd - delta)
+	if _rally_timer > 0.0:
+		_rally_timer = maxf(0.0, _rally_timer - delta)
+	if _juke_timer > 0.0:
+		_juke_timer = maxf(0.0, _juke_timer - delta)
+
+	_ai_tick_timer -= delta
+	if _ai_tick_timer <= 0.0:
+		_ai_tick_timer = 0.18
+		_ai_tick()
+
+	if zombie_type == "Exploder" and _overheat_active:
+		_overheat_fx_cd -= delta
+		if _overheat_fx_cd <= 0.0:
+			_overheat_fx_cd = 0.28
+			_spawn_exploder_overheat_sparks()
 
 	# Периодические кибер-звуки сервоприводов, скрежета металла и роботизированной речи
 	_cyber_sfx_timer -= delta
@@ -288,9 +337,9 @@ func _physics_process(delta: float) -> void:
 	if cyborg_model_3d and cyborg_model_3d.visible:
 		var horizontal_speed: float = Vector2(velocity.x, velocity.z).length()
 		var is_moving: bool = (horizontal_speed > 0.15)
-		var is_atk: bool = (state == EnemyState.ATTACK and is_winding_up)
+		var is_atk: bool = (state == EnemyState.ATTACK and is_winding_up) or (_charge_windup > 0.0)
 		var is_hurting: bool = (hurt_timer > 0.0)
-		cyborg_model_3d.update_animation(delta, is_moving, horizontal_speed, is_atk, is_hurting, false, is_winding_up)
+		cyborg_model_3d.update_animation(delta, is_moving, horizontal_speed, is_atk, is_hurting, false, is_winding_up or _charge_windup > 0.0)
 
 		var move_dir := velocity
 		move_dir.y = 0.0
@@ -307,7 +356,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 	# Реакция на соприкосновения с препятствиями (баррикады, обломки, скалы): скольжение вокруг
-	if state == EnemyState.CHASE and is_on_wall():
+	if (state == EnemyState.CHASE or state == EnemyState.FLANK or state == EnemyState.INVESTIGATE or state == EnemyState.PATROL) and is_on_wall():
 		var col_count := get_slide_collision_count()
 		for i in range(col_count):
 			var col := get_slide_collision(i)
@@ -332,7 +381,7 @@ func _physics_process(delta: float) -> void:
 				break
 
 	# Детекция застревания на месте: если зомби в погоне, но за 0.4с сдвинулся меньше 18см
-	if state == EnemyState.CHASE and not is_dead:
+	if (state == EnemyState.CHASE or state == EnemyState.FLANK or state == EnemyState.INVESTIGATE) and not is_dead and _charge_windup <= 0.0:
 		stuck_detect_timer += delta
 		if stuck_detect_timer >= 0.4:
 			stuck_detect_timer = 0.0
@@ -359,6 +408,64 @@ func _apply_gravity(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
 
+func _ai_tick() -> void:
+	if not is_inside_tree() or is_dead or is_dormant:
+		return
+
+	# 1. Мягкое разделение толпы (Boids separation, до 12 проверок для стабильного FPS)
+	var sep := Vector3.ZERO
+	var checked: int = 0
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if e == self or not (e is Node3D) or not is_instance_valid(e) or e.get("is_dead") == true:
+			continue
+		checked += 1
+		if checked > 12:
+			break
+		var diff: Vector3 = global_position - (e as Node3D).global_position
+		diff.y = 0.0
+		var d2: float = diff.length_squared()
+		if d2 > 0.001 and d2 < 2.72: # 1.65м^2
+			var d: float = sqrt(d2)
+			sep += (diff / d) * ((1.65 - d) / 1.65)
+	_sep_vec = sep.limit_length(1.4)
+
+	# 2. Проверка линии видимости (LOS) до цели
+	_has_los = true
+	if player and is_instance_valid(player):
+		var space := get_world_3d().direct_space_state
+		if space:
+			var from_pt: Vector3 = global_position + Vector3(0.0, 1.35, 0.0)
+			var to_pt: Vector3 = player.global_position + Vector3(0.0, 1.15, 0.0)
+			var q := PhysicsRayQueryParameters3D.create(from_pt, to_pt)
+			q.exclude = [get_rid()]
+			var hit := space.intersect_ray(q)
+			if not hit.is_empty():
+				var col: Object = hit.get("collider")
+				if col != player and not (col is Node and ((col as Node).is_in_group("player") or (col as Node).is_in_group("caravan"))):
+					_has_los = false
+
+func alert_to_sound(sound_pos: Vector3, loudness: float = 28.0) -> void:
+	if is_dead:
+		return
+	var dist: float = global_position.distance_to(sound_pos)
+	if dist <= loudness * 0.58:
+		if is_dormant or is_buried:
+			wake_up(true)
+		_investigate_pos = sound_pos
+		_investigate_timer = 8.0
+		if state == EnemyState.IDLE or state == EnemyState.PATROL:
+			state = EnemyState.INVESTIGATE
+	elif dist <= loudness:
+		if (is_dormant or is_buried) and dist <= loudness * 0.78:
+			wake_up(false)
+		if state == EnemyState.IDLE or state == EnemyState.PATROL:
+			_investigate_pos = sound_pos
+			_investigate_timer = 7.0
+			state = EnemyState.INVESTIGATE
+
+func apply_rally_buff(duration: float = 6.0) -> void:
+	_rally_timer = maxf(_rally_timer, duration)
+
 func _update_target_and_state() -> void:
 	var players: Array = get_tree().get_nodes_in_group("player")
 	var closest: Node3D = null
@@ -366,10 +473,10 @@ func _update_target_and_state() -> void:
 
 	for p in players:
 		if p is Node3D and is_instance_valid(p) and not (p.get("is_dead") == true):
-			var d: float = global_position.distance_to(p.global_position)
+			var d: float = global_position.distance_to((p as Node3D).global_position)
 			if d < min_dist:
 				min_dist = d
-				closest = p
+				closest = p as Node3D
 
 	# Если враги ближе к каравану, чем к игроку — они атакуют караван
 	var caravans: Array = get_tree().get_nodes_in_group("caravan")
@@ -380,27 +487,55 @@ func _update_target_and_state() -> void:
 				min_dist = d
 				closest = c as Node3D
 
+	# Память аггро: если игрок недавно выстрелил по зомби, фокус держится на нём
+	if _aggro_timer > 0.0 and _aggro_target and is_instance_valid(_aggro_target) and not (_aggro_target.get("is_dead") == true):
+		var aggro_d: float = global_position.distance_to(_aggro_target.global_position)
+		if aggro_d <= 55.0:
+			closest = _aggro_target
+			min_dist = aggro_d
+
 	player = closest
-	if not player:
-		state = EnemyState.IDLE
+	if not player or min_dist > CHASE_RANGE:
 		is_winding_up = false
+		if _investigate_timer > 0.0:
+			state = EnemyState.INVESTIGATE
+		else:
+			state = EnemyState.PATROL
 		return
 
 	var is_caravan: bool = player.is_in_group("caravan")
+	var is_ranged: bool = (zombie_type in ["Rifleman", "Lasergunner", "Spitter"])
 	var reach_threshold: float = attack_reach + (3.0 if is_caravan else 0.4)
+
+	if zombie_type == "Exploder" and (min_dist <= 9.0 or health <= int(max_hp * 0.45)):
+		_overheat_active = true
+
+	# Стрелки и плевуны держат дистанцию, если игрок подошёл слишком близко
+	if is_ranged and not is_caravan:
+		var retreat_dist: float = 10.0 if zombie_type == "Lasergunner" else (7.5 if zombie_type == "Rifleman" else 6.5)
+		if min_dist < retreat_dist and not is_winding_up and not _burst_active:
+			state = EnemyState.RETREAT
+			return
+
 	if state == EnemyState.ATTACK:
 		# Гистерезис: не выходим из атаки при малейшем удалении (особенно если уже идет замах)
 		var exit_threshold: float = reach_threshold + (2.2 if is_caravan else 0.9)
 		if min_dist > exit_threshold and not is_winding_up:
-			state = EnemyState.CHASE
+			state = EnemyState.FLANK if (_flank_enabled and min_dist > 7.0 and min_dist <= 28.0) else EnemyState.CHASE
 	else:
 		if min_dist <= reach_threshold:
-			state = EnemyState.ATTACK
+			if is_ranged and not _has_los and not is_caravan:
+				state = EnemyState.FLANK
+			else:
+				state = EnemyState.ATTACK
 		elif min_dist <= CHASE_RANGE:
-			state = EnemyState.CHASE
 			is_winding_up = false
+			if _flank_enabled and min_dist >= 7.0 and min_dist <= 28.0:
+				state = EnemyState.FLANK
+			else:
+				state = EnemyState.CHASE
 		else:
-			state = EnemyState.IDLE
+			state = EnemyState.PATROL
 			is_winding_up = false
 
 func _get_attack_cooldown(is_caravan: bool) -> float:
@@ -437,25 +572,139 @@ func _process_movement_and_animation(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, maxf(move_speed * 8.0, 16.0) * delta)
 		return
 
+	var eff_speed: float = move_speed
+	if _rally_timer > 0.0:
+		eff_speed *= 1.28
+	if _overheat_active:
+		eff_speed *= 1.35
+
+	# Таранный рывок Brute / Juggernaut
+	if _charge_windup > 0.0:
+		_charge_windup = maxf(0.0, _charge_windup - delta)
+		velocity.x = move_toward(velocity.x, 0.0, eff_speed * 8.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, eff_speed * 8.0 * delta)
+		if _charge_windup <= 0.0:
+			_charge_time = 1.30
+			if player and is_instance_valid(player):
+				var cd: Vector3 = player.global_position - global_position
+				cd.y = 0.0
+				_charge_dir = cd.normalized() if cd.length_squared() > 0.01 else Vector3.FORWARD
+		return
+
+	if _charge_time > 0.0:
+		_charge_time = maxf(0.0, _charge_time - delta)
+		velocity.x = _charge_dir.x * (eff_speed * 2.25)
+		velocity.z = _charge_dir.z * (eff_speed * 2.25)
+		if player and is_instance_valid(player) and global_position.distance_to(player.global_position) <= 2.6:
+			_charge_time = 0.0
+			if player.has_method("take_damage"):
+				player.take_damage(int(round(float(attack_dmg) * 1.35)), _charge_dir, global_position)
+			if player is CharacterBody3D:
+				(player as CharacterBody3D).velocity += _charge_dir * 9.5 + Vector3.UP * 3.5
+			attack_timer = 1.4
+		return
+
+	# Боковой уклон стрелка при получении урона
+	if _juke_timer > 0.0 and player and is_instance_valid(player):
+		var to_p := player.global_position - global_position
+		to_p.y = 0.0
+		if to_p.length_squared() > 0.05:
+			var lat := Vector3(-to_p.z, 0.0, to_p.x).normalized() * _strafe_sign
+			velocity.x = lat.x * (eff_speed * 1.45)
+			velocity.z = lat.z * (eff_speed * 1.45)
+			return
+
 	match state:
 		EnemyState.IDLE:
-			velocity.x = move_toward(velocity.x, 0.0, move_speed * 4.0 * delta)
-			velocity.z = move_toward(velocity.z, 0.0, move_speed * 4.0 * delta)
+			velocity.x = move_toward(velocity.x, 0.0, eff_speed * 4.0 * delta)
+			velocity.z = move_toward(velocity.z, 0.0, eff_speed * 4.0 * delta)
 			sprite.frame = FRAME_IDLE
 
-		EnemyState.CHASE:
+		EnemyState.PATROL:
+			if _patrol_wait > 0.0:
+				_patrol_wait -= delta
+				velocity.x = move_toward(velocity.x, 0.0, eff_speed * 4.0 * delta)
+				velocity.z = move_toward(velocity.z, 0.0, eff_speed * 4.0 * delta)
+				sprite.frame = FRAME_IDLE
+			else:
+				if _patrol_target == Vector3.ZERO or global_position.distance_to(_patrol_target) < 1.6:
+					var ang := randf() * TAU
+					var r := randf_range(3.5, 10.0)
+					_patrol_target = _patrol_origin + Vector3(cos(ang) * r, 0.0, sin(ang) * r)
+					_patrol_wait = randf_range(1.2, 2.8)
+				var p_dir := (_patrol_target - global_position)
+				p_dir.y = 0.0
+				if p_dir.length_squared() > 0.05:
+					p_dir = _compute_avoidance_steering(p_dir.normalized(), delta)
+					velocity.x = p_dir.x * (eff_speed * 0.45)
+					velocity.z = p_dir.z * (eff_speed * 0.45)
+
+		EnemyState.INVESTIGATE:
+			var inv_dir := (_investigate_pos - global_position)
+			inv_dir.y = 0.0
+			if inv_dir.length() < 2.2:
+				_investigate_timer = minf(_investigate_timer, 1.5)
+				velocity.x = move_toward(velocity.x, 0.0, eff_speed * 4.0 * delta)
+				velocity.z = move_toward(velocity.z, 0.0, eff_speed * 4.0 * delta)
+			else:
+				inv_dir = _compute_avoidance_steering(inv_dir.normalized(), delta)
+				var final_inv := (inv_dir + _sep_vec * 0.55).normalized()
+				velocity.x = final_inv.x * (eff_speed * 0.80)
+				velocity.z = final_inv.z * (eff_speed * 0.80)
+
+		EnemyState.CHASE, EnemyState.FLANK:
 			var dir := Vector3.ZERO
+			var dist_to_target: float = 999.0
 			if player and is_instance_valid(player):
-				var direct: Vector3 = (player.global_position - global_position)
+				var target_pt: Vector3 = player.global_position
+				# Упреждение движущейся цели для быстрых охотников
+				if zombie_type in ["Runner", "Exploder"] and player is CharacterBody3D:
+					var t_vel: Vector3 = (player as CharacterBody3D).velocity
+					t_vel.y = 0.0
+					var d_now: float = global_position.distance_to(target_pt)
+					target_pt += t_vel * clampf(d_now / 12.0, 0.1, 0.70)
+				var direct: Vector3 = (target_pt - global_position)
 				direct.y = 0.0
+				dist_to_target = direct.length()
 				if direct.length_squared() > 0.05:
-					dir = direct.normalized()
+					dir = direct / dist_to_target
+					if state == EnemyState.FLANK:
+						var flank_ang := deg_to_rad(50.0 * _flank_sign)
+						dir = dir.rotated(Vector3.UP, flank_ang)
 
-			# Проактивный обход препятствий щупами-лучами
+			# Прыжок Runner на сближении
+			if zombie_type == "Runner" and is_on_floor() and _has_los and _leap_cd <= 0.0 and dist_to_target >= 4.0 and dist_to_target <= 7.5:
+				_leap_cd = randf_range(3.2, 5.2)
+				velocity = dir * 9.5 + Vector3.UP * 3.8
+				if hit_sound and not hit_sound.playing:
+					var leap_snd := SfxBank.pick("zombie_scream")
+					if leap_snd:
+						hit_sound.stream = leap_snd
+						hit_sound.pitch_scale = _get_voice_pitch()
+						hit_sound.volume_db = -6.0
+						hit_sound.play()
+				return
+
+			# Разбег и таранный рывок Brute / Juggernaut
+			if (zombie_type == "Brute" or zombie_type == "Juggernaut") and is_on_floor() and _has_los and _charge_cd <= 0.0 and dist_to_target >= 7.0 and dist_to_target <= 17.0:
+				_charge_cd = randf_range(6.0, 9.0)
+				_charge_windup = 0.62
+				if hit_sound:
+					var r_snd := SfxBank.pick("zombie_scream")
+					if r_snd:
+						hit_sound.stream = r_snd
+						hit_sound.pitch_scale = 0.65
+						hit_sound.volume_db = -1.0
+						hit_sound.play()
+				return
+
+			# Проактивный обход препятствий щупами-лучами + мягкое разделение толпы
 			dir = _compute_avoidance_steering(dir, delta)
+			if _sep_vec.length_squared() > 0.001:
+				dir = (dir + _sep_vec * 0.60).normalized()
 
-			velocity.x = dir.x * move_speed
-			velocity.z = dir.z * move_speed
+			velocity.x = dir.x * eff_speed
+			velocity.z = dir.z * eff_speed
 
 			# Скорость анимации зависит от скорости бега
 			var step_interval: float = 0.18
@@ -480,6 +729,19 @@ func _process_movement_and_animation(delta: float) -> void:
 				walk_frame_i = (walk_frame_i + 1) % FRAMES_WALK.size()
 				sprite.frame = FRAMES_WALK[walk_frame_i]
 
+		EnemyState.RETREAT:
+			if player and is_instance_valid(player):
+				var away := (global_position - player.global_position)
+				away.y = 0.0
+				if away.length_squared() > 0.05:
+					away = away.normalized().rotated(Vector3.UP, deg_to_rad(28.0 * _strafe_sign))
+					away = _compute_avoidance_steering(away, delta)
+					velocity.x = away.x * (eff_speed * 0.85)
+					velocity.z = away.z * (eff_speed * 0.85)
+			if attack_timer <= 0.0 and _has_los and not _burst_active:
+				_do_attack()
+				attack_timer = _get_attack_cooldown(false)
+
 		EnemyState.ATTACK:
 			var is_caravan: bool = (player != null and is_instance_valid(player) and player.is_in_group("caravan"))
 			var is_ranged_gunner: bool = (zombie_type == "Rifleman" or zombie_type == "Lasergunner")
@@ -490,7 +752,7 @@ func _process_movement_and_animation(delta: float) -> void:
 				var c_spd: float = float(player.get("move_speed")) if player.get("move_speed") != null else 2.25
 				if player.get("is_boosted") == true:
 					c_spd *= 2.0
-				var pursue_spd: float = maxf(move_speed * 0.95, c_spd + 0.6)
+				var pursue_spd: float = maxf(eff_speed * 0.95, c_spd + 0.6)
 				if to_caravan.length_squared() > 0.05:
 					var pursuit_dir: Vector3 = to_caravan.normalized()
 					velocity.x = pursuit_dir.x * pursue_spd
@@ -501,15 +763,15 @@ func _process_movement_and_animation(delta: float) -> void:
 				var dist_t: float = to_t.length()
 				if dist_t > 12.0 and dist_t > 0.05:
 					var adv_dir: Vector3 = to_t / dist_t
-					velocity.x = adv_dir.x * (move_speed * 0.55)
-					velocity.z = adv_dir.z * (move_speed * 0.55)
+					velocity.x = adv_dir.x * (eff_speed * 0.55)
+					velocity.z = adv_dir.z * (eff_speed * 0.55)
 				elif dist_t > 0.05:
 					var lat_dir: Vector3 = Vector3(-to_t.z, 0.0, to_t.x).normalized() * _strafe_sign
-					velocity.x = lat_dir.x * (move_speed * 0.40)
-					velocity.z = lat_dir.z * (move_speed * 0.40)
+					velocity.x = lat_dir.x * (eff_speed * 0.40)
+					velocity.z = lat_dir.z * (eff_speed * 0.40)
 			else:
-				velocity.x = move_toward(velocity.x, 0.0, move_speed * 6.0 * delta)
-				velocity.z = move_toward(velocity.z, 0.0, move_speed * 6.0 * delta)
+				velocity.x = move_toward(velocity.x, 0.0, eff_speed * 6.0 * delta)
+				velocity.z = move_toward(velocity.z, 0.0, eff_speed * 6.0 * delta)
 
 			if attack_timer <= 0.0:
 				if not is_winding_up:
@@ -873,19 +1135,89 @@ func _attack_melee() -> void:
 			player.take_damage(attack_dmg, h_dir, global_position)
 
 func _attack_spitter() -> void:
-	# Дальняя атака ядом: не нужно подходить вплотную
 	if hit_sound:
 		hit_sound.stream = snd_acid
 		hit_sound.play()
-	if player and is_instance_valid(player) and player.has_method("take_damage"):
-		var reach_bonus: float = 4.2 if player.is_in_group("caravan") else 2.2
-		var dist: float = global_position.distance_to(player.global_position)
-		if dist <= attack_reach + reach_bonus:
-			var h_dir := (player.global_position - global_position).normalized()
-			player.take_damage(attack_dmg, h_dir, global_position)
+	if player and is_instance_valid(player):
+		var origin: Vector3 = global_position + Vector3(0.0, 1.4, 0.0)
+		var target_pt: Vector3 = player.global_position + Vector3(0.0, 1.0, 0.0)
+		_spawn_acid_glob(origin, target_pt)
+		if player.has_method("take_damage"):
+			var reach_bonus: float = 4.2 if player.is_in_group("caravan") else 2.2
+			var dist: float = global_position.distance_to(player.global_position)
+			if dist <= attack_reach + reach_bonus:
+				var h_dir := (player.global_position - global_position).normalized()
+				player.take_damage(attack_dmg, h_dir, global_position)
+
+func _spawn_acid_glob(from_pos: Vector3, to_pos: Vector3) -> void:
+	if not is_inside_tree() or not get_parent():
+		return
+	var glob := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.14
+	sm.height = 0.28
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.45, 1.0, 0.18)
+	mat.emission_enabled = true
+	mat.emission = Color(0.32, 0.98, 0.12)
+	mat.emission_energy_multiplier = 3.8
+	sm.material = mat
+	glob.mesh = sm
+	glob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_parent().add_child(glob)
+	glob.global_position = from_pos
+	var tw := glob.create_tween()
+	tw.tween_method(func(u: float) -> void:
+		if not is_instance_valid(glob):
+			return
+		var p := from_pos.lerp(to_pos, u)
+		p.y += sin(u * PI) * 1.15
+		glob.global_position = p
+	, 0.0, 1.0, 0.28)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(glob):
+			glob.queue_free()
+	)
+
+func _spawn_exploder_overheat_sparks() -> void:
+	if not is_inside_tree() or not get_parent():
+		return
+	var gp := GPUParticles3D.new()
+	gp.one_shot = true
+	gp.explosiveness = 0.9
+	gp.amount = 8
+	gp.lifetime = 0.35
+	gp.visibility_aabb = AABB(Vector3(-2.0, -1.0, -2.0), Vector3(4.0, 4.0, 4.0))
+	var pmat := ParticleProcessMaterial.new()
+	pmat.direction = Vector3.UP
+	pmat.spread = 120.0
+	pmat.initial_velocity_min = 2.0
+	pmat.initial_velocity_max = 5.0
+	pmat.gravity = Vector3(0.0, -8.0, 0.0)
+	gp.process_material = pmat
+	var sm := SphereMesh.new()
+	sm.radius = 0.04
+	sm.height = 0.08
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.45, 0.08)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.38, 0.05)
+	mat.emission_energy_multiplier = 4.0
+	sm.material = mat
+	gp.draw_pass_1 = sm
+	get_parent().add_child(gp)
+	gp.global_position = global_position + Vector3(0.0, 1.1, 0.0)
+	gp.restart()
+	gp.emitting = true
+	get_tree().create_timer(0.5).timeout.connect(func() -> void:
+		if is_instance_valid(gp):
+			gp.queue_free()
+	)
 
 func _attack_screamer() -> void:
-	# АОЕ звуковая волна: урон всем игрокам и каравану в радиусе досягаемости
+	# АОЕ звуковая волна: урон, бафф скорости союзникам (22м) и пробуждение спящих (30м)
 	if hit_sound:
 		var scr_snd := SfxBank.pick("zombie_scream")
 		if scr_snd:
@@ -893,6 +1225,40 @@ func _attack_screamer() -> void:
 			hit_sound.pitch_scale = randf_range(0.95, 1.12)
 			hit_sound.volume_db = 0.0
 			hit_sound.play()
+
+	if is_inside_tree() and get_parent():
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.4
+		tm.outer_radius = 0.58
+		var rmat := StandardMaterial3D.new()
+		rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		rmat.albedo_color = Color(1.0, 0.25, 0.14, 0.75)
+		rmat.emission_enabled = true
+		rmat.emission = Color(1.0, 0.20, 0.10)
+		rmat.emission_energy_multiplier = 3.5
+		tm.material = rmat
+		ring.mesh = tm
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		get_parent().add_child(ring)
+		ring.global_position = global_position + Vector3(0.0, 1.1, 0.0)
+		var tw := ring.create_tween()
+		tw.tween_property(ring, "scale", Vector3(14.0, 1.0, 14.0), 0.42)
+		tw.parallel().tween_property(rmat, "albedo_color:a", 0.0, 0.42)
+		tw.tween_callback(func() -> void:
+			if is_instance_valid(ring):
+				ring.queue_free()
+		)
+
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if e != self and e is Node3D and is_instance_valid(e) and not (e.get("is_dead") == true):
+			var ed: float = global_position.distance_to((e as Node3D).global_position)
+			if ed <= 30.0 and (e.get("is_dormant") == true or e.get("is_buried") == true) and e.has_method("wake_up"):
+				e.wake_up(false)
+			if ed <= 22.0 and e.has_method("apply_rally_buff"):
+				e.apply_rally_buff(6.0)
+
 	var players: Array = get_tree().get_nodes_in_group("player")
 	for p: Node in players:
 		if p is Node3D and is_instance_valid(p) and not (p.get("is_dead") == true):
@@ -1006,12 +1372,16 @@ func set_buried(val: bool) -> void:
 static var _sand_erupt_pmat: ParticleProcessMaterial = null
 
 func _get_biome_sand_color() -> Color:
-	var z: float = global_position.z
-	if z <= -550.0 and z >= -1250.0:
-		return Color(0.50, 0.24, 0.16)
-	if z < -1300.0:
-		return Color(0.24, 0.22, 0.22)
-	return Color(0.68, 0.57, 0.42)
+	var biome: String = DesertGenerator.instance.get_biome_at_z(global_position.z) if (DesertGenerator.instance and is_instance_valid(DesertGenerator.instance)) else "golden_dunes"
+	match biome:
+		"red_canyon":
+			return Color(0.50, 0.24, 0.16)
+		"ash_wasteland":
+			return Color(0.24, 0.22, 0.22)
+		"salt_flats":
+			return Color(0.76, 0.78, 0.77)
+		_:
+			return Color(0.68, 0.57, 0.42)
 
 func _spawn_sand_eruption() -> void:
 	if not is_inside_tree() or not get_parent():
@@ -1176,6 +1546,23 @@ func take_damage(amount: int, hit_direction: Vector3 = Vector3.ZERO, hit_positio
 
 	health -= final_amount
 	_play_hit_flinch(hit_direction, hit_position, is_headshot)
+	if health > 0 and is_inside_tree():
+		var best_p: Node3D = null
+		var best_pd: float = INF
+		for p in get_tree().get_nodes_in_group("player"):
+			if p is Node3D and is_instance_valid(p) and not (p.get("is_dead") == true):
+				var pd: float = global_position.distance_to((p as Node3D).global_position)
+				if pd < best_pd:
+					best_pd = pd
+					best_p = p as Node3D
+		if best_p and best_pd <= 55.0:
+			_aggro_target = best_p
+			_aggro_timer = 6.5
+		if zombie_type in ["Rifleman", "Lasergunner"]:
+			_strafe_sign = -_strafe_sign
+			_juke_timer = 0.36
+		elif zombie_type == "Exploder" and health <= int(max_hp * 0.45):
+			_overheat_active = true
 	if zombie_type == "Juggernaut" and is_inside_tree():
 		for p in get_tree().get_nodes_in_group("player"):
 			if is_instance_valid(p):
@@ -1594,6 +1981,9 @@ func _die() -> void:
 				if hud_b and hud_b.has_method("hide_boss_bar"):
 					hud_b.hide_boss_bar()
 		if zombie_type == "Juggernaut":
+			var sd := get_tree().get_first_node_in_group("story_director")
+			if sd and sd.has_method("on_boss_defeated"):
+				sd.on_boss_defeated()
 			var radio := get_tree().get_first_node_in_group("radio_chronicle")
 			if radio and radio.has_method("trigger_event_transmission"):
 				radio.trigger_event_transmission("АВАНПОСТ // СВОДКА", "Джаггернаут повержен! Забирай трофеи и двигай караван дальше.", Color(0.45, 1.0, 0.55))

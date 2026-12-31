@@ -405,6 +405,8 @@ static func trigger_barrel_blast(tree: SceneTree, origin: Vector3, blast_radius:
 	for e in enemy_list:
 		var en := e as Node3D
 		var dist: float = origin.distance_to(en.global_position)
+		if dist <= 55.0 and e.has_method("alert_to_sound"):
+			e.alert_to_sound(origin, 55.0)
 		if dist <= 48.0 and e.get("is_dormant") == true and e.has_method("wake_up"):
 			e.wake_up(true)
 		if dist <= blast_radius and e.has_method("take_damage"):
@@ -2239,6 +2241,189 @@ static func _add_collidable_cyl(body: StaticBody3D, parent_visual: Node3D, heigh
 	col.rotation = rot
 	body.add_child(col)
 	return mi
+
+# =========================================================================
+# 11. СТАНЦИЯ РЛС «ЗАР-9» (RADAR TOWER RUINS)
+# =========================================================================
+static func create_radar_tower_ruins() -> Node3D:
+	_ensure_materials()
+	var root := Node3D.new()
+	root.name = "RadarTowerRuins"
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 1
+	root.add_child(body)
+
+	# Бетонная платформа и аппаратная будка
+	_add_collidable_box(body, root, Vector3(9.5, 0.45, 9.5), mat_concrete, Vector3(0.0, 0.22, 0.0))
+	_add_collidable_box(body, root, Vector3(3.4, 2.5, 3.0), mat_military_green, Vector3(-2.4, 1.45, 2.0))
+	_add_box(root, Vector3(3.6, 0.16, 3.2), mat_metal_rusty, Vector3(-2.4, 2.75, 2.0))
+	# Консоль и мигающий монитор внутри/снаружи будки
+	_add_collidable_box(body, root, Vector3(1.4, 1.0, 0.7), mat_steel_beam, Vector3(-2.4, 0.95, 0.15))
+	var led_mat := StandardMaterial3D.new()
+	led_mat.albedo_color = Color(1.0, 0.18, 0.12)
+	led_mat.emission_enabled = true
+	led_mat.emission = Color(1.0, 0.16, 0.10)
+	led_mat.emission_energy_multiplier = 3.8
+	_add_box(root, Vector3(0.45, 0.28, 0.06), led_mat, Vector3(-2.4, 1.65, 0.48))
+
+	# Накренившаяся решётчатая башня РЛС (4 стойки + перекладины)
+	var tower := Node3D.new()
+	tower.position = Vector3(1.8, 0.45, -1.2)
+	tower.rotation = Vector3(deg_to_rad(5.5), deg_to_rad(18.0), deg_to_rad(-4.0))
+	root.add_child(tower)
+	for lx in [-0.75, 0.75]:
+		for lz in [-0.75, 0.75]:
+			_add_collidable_cyl(body, tower, 9.2, 0.10, 0.15, mat_metal_rusty, Vector3(lx, 4.6, lz), Vector3.ZERO, 8)
+	for hy in [2.0, 4.2, 6.4, 8.6]:
+		_add_box(tower, Vector3(1.65, 0.12, 0.12), mat_steel_beam, Vector3(0.0, hy, -0.75))
+		_add_box(tower, Vector3(1.65, 0.12, 0.12), mat_steel_beam, Vector3(0.0, hy, 0.75))
+		_add_box(tower, Vector3(0.12, 0.12, 1.65), mat_steel_beam, Vector3(-0.75, hy, 0.0))
+		_add_box(tower, Vector3(0.12, 0.12, 1.65), mat_steel_beam, Vector3(0.75, hy, 0.0))
+
+	# Параболическая антенна и красный HDR-маяк на вершине
+	var dish := _add_cyl(tower, 0.24, 1.75, 0.45, mat_steel_beam, Vector3(0.0, 9.4, 0.35), Vector3(deg_to_rad(58.0), 0.0, 0.0), 16)
+	_add_cyl(dish, 1.1, 0.05, 0.08, mat_metal_rusty, Vector3(0.0, 0.55, 0.0), Vector3.ZERO, 8)
+	_add_sphere(tower, 0.18, led_mat, Vector3(0.0, 10.6, 0.0))
+
+	var beacon := OmniLight3D.new()
+	beacon.light_color = Color(1.0, 0.20, 0.12)
+	beacon.light_energy = 2.6
+	beacon.omni_range = 10.0
+	beacon.shadow_enabled = false
+	beacon.distance_fade_enabled = true
+	beacon.position = Vector3(1.8, 10.8, -1.2)
+	root.add_child(beacon)
+
+	_add_dungeon_fog(root, Vector3(9.0, 4.0, 9.0), Vector3(0.0, 2.0, 0.0), Color(0.76, 0.62, 0.48), 0.045)
+	return root
+
+# =========================================================================
+# 12. РАЗГРОМЛЕННЫЙ КАРАВАН (CONVOY AMBUSH RUINS)
+# =========================================================================
+static func create_convoy_ambush_ruins() -> Node3D:
+	_ensure_materials()
+	var root := Node3D.new()
+	root.name = "ConvoyAmbushRuins"
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 1
+	root.add_child(body)
+
+	# Перевёрнутый обгоревший каркас повозки
+	var wreck := Node3D.new()
+	wreck.position = Vector3(-0.6, 0.55, 0.0)
+	wreck.rotation = Vector3(deg_to_rad(14.0), deg_to_rad(22.0), deg_to_rad(118.0))
+	root.add_child(wreck)
+	_add_collidable_box(body, wreck, Vector3(2.2, 0.22, 4.2), mat_burnt_metal, Vector3(0.0, 0.0, 0.0))
+	_add_collidable_box(body, wreck, Vector3(0.18, 1.1, 4.0), mat_beam_wood, Vector3(-1.05, 0.6, 0.0))
+	_add_collidable_box(body, wreck, Vector3(0.18, 1.1, 4.0), mat_beam_wood, Vector3(1.05, 0.6, 0.0))
+	for wx in [-1.2, 1.2]:
+		for wz in [-1.4, 1.4]:
+			_add_cyl(wreck, 0.22, 0.55, 0.55, mat_burnt_metal, Vector3(wx, -0.25, wz), Vector3(0.0, 0.0, PI * 0.5), 12)
+
+	# Разбросанные деревянные ящики и взрывная бочка
+	_add_collidable_box(body, root, Vector3(1.1, 0.65, 0.85), mat_beam_wood, Vector3(2.4, 0.32, 1.5), Vector3(0.0, 0.4, 0.0))
+	_add_collidable_box(body, root, Vector3(0.85, 0.55, 0.85), mat_cardboard, Vector3(-2.8, 0.28, -1.6), Vector3(0.0, -0.5, 0.0))
+	var drum := PropModels3D.create_oil_drum("red")
+	drum.position = Vector3(2.9, 0.0, -1.2)
+	make_barrel_explosive(drum, 25)
+	root.add_child(drum)
+
+	# Очаг огня с высоким дымовым шлейфом-ориентиром
+	_add_fire_fx(root, Vector3(-0.2, 0.35, 0.4), 0.45)
+	var fl := OmniLight3D.new()
+	fl.light_color = Color(1.0, 0.48, 0.14)
+	fl.light_energy = 2.8
+	fl.omni_range = 9.0
+	fl.shadow_enabled = false
+	fl.distance_fade_enabled = true
+	fl.position = Vector3(-0.2, 1.4, 0.4)
+	root.add_child(fl)
+	return root
+
+# =========================================================================
+# 13. СОЛНЕЧНАЯ ЭЛЕКТРОСТАНЦИЯ (SOLAR FARM RUINS)
+# =========================================================================
+static func create_solar_farm_ruins() -> Node3D:
+	_ensure_materials()
+	var root := Node3D.new()
+	root.name = "SolarFarmRuins"
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 1
+	root.add_child(body)
+
+	var mat_panel := StandardMaterial3D.new()
+	mat_panel.albedo_color = Color(0.08, 0.14, 0.26)
+	mat_panel.metallic = 0.72
+	mat_panel.roughness = 0.28
+
+	for row_z in [-3.4, 0.6]:
+		for col_x in [-3.2, 0.0, 3.2]:
+			var tilt := deg_to_rad(28.0) if (int(col_x) != 0) else deg_to_rad(14.0)
+			_add_collidable_cyl(body, root, 1.5, 0.10, 0.12, mat_metal_rusty, Vector3(col_x, 0.75, row_z), Vector3.ZERO, 8)
+			_add_collidable_box(body, root, Vector3(2.4, 0.10, 1.6), mat_steel_beam, Vector3(col_x, 1.45, row_z), Vector3(tilt, 0.0, 0.0))
+			_add_box(root, Vector3(2.2, 0.04, 1.42), mat_panel, Vector3(col_x, 1.51, row_z), Vector3(tilt, 0.0, 0.0))
+
+	# Трансформаторная будка
+	_add_collidable_box(body, root, Vector3(2.6, 2.2, 2.0), mat_concrete, Vector3(-4.5, 1.1, 3.8))
+	var arc_mat := StandardMaterial3D.new()
+	arc_mat.albedo_color = Color(0.25, 0.85, 1.0)
+	arc_mat.emission_enabled = true
+	arc_mat.emission = Color(0.20, 0.82, 1.0)
+	arc_mat.emission_energy_multiplier = 3.2
+	_add_box(root, Vector3(0.45, 0.45, 0.08), arc_mat, Vector3(-4.5, 1.35, 2.78))
+	var tl := OmniLight3D.new()
+	tl.light_color = Color(0.28, 0.82, 1.0)
+	tl.light_energy = 1.8
+	tl.omni_range = 6.5
+	tl.shadow_enabled = false
+	tl.distance_fade_enabled = true
+	tl.position = Vector3(-4.5, 1.6, 2.5)
+	root.add_child(tl)
+	return root
+
+# =========================================================================
+# 14. ЗАКОНСЕРВИРОВАННАЯ РАКЕТНАЯ ШАХТА (MISSILE SILO RUINS)
+# =========================================================================
+static func create_missile_silo_ruins() -> Node3D:
+	_ensure_materials()
+	var root := Node3D.new()
+	root.name = "MissileSiloRuins"
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 1
+	root.add_child(body)
+
+	# Восьмиугольное бетонное кольцо вокруг шахты
+	for i in range(8):
+		var a: float = float(i) * (TAU / 8.0)
+		var seg_pos := Vector3(cos(a) * 4.2, 0.75, sin(a) * 4.2)
+		_add_collidable_box(body, root, Vector3(3.6, 1.5, 1.2), mat_concrete, seg_pos, Vector3(0.0, -a + PI * 0.5, 0.0))
+
+	# Приоткрытая тяжёлая бронестворка шахты
+	_add_collidable_box(body, root, Vector3(6.8, 0.45, 4.4), mat_metal_rusty, Vector3(1.6, 1.65, 0.0), Vector3(0.0, 0.0, deg_to_rad(-24.0)))
+	# Тёмный зев шахты внизу
+	_add_cyl(root, 0.3, 3.6, 3.6, mat_burnt_metal, Vector3(0.0, 0.12, 0.0), Vector3.ZERO, 16)
+	# Предупреждающий оранжевый прожектор
+	var warn_mat := StandardMaterial3D.new()
+	warn_mat.albedo_color = Color(1.0, 0.55, 0.12)
+	warn_mat.emission_enabled = true
+	warn_mat.emission = Color(1.0, 0.45, 0.08)
+	warn_mat.emission_energy_multiplier = 3.6
+	_add_box(root, Vector3(0.35, 0.25, 0.35), warn_mat, Vector3(-3.8, 1.65, 1.5))
+	var sl := OmniLight3D.new()
+	sl.light_color = Color(1.0, 0.55, 0.15)
+	sl.light_energy = 2.4
+	sl.omni_range = 8.5
+	sl.shadow_enabled = false
+	sl.distance_fade_enabled = true
+	sl.position = Vector3(-3.8, 2.0, 1.5)
+	root.add_child(sl)
+
+	_add_dungeon_fog(root, Vector3(7.5, 3.5, 7.5), Vector3(0.0, 1.6, 0.0), Color(0.65, 0.58, 0.46), 0.075)
+	return root
 
 static func _add_invisible_box_col(body: StaticBody3D, sz: Vector3, pos: Vector3 = Vector3.ZERO, rot: Vector3 = Vector3.ZERO) -> void:
 	var col := CollisionShape3D.new()

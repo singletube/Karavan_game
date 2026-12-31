@@ -63,6 +63,22 @@ func open_for_npc(npc_type: int, npc_name: String, player: Node) -> void:
 	title_label.text = npc_name.to_upper()
 	_refresh_wallet_label()
 	_populate_content(npc_type)
+	if subtitle_label and is_inside_tree():
+		var sd := get_tree().get_first_node_in_group("story_director")
+		if sd and sd.has_method("get_story_context"):
+			var ctx: Dictionary = sd.get_story_context()
+			var act_num: int = int(ctx.get("act", 1))
+			var story_line: String = ""
+			match act_num:
+				1:
+					story_line = "«Храни крио-груз «ТИШИНА-0» — до Врат Тегерана ещё долгий путь.»"
+				2:
+					story_line = "«В Красном каньоне уже слышали рёв Колосса-04. Не экономь на броне.»"
+				3:
+					story_line = "«Пепельная пустошь кишит отрядами ЗАР-9. Мы близко к развязке.»"
+				_:
+					story_line = "«Белое море пройдено. Доставь код «ТИШИНА-0» на финальный рубеж!»"
+			subtitle_label.text = "%s\n%s" % [subtitle_label.text, story_line]
 	show()
 
 func _refresh_wallet_label() -> void:

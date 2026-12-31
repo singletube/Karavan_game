@@ -203,6 +203,8 @@ func detonate() -> void:
 				continue
 			var en := e as Node3D
 			var d: float = pos.distance_to(en.global_position)
+			if d <= 55.0 and e.has_method("alert_to_sound"):
+				e.alert_to_sound(pos, 55.0)
 			if d <= 42.0 and e.get("is_dormant") == true and e.has_method("wake_up"):
 				e.wake_up(true)
 			if d <= blast_radius:

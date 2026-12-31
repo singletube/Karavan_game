@@ -140,6 +140,13 @@ var cutscene_title_lbl: Label = null
 var cutscene_sub_lbl: Label = null
 var cutscene_skip_lbl: Label = null
 var _cutscene_hidden_controls: Array[Control] = []
+var story_obj_panel: PanelContainer = null
+var story_act_label: Label = null
+var story_obj_label: Label = null
+var chapter_banner_panel: PanelContainer = null
+var chapter_title_lbl: Label = null
+var chapter_sub_lbl: Label = null
+var _chapter_tween: Tween = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -2097,6 +2104,84 @@ func _build_stage5_ui() -> void:
 	cutscene_bottom_bar.add_child(cutscene_skip_lbl)
 	add_child(cutscene_layer)
 
+	# 4. Компактная плашка текущей сюжетной цели (сверху слева)
+	story_obj_panel = PanelContainer.new()
+	story_obj_panel.name = "StoryObjectivePanel"
+	story_obj_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	story_obj_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	story_obj_panel.offset_left = 18.0
+	story_obj_panel.offset_top = 18.0
+	story_obj_panel.offset_right = 370.0
+	story_obj_panel.offset_bottom = 78.0
+	var so_style := StyleBoxFlat.new()
+	so_style.bg_color = Color(0.05, 0.045, 0.04, 0.72)
+	so_style.border_width_left = 3
+	so_style.border_color = Color(0.92, 0.70, 0.25, 0.90)
+	so_style.corner_radius_top_right = 4
+	so_style.corner_radius_bottom_right = 4
+	so_style.content_margin_left = 10
+	so_style.content_margin_right = 10
+	so_style.content_margin_top = 6
+	so_style.content_margin_bottom = 6
+	story_obj_panel.add_theme_stylebox_override("panel", so_style)
+	var so_vbox := VBoxContainer.new()
+	so_vbox.add_theme_constant_override("separation", 2)
+	so_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	story_obj_panel.add_child(so_vbox)
+	story_act_label = Label.new()
+	story_act_label.text = "АКТ I // ЗОЛОТЫЕ ДЮНЫ"
+	story_act_label.add_theme_font_size_override("font_size", 11)
+	story_act_label.add_theme_color_override("font_color", Color(0.98, 0.78, 0.30))
+	_apply_text_shadow(story_act_label, 1, 0.9)
+	so_vbox.add_child(story_act_label)
+	story_obj_label = Label.new()
+	story_obj_label.text = "Сопроводи груз «ТИШИНА-0» к Аванпосту"
+	story_obj_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	story_obj_label.add_theme_font_size_override("font_size", 12)
+	story_obj_label.add_theme_color_override("font_color", Color(0.92, 0.90, 0.85))
+	_apply_text_shadow(story_obj_label, 1, 0.9)
+	so_vbox.add_child(story_obj_label)
+	add_child(story_obj_panel)
+
+	# 5. Кинематографичный баннер смены акта (центр сверху)
+	chapter_banner_panel = PanelContainer.new()
+	chapter_banner_panel.name = "ChapterBannerPanel"
+	chapter_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chapter_banner_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	chapter_banner_panel.offset_left = -260.0
+	chapter_banner_panel.offset_top = 128.0
+	chapter_banner_panel.offset_right = 260.0
+	chapter_banner_panel.offset_bottom = 204.0
+	var cb_style := StyleBoxFlat.new()
+	cb_style.bg_color = Color(0.04, 0.035, 0.03, 0.88)
+	cb_style.border_width_top = 2
+	cb_style.border_width_bottom = 2
+	cb_style.border_color = Color(0.96, 0.72, 0.24, 0.95)
+	cb_style.content_margin_left = 18
+	cb_style.content_margin_right = 18
+	cb_style.content_margin_top = 10
+	cb_style.content_margin_bottom = 10
+	chapter_banner_panel.add_theme_stylebox_override("panel", cb_style)
+	var cb_vbox := VBoxContainer.new()
+	cb_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	cb_vbox.add_theme_constant_override("separation", 3)
+	cb_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chapter_banner_panel.add_child(cb_vbox)
+	chapter_title_lbl = Label.new()
+	chapter_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	chapter_title_lbl.add_theme_font_size_override("font_size", 18)
+	chapter_title_lbl.add_theme_color_override("font_color", Color(1.0, 0.80, 0.30))
+	_apply_text_shadow(chapter_title_lbl, 2, 0.95)
+	cb_vbox.add_child(chapter_title_lbl)
+	chapter_sub_lbl = Label.new()
+	chapter_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	chapter_sub_lbl.add_theme_font_size_override("font_size", 13)
+	chapter_sub_lbl.add_theme_color_override("font_color", Color(0.92, 0.90, 0.86))
+	_apply_text_shadow(chapter_sub_lbl, 1, 0.9)
+	cb_vbox.add_child(chapter_sub_lbl)
+	chapter_banner_panel.hide()
+	add_child(chapter_banner_panel)
+
 func show_radio_transmission(callsign: String, text: String, accent: Color = Color(0.35, 0.90, 1.0)) -> void:
 	if not radio_panel:
 		return
@@ -2117,7 +2202,30 @@ func show_radio_transmission(callsign: String, text: String, accent: Color = Col
 	_radio_tween.tween_callback(radio_panel.hide)
 
 func show_datapad_entry(title: String, text: String, collected: int, total: int) -> void:
-	show_radio_transmission("АРХИВ ВОЙНЫ [%d/%d] // %s (+25 🪙)" % [collected, total, title], text, Color(0.98, 0.80, 0.28))
+	show_radio_transmission("АРХИВ ВОЙНЫ [%d/%d] // %s (+12 🪙)" % [collected, total, title], text, Color(0.98, 0.80, 0.28))
+
+func update_story_objective(act_title: String, obj_text: String) -> void:
+	if story_act_label:
+		story_act_label.text = act_title
+	if story_obj_label:
+		story_obj_label.text = obj_text
+
+func show_chapter_banner(act_title: String, subtitle: String) -> void:
+	if not chapter_banner_panel:
+		return
+	if chapter_title_lbl:
+		chapter_title_lbl.text = act_title
+	if chapter_sub_lbl:
+		chapter_sub_lbl.text = subtitle
+	chapter_banner_panel.show()
+	if _chapter_tween and _chapter_tween.is_valid():
+		_chapter_tween.kill()
+	chapter_banner_panel.modulate.a = 0.0
+	_chapter_tween = create_tween()
+	_chapter_tween.tween_property(chapter_banner_panel, "modulate:a", 1.0, 0.30)
+	_chapter_tween.tween_interval(3.4)
+	_chapter_tween.tween_property(chapter_banner_panel, "modulate:a", 0.0, 0.45)
+	_chapter_tween.tween_callback(chapter_banner_panel.hide)
 
 func update_boss_bar(boss_name: String, hp: int, max_hp: int) -> void:
 	if not boss_bar_panel:
@@ -2136,7 +2244,7 @@ func show_cutscene_overlay(title: String, subtitle: String) -> void:
 	if not cutscene_layer:
 		return
 	_cutscene_hidden_controls.clear()
-	for node_ref in [health_panel, postapoc_ammo_hud, compass_panel, caravan_panel, contract_label, interact_box, dynamic_crosshair, courier_res_panel, boss_bar_panel]:
+	for node_ref in [health_panel, postapoc_ammo_hud, compass_panel, caravan_panel, contract_label, interact_box, dynamic_crosshair, courier_res_panel, boss_bar_panel, story_obj_panel]:
 		if node_ref and is_instance_valid(node_ref) and node_ref is Control and (node_ref as Control).visible:
 			(node_ref as Control).hide()
 			_cutscene_hidden_controls.append(node_ref as Control)
