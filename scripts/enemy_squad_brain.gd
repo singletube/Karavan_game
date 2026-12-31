@@ -62,13 +62,29 @@ static func _refresh_slots_if_needed(tree: SceneTree) -> void:
 			used[chosen] = true
 			_slot_map[en.get_instance_id()] = chosen
 
+const CARAVAN_LOCAL_SLOTS: Array[Vector3] = [
+	Vector3(-2.05, 0.0, 0.9),
+	Vector3(-2.05, 0.0, -0.9),
+	Vector3(-1.65, 0.0, -3.9),
+	Vector3(2.05, 0.0, 0.9),
+	Vector3(2.05, 0.0, -0.9),
+	Vector3(1.65, 0.0, -3.9),
+	Vector3(-0.85, 0.0, 2.55),
+	Vector3(0.85, 0.0, 2.55),
+]
+
 static func get_assigned_slot_pos(enemy: Node3D, target: Node3D, desired_radius: float = 2.0) -> Vector3:
 	if enemy == null or not is_instance_valid(enemy) or target == null or not is_instance_valid(target):
 		return Vector3.ZERO
 	if enemy.is_inside_tree():
 		_refresh_slots_if_needed(enemy.get_tree())
 	var eid: int = enemy.get_instance_id()
-	var slot_idx: int = int(_slot_map.get(eid, eid % 8))
+	var slot_idx: int = int(_slot_map.get(eid, eid % 8)) % 8
+	if target.is_in_group("caravan"):
+		var local_slot: Vector3 = CARAVAN_LOCAL_SLOTS[slot_idx]
+		var world_slot: Vector3 = target.global_transform * local_slot
+		world_slot.y = target.global_position.y
+		return world_slot
 	var angle: float = float(slot_idx) * (TAU / 8.0)
 	return target.global_position + Vector3(cos(angle) * desired_radius, 0.0, sin(angle) * desired_radius)
 

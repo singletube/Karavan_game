@@ -369,7 +369,8 @@ func _physics_process(delta: float) -> void:
 		var move_dir := velocity
 		move_dir.y = 0.0
 		if face_target and player and is_instance_valid(player):
-			var look_pos: Vector3 = Vector3(player.global_position.x, global_position.y, player.global_position.z)
+			var raw_look: Vector3 = _get_caravan_hull_look_pos(player) if player.is_in_group("caravan") else player.global_position
+			var look_pos: Vector3 = Vector3(raw_look.x, global_position.y, raw_look.z)
 			if global_position.distance_squared_to(look_pos) > 0.05:
 				cyborg_model_3d.look_at(look_pos, Vector3.UP)
 				cyborg_model_3d.rotate_y(PI)
@@ -378,7 +379,8 @@ func _physics_process(delta: float) -> void:
 			cyborg_model_3d.look_at(look_pos, Vector3.UP)
 			cyborg_model_3d.rotate_y(PI) # Разворот лицом вперед
 		elif player and is_instance_valid(player):
-			var look_pos: Vector3 = Vector3(player.global_position.x, global_position.y, player.global_position.z)
+			var raw_look2: Vector3 = _get_caravan_hull_look_pos(player) if player.is_in_group("caravan") else player.global_position
+			var look_pos: Vector3 = Vector3(raw_look2.x, global_position.y, raw_look2.z)
 			if global_position.distance_squared_to(look_pos) > 0.05:
 				cyborg_model_3d.look_at(look_pos, Vector3.UP)
 				cyborg_model_3d.rotate_y(PI)
@@ -393,8 +395,12 @@ func _physics_process(delta: float) -> void:
 			var collider := col.get_collider()
 			if collider == player:
 				continue
-			if collider is Node and ((collider as Node).is_in_group("player") or (collider as Node).is_in_group("caravan")):
-				continue
+			if collider is Node:
+				var c_node := collider as Node
+				if c_node.is_in_group("player"):
+					continue
+				if c_node.is_in_group("caravan") and player != null and player.is_in_group("caravan"):
+					continue
 			var n := col.get_normal()
 			if n.y > 0.55:
 				continue
@@ -544,7 +550,13 @@ func _compute_context_steering(desired_dir: Vector3) -> Vector3:
 		var hit := space.intersect_ray(q)
 		if not hit.is_empty():
 			var col: Object = hit.get("collider")
-			var is_tgt: bool = (col == player) or (col is Node and ((col as Node).is_in_group("player") or (col as Node).is_in_group("caravan")))
+			var is_tgt: bool = (col == player)
+			if not is_tgt and col is Node:
+				var cn := col as Node
+				if cn.is_in_group("player"):
+					is_tgt = true
+				elif cn.is_in_group("caravan") and player != null and player.is_in_group("caravan"):
+					is_tgt = true
 			if not is_tgt:
 				var hd: float = origin.distance_to(hit.get("position", origin))
 				danger += clampf(1.0 - hd / 2.6, 0.25, 1.0) * 1.35
@@ -629,6 +641,27 @@ func alert_to_sound(sound_pos: Vector3, loudness: float = 28.0) -> void:
 func apply_rally_buff(duration: float = 6.0) -> void:
 	_rally_timer = maxf(_rally_timer, duration)
 
+func _get_caravan_velocity(c_node: Node3D) -> Vector3:
+	if c_node == null or not is_instance_valid(c_node):
+		return Vector3.ZERO
+	if c_node.get("is_blocked") == true or c_node.get("is_destroyed") == true:
+		return Vector3.ZERO
+	var spd: float = float(c_node.get_effective_speed()) if c_node.has_method("get_effective_speed") else (float(c_node.get("move_speed")) if c_node.get("move_speed") != null else 2.25)
+	var m_dir: Vector3 = (c_node.get("move_direction") as Vector3) if (c_node.get("move_direction") is Vector3) else Vector3(0.0, 0.0, -1.0)
+	m_dir.y = 0.0
+	if m_dir.length_squared() < 0.001:
+		return Vector3.ZERO
+	return m_dir.normalized() * spd
+
+func _get_caravan_hull_look_pos(c_node: Node3D) -> Vector3:
+	if c_node == null or not is_instance_valid(c_node):
+		return Vector3.ZERO
+	var local_pos: Vector3 = c_node.global_transform.affine_inverse() * global_position
+	var clamped_local := Vector3(0.0, 0.0, clampf(local_pos.z, -4.3, 1.5))
+	var world_pt: Vector3 = c_node.global_transform * clamped_local
+	world_pt.y = c_node.global_position.y
+	return world_pt
+
 func _update_target_and_state() -> void:
 	var players: Array = get_tree().get_nodes_in_group("player")
 	var closest: Node3D = null
@@ -677,9 +710,10 @@ func _update_target_and_state() -> void:
 
 	var is_caravan: bool = player.is_in_group("caravan")
 	var is_ranged: bool = (zombie_type in ["Rifleman", "Lasergunner", "Spitter"])
-	var reach_threshold: float = attack_reach + (3.0 if is_caravan else 0.4)
+	var eval_dist: float = global_position.distance_to(_get_caravan_hull_look_pos(player)) if is_caravan else min_dist
+	var reach_threshold: float = attack_reach + (1.6 if is_caravan else 0.4)
 
-	if zombie_type == "Exploder" and (min_dist <= 9.0 or health <= int(max_hp * 0.45)):
+	if zombie_type == "Exploder" and (eval_dist <= 9.0 or health <= int(max_hp * 0.45)):
 		_overheat_active = true
 
 	# Стрелки и плевуны: отступление вблизи, укрытия, выглядывание и огонь
@@ -702,17 +736,17 @@ func _update_target_and_state() -> void:
 
 	if state == EnemyState.ATTACK:
 		var exit_threshold: float = reach_threshold + (2.2 if is_caravan else 0.9)
-		if min_dist > exit_threshold and not is_winding_up:
-			state = EnemyState.FLANK if (_flank_enabled and min_dist > 8.5 and min_dist <= 28.0) else EnemyState.CHASE
+		if eval_dist > exit_threshold and not is_winding_up:
+			state = EnemyState.FLANK if (_flank_enabled and eval_dist > 8.5 and eval_dist <= 28.0) else EnemyState.CHASE
 	else:
-		if min_dist <= reach_threshold:
+		if eval_dist <= reach_threshold:
 			if is_ranged and not _has_los and not is_caravan:
 				state = EnemyState.FLANK
 			else:
 				state = EnemyState.ATTACK
-		elif min_dist <= CHASE_RANGE:
+		elif eval_dist <= CHASE_RANGE:
 			is_winding_up = false
-			if _flank_enabled and min_dist >= 8.5 and min_dist <= 28.0:
+			if _flank_enabled and eval_dist >= 8.5 and eval_dist <= 28.0:
 				state = EnemyState.FLANK
 			else:
 				state = EnemyState.CHASE
@@ -992,17 +1026,35 @@ func _process_movement_and_animation(delta: float) -> void:
 			var is_caravan: bool = (player != null and is_instance_valid(player) and player.is_in_group("caravan"))
 			var is_ranged_gunner: bool = (zombie_type == "Rifleman" or zombie_type == "Lasergunner")
 			if is_caravan and player and not is_ranged_gunner:
-				# При атаке каравана зомби держится рядом с повозкой и не отстает
-				var to_caravan: Vector3 = (player.global_position - global_position)
-				to_caravan.y = 0.0
-				var c_spd: float = float(player.get("move_speed")) if player.get("move_speed") != null else 2.25
-				if player.get("is_boosted") == true:
-					c_spd *= 2.0
-				var pursue_spd: float = maxf(eff_speed * 0.95, c_spd + 0.6)
-				if to_caravan.length_squared() > 0.05:
-					var pursuit_dir: Vector3 = to_caravan.normalized()
-					velocity.x = pursuit_dir.x * pursue_spd
-					velocity.z = pursuit_dir.z * pursue_spd
+				# Стоим или идём параллельно внешнему слоту повозки, НЕ толкаясь внутрь борта
+				var slot_pos: Vector3 = EnemySquadBrain.get_assigned_slot_pos(self, player, 2.1)
+				var c_vel: Vector3 = _get_caravan_velocity(player)
+				var to_slot: Vector3 = slot_pos - global_position
+				to_slot.y = 0.0
+				var slot_dist: float = to_slot.length()
+				if slot_dist <= 0.45:
+					if c_vel.length_squared() < 0.01:
+						velocity.x = move_toward(velocity.x, 0.0, eff_speed * 8.0 * delta)
+						velocity.z = move_toward(velocity.z, 0.0, eff_speed * 8.0 * delta)
+					else:
+						velocity.x = c_vel.x
+						velocity.z = c_vel.z
+				else:
+					var max_spd: float = maxf(eff_speed, c_vel.length() + 1.1)
+					var desired_v: Vector3 = c_vel + (to_slot / slot_dist) * clampf(slot_dist * 3.0, 0.0, eff_speed)
+					if desired_v.length() > max_spd:
+						desired_v = desired_v.normalized() * max_spd
+					velocity.x = desired_v.x
+					velocity.z = desired_v.z
+				# Защита от вдавливания в борт повозки
+				var rel_car: Vector3 = player.global_transform.affine_inverse() * global_position
+				if absf(rel_car.x) < 1.55 and rel_car.z > -5.1 and rel_car.z < 2.1:
+					var local_vel: Vector3 = player.global_transform.basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
+					if (rel_car.x >= 0.0 and local_vel.x < 0.0) or (rel_car.x < 0.0 and local_vel.x > 0.0):
+						local_vel.x = 0.0
+						var w_vel: Vector3 = player.global_transform.basis * local_vel
+						velocity.x = w_vel.x
+						velocity.z = w_vel.z
 			elif is_ranged_gunner and player and not is_winding_up and not _burst_active:
 				var to_t: Vector3 = player.global_position - global_position
 				to_t.y = 0.0
@@ -1064,7 +1116,9 @@ func _compute_avoidance_steering(base_dir: Vector3, delta: float) -> Vector3:
 		var is_target: bool = (col_obj == player)
 		if not is_target and col_obj is Node:
 			var node := col_obj as Node
-			if node.is_in_group("player") or node.is_in_group("caravan"):
+			if node.is_in_group("player"):
+				is_target = true
+			elif node.is_in_group("caravan") and player != null and player.is_in_group("caravan"):
 				is_target = true
 
 		# Препятствие на пути (скала, баррикада, обломок, стена)
@@ -1374,10 +1428,12 @@ func _attack_melee() -> void:
 			hit_sound.volume_db = -2.0
 			hit_sound.play()
 	if player and is_instance_valid(player) and player.has_method("take_damage"):
-		var reach_bonus: float = 3.6 if player.is_in_group("caravan") else 0.8
-		var dist: float = global_position.distance_to(player.global_position)
+		var is_car: bool = player.is_in_group("caravan")
+		var reach_bonus: float = 1.8 if is_car else 0.8
+		var tgt_pt: Vector3 = _get_caravan_hull_look_pos(player) if is_car else player.global_position
+		var dist: float = global_position.distance_to(tgt_pt)
 		if dist <= attack_reach + reach_bonus:
-			var h_dir := (player.global_position - global_position).normalized()
+			var h_dir := (tgt_pt - global_position).normalized()
 			player.take_damage(attack_dmg, h_dir, global_position)
 
 func _attack_spitter() -> void:
@@ -1385,14 +1441,16 @@ func _attack_spitter() -> void:
 		hit_sound.stream = snd_acid
 		hit_sound.play()
 	if player and is_instance_valid(player):
+		var is_car: bool = player.is_in_group("caravan")
+		var tgt_pt: Vector3 = _get_caravan_hull_look_pos(player) if is_car else player.global_position
 		var origin: Vector3 = global_position + Vector3(0.0, 1.4, 0.0)
-		var target_pt: Vector3 = player.global_position + Vector3(0.0, 1.0, 0.0)
+		var target_pt: Vector3 = tgt_pt + Vector3(0.0, 1.0, 0.0)
 		_spawn_acid_glob(origin, target_pt)
 		if player.has_method("take_damage"):
-			var reach_bonus: float = 4.2 if player.is_in_group("caravan") else 2.2
-			var dist: float = global_position.distance_to(player.global_position)
+			var reach_bonus: float = 2.4 if is_car else 2.2
+			var dist: float = global_position.distance_to(tgt_pt)
 			if dist <= attack_reach + reach_bonus:
-				var h_dir := (player.global_position - global_position).normalized()
+				var h_dir := (tgt_pt - global_position).normalized()
 				player.take_damage(attack_dmg, h_dir, global_position)
 
 func _spawn_acid_glob(from_pos: Vector3, to_pos: Vector3) -> void:
