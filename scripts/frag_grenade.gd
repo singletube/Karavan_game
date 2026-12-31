@@ -36,100 +36,27 @@ func _ready() -> void:
 	_build_model()
 
 func _build_model() -> void:
-	var tex_metal := PropModels3D._load_tex("blued_metal.png")
-	var tex_rust := PropModels3D._load_tex("corrugated_rust.png")
-
-	# Основной сегментированный стальной корпус
-	var body_mi := MeshInstance3D.new()
-	var body_mesh := SphereMesh.new()
-	body_mesh.radius = 0.095
-	body_mesh.height = 0.21
-	body_mi.mesh = body_mesh
-	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = Color(0.28, 0.34, 0.26)
-	body_mat.metallic = 0.78
-	body_mat.roughness = 0.42
-	if tex_metal:
-		body_mat.albedo_texture = tex_metal
-		body_mat.uv1_triplanar = true
-	body_mi.material_override = body_mat
-	add_child(body_mi)
-
-	# 2 ребристых осколочных пояска
-	var band_mat := StandardMaterial3D.new()
-	band_mat.albedo_color = Color(0.42, 0.34, 0.28)
-	band_mat.metallic = 0.72
-	band_mat.roughness = 0.52
-	if tex_rust:
-		band_mat.albedo_texture = tex_rust
-		band_mat.uv1_triplanar = true
-
-	for y_off in [-0.032, 0.032]:
-		var band_mi := MeshInstance3D.new()
-		var bm := CylinderMesh.new()
-		bm.top_radius = 0.102
-		bm.bottom_radius = 0.102
-		bm.height = 0.022
-		band_mi.mesh = bm
-		band_mi.position = Vector3(0.0, y_off, 0.0)
-		band_mi.material_override = band_mat
-		add_child(band_mi)
-
-	# Латунная запальная головка, скоба и кольцо
-	var brass_mat := StandardMaterial3D.new()
-	brass_mat.albedo_color = Color(0.76, 0.60, 0.22)
-	brass_mat.metallic = 0.90
-	brass_mat.roughness = 0.28
-
-	var head_mi := MeshInstance3D.new()
-	var hm := CylinderMesh.new()
-	hm.top_radius = 0.032
-	hm.bottom_radius = 0.038
-	hm.height = 0.055
-	head_mi.mesh = hm
-	head_mi.position = Vector3(0.0, 0.115, 0.0)
-	head_mi.material_override = brass_mat
-	add_child(head_mi)
-
-	var lever_mi := MeshInstance3D.new()
-	var lm := BoxMesh.new()
-	lm.size = Vector3(0.022, 0.11, 0.026)
-	lever_mi.mesh = lm
-	lever_mi.position = Vector3(0.068, 0.075, 0.0)
-	lever_mi.rotation_degrees = Vector3(0.0, 0.0, -18.0)
-	lever_mi.material_override = brass_mat
-	add_child(lever_mi)
-
-	var ring_mi := MeshInstance3D.new()
-	var rm := CylinderMesh.new()
-	rm.top_radius = 0.026
-	rm.bottom_radius = 0.026
-	rm.height = 0.008
-	ring_mi.mesh = rm
-	ring_mi.position = Vector3(-0.04, 0.125, 0.0)
-	ring_mi.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	ring_mi.material_override = brass_mat
-	add_child(ring_mi)
-
-	# Мигающий красный светодиод запала
-	var led_mi := MeshInstance3D.new()
-	var led_m := SphereMesh.new()
-	led_m.radius = 0.024
-	led_m.height = 0.048
-	led_mi.mesh = led_m
-	led_mi.position = Vector3(0.0, 0.148, 0.0)
-	_led_mat = StandardMaterial3D.new()
-	_led_mat.albedo_color = Color(1.0, 0.12, 0.08)
-	_led_mat.emission_enabled = true
-	_led_mat.emission = Color(1.0, 0.15, 0.10)
-	_led_mat.emission_energy_multiplier = 3.5
-	led_mi.material_override = _led_mat
-	add_child(led_mi)
+	if ResourceLoader.exists("res://models/weapons_v2/frag_grenade.glb"):
+		var packed := load("res://models/weapons_v2/frag_grenade.glb") as PackedScene
+		if packed:
+			var inst := packed.instantiate() as Node3D
+			if inst:
+				inst.name = "FragGrenadeGLB"
+				add_child(inst)
+				var led_mi := inst.find_child("FuseLED", true, false) as MeshInstance3D
+				if led_mi:
+					_led_mat = StandardMaterial3D.new()
+					_led_mat.albedo_color = Color(1.0, 0.12, 0.08)
+					_led_mat.emission_enabled = true
+					_led_mat.emission = Color(1.0, 0.15, 0.10)
+					_led_mat.emission_energy_multiplier = 3.5
+					led_mi.material_override = _led_mat
 
 	_led_light = OmniLight3D.new()
 	_led_light.light_color = Color(1.0, 0.15, 0.10)
 	_led_light.light_energy = 1.6
 	_led_light.omni_range = 2.6
+	_led_light.shadow_enabled = false
 	_led_light.position = Vector3(0.0, 0.16, 0.0)
 	add_child(_led_light)
 
@@ -251,68 +178,4 @@ func detonate() -> void:
 	queue_free()
 
 func _spawn_explosion_vfx(root_node: Node, pos: Vector3) -> void:
-	var fire := CPUParticles3D.new()
-	fire.name = "GrenadeFireBurst"
-	fire.emitting = false
-	fire.one_shot = true
-	fire.explosiveness = 0.95
-	fire.amount = 36
-	fire.lifetime = 0.55
-	fire.direction = Vector3.UP
-	fire.spread = 180.0
-	fire.initial_velocity_min = 4.0
-	fire.initial_velocity_max = 11.0
-	fire.gravity = Vector3(0.0, -4.5, 0.0)
-	fire.color = Color(1.0, 0.52, 0.12, 0.95)
-	var fm := StandardMaterial3D.new()
-	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fm.albedo_color = Color(1.0, 0.60, 0.15)
-	fm.emission_enabled = true
-	fm.emission = Color(1.0, 0.45, 0.08)
-	fm.emission_energy_multiplier = 3.5
-	var f_sph := SphereMesh.new()
-	f_sph.radius = 0.14
-	f_sph.height = 0.28
-	f_sph.material = fm
-	fire.mesh = f_sph
-	root_node.add_child(fire)
-	fire.global_position = pos + Vector3(0.0, 0.25, 0.0)
-	fire.restart()
-	fire.emitting = true
-	fire.finished.connect(fire.queue_free)
-
-	var smoke := CPUParticles3D.new()
-	smoke.name = "GrenadeSmoke"
-	smoke.emitting = false
-	smoke.one_shot = true
-	smoke.explosiveness = 0.9
-	smoke.amount = 20
-	smoke.lifetime = 1.15
-	smoke.direction = Vector3.UP
-	smoke.spread = 120.0
-	smoke.initial_velocity_min = 1.5
-	smoke.initial_velocity_max = 4.5
-	smoke.gravity = Vector3(0.0, 2.2, 0.0)
-	var sm_mat := StandardMaterial3D.new()
-	sm_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	sm_mat.albedo_color = Color(0.18, 0.16, 0.15, 0.72)
-	var s_sph := SphereMesh.new()
-	s_sph.radius = 0.35
-	s_sph.height = 0.70
-	s_sph.material = sm_mat
-	smoke.mesh = s_sph
-	root_node.add_child(smoke)
-	smoke.global_position = pos + Vector3(0.0, 0.3, 0.0)
-	smoke.restart()
-	smoke.emitting = true
-	smoke.finished.connect(smoke.queue_free)
-
-	var flash := OmniLight3D.new()
-	flash.light_color = Color(1.0, 0.58, 0.18)
-	flash.light_energy = 9.0
-	flash.omni_range = 16.0
-	root_node.add_child(flash)
-	flash.global_position = pos + Vector3(0.0, 0.6, 0.0)
-	var tw := flash.create_tween()
-	tw.tween_property(flash, "light_energy", 0.0, 0.22)
-	tw.tween_callback(flash.queue_free)
+	VfxLibrary.spawn_explosion(root_node, pos, 1.15, true)

@@ -417,27 +417,13 @@ func _spawn_chainsaw_blood(pos: Vector3) -> void:
 		_chainsaw_blood_mesh.height = 0.07
 		_chainsaw_blood_mesh.material = droplet_material
 
-	var p := GPUParticles3D.new()
-	p.name = "ChainsawBloodSpray"
-	p.emitting = false
-	p.one_shot = true
-	p.explosiveness = 0.95
-	p.amount = 48
-	p.lifetime = 0.65
-	p.visibility_aabb = AABB(Vector3(-3.0, -3.0, -3.0), Vector3(6.0, 6.0, 6.0))
-	p.process_material = _chainsaw_blood_pmat
-	p.draw_pass_1 = _chainsaw_blood_mesh
-
-	get_tree().get_root().add_child(p)
-	p.global_position = pos
-	p.restart()
-	p.emitting = true
+	# Кровавые шлейфы от бензопилы (VfxLibrary GPU)
+	if is_inside_tree() and get_tree() and get_tree().get_root():
+		VfxLibrary.spawn_blood_burst(get_tree().get_root(), pos, Vector3.UP * 0.35, true)
+		VfxLibrary.spawn_sparks(get_tree().get_root(), pos, Vector3.UP, 10, "hot", 0.9)
 
 	# Кровавые брызги на песке от распила бензопилой
 	SandEffects.add_blood_splatter(pos, Vector3.DOWN, 1.35)
-
-	var timer := get_tree().create_timer(p.lifetime + 0.1)
-	timer.timeout.connect(func(): if is_instance_valid(p): p.queue_free())
 
 func _alert_enemies_by_gunshot(w_name: String) -> void:
 	if not is_inside_tree():

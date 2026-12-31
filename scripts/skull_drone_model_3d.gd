@@ -9,7 +9,7 @@ var eye_sensor         : MeshInstance3D = null
 var eye_material       : StandardMaterial3D = null
 var jaw_node           : Node3D = null
 var _jaw_base_pos      : Vector3 = Vector3(0.0, -0.02, 0.04)
-var thruster_particles : CPUParticles3D = null
+var thruster_particles : GPUParticles3D = null
 var beacon_light       : OmniLight3D = null
 
 # --- Реалистичный узел LiDAR-сканирования ---
@@ -74,31 +74,43 @@ func _build_model() -> void:
 	if eye_sensor:
 		eye_sensor.material_override = eye_material
 
-	# 2. Частицы реактивных выхлопов из микротурбин
-	thruster_particles = CPUParticles3D.new()
+	# 2. Частицы реактивных выхлопов из микротурбин (VfxLibrary GPU)
+	thruster_particles = GPUParticles3D.new()
 	thruster_particles.name = "ThrusterSparks"
-	thruster_particles.amount = 28
-	thruster_particles.lifetime = 0.4
-	thruster_particles.speed_scale = 1.2
+	thruster_particles.amount = 18
+	thruster_particles.lifetime = 0.35
+	thruster_particles.speed_scale = 1.25
 	thruster_particles.explosiveness = 0.05
 	thruster_particles.randomness = 0.5
-	thruster_particles.direction = Vector3(0.0, -1.0, -0.4)
-	thruster_particles.spread = 22.0
-	thruster_particles.initial_velocity_min = 2.0
-	thruster_particles.initial_velocity_max = 4.5
-	thruster_particles.gravity = Vector3(0.0, 1.5, 0.0)
-	thruster_particles.color = Color(0.3, 0.8, 1.0, 0.85)
-
-	var p_mesh := SphereMesh.new()
-	p_mesh.radius = 0.022
-	p_mesh.height = 0.044
+	thruster_particles.visibility_aabb = AABB(Vector3(-3.0, -3.0, -3.0), Vector3(6.0, 6.0, 6.0))
+	var th_pmat := ParticleProcessMaterial.new()
+	th_pmat.direction = Vector3(0.0, -1.0, -0.4)
+	th_pmat.spread = 22.0
+	th_pmat.initial_velocity_min = 2.0
+	th_pmat.initial_velocity_max = 4.5
+	th_pmat.gravity = Vector3(0.0, 1.2, 0.0)
+	th_pmat.scale_min = 0.16
+	th_pmat.scale_max = 0.32
+	var th_grad := Gradient.new()
+	th_grad.colors = PackedColorArray([Color(0.55, 0.92, 1.0, 0.95), Color(0.20, 0.55, 1.0, 0.0)])
+	th_grad.offsets = PackedFloat32Array([0.0, 1.0])
+	var th_ramp := GradientTexture1D.new()
+	th_ramp.gradient = th_grad
+	th_pmat.color_ramp = th_ramp
+	thruster_particles.process_material = th_pmat
 	var p_mat := StandardMaterial3D.new()
-	p_mat.albedo_color = Color(0.4, 0.85, 1.0)
-	p_mat.emission_enabled = true
-	p_mat.emission = Color(0.5, 1.2, 2.0)
+	p_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	p_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	p_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	p_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	thruster_particles.mesh = p_mesh
-	thruster_particles.material_override = p_mat
+	p_mat.vertex_color_use_as_albedo = true
+	p_mat.albedo_texture = VfxLibrary.get_fire_tex()
+	p_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	p_mat.billboard_keep_scale = true
+	var th_quad := QuadMesh.new()
+	th_quad.size = Vector2(0.45, 0.45)
+	th_quad.material = p_mat
+	thruster_particles.draw_pass_1 = th_quad
 	thruster_particles.position = Vector3(0.0, -0.20, -0.24)
 	add_child(thruster_particles)
 
@@ -277,8 +289,7 @@ void fragment() {
 
 
 func _build_crash_fx() -> void:
-	var s_fx := get_node_or_null("/root/SandEffects") if is_inside_tree() else null
-	var puff_tex: Texture2D = s_fx.get("tex_sand_puff") if s_fx else null
+	var puff_tex: Texture2D = VfxLibrary.get_smoke_tex()
 
 	crash_smoke_particles = GPUParticles3D.new()
 	crash_smoke_particles.name = "CrashBlackSmoke"
@@ -333,23 +344,18 @@ func _build_crash_fx() -> void:
 	crash_sparks_particles.visibility_aabb = AABB(Vector3(-10.0, -10.0, -10.0), Vector3(20.0, 20.0, 20.0))
 
 	var sp_pmat := ParticleProcessMaterial.new()
+	sp_pmat.particle_flag_align_y = true
 	sp_pmat.direction = Vector3(0.0, 1.0, 0.0)
 	sp_pmat.spread = 180.0
-	sp_pmat.initial_velocity_min = 2.0
-	sp_pmat.initial_velocity_max = 6.5
+	sp_pmat.initial_velocity_min = 2.4
+	sp_pmat.initial_velocity_max = 6.8
 	sp_pmat.gravity = Vector3(0.0, -12.0, 0.0)
+	sp_pmat.color_ramp = VfxLibrary._make_ramp(
+		PackedColorArray([Color(3.4, 2.6, 1.2, 1.0), Color(2.4, 0.9, 0.15, 0.9), Color(1.0, 0.2, 0.02, 0.0)]),
+		PackedFloat32Array([0.0, 0.45, 1.0])
+	)
 	crash_sparks_particles.process_material = sp_pmat
-
-	var sp_mesh := SphereMesh.new()
-	sp_mesh.radius = 0.032
-	sp_mesh.height = 0.064
-	var sp_mat := StandardMaterial3D.new()
-	sp_mat.albedo_color = Color(1.0, 0.65, 0.15)
-	sp_mat.emission_enabled = true
-	sp_mat.emission = Color(1.0, 0.45, 0.08)
-	sp_mat.emission_energy_multiplier = 4.5
-	sp_mesh.material = sp_mat
-	crash_sparks_particles.draw_pass_1 = sp_mesh
+	crash_sparks_particles.draw_pass_1 = VfxLibrary._get_spark_ribbon_mesh("hot")
 	add_child(crash_sparks_particles)
 
 	crash_fire_light = OmniLight3D.new()

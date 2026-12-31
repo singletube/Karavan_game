@@ -34,7 +34,7 @@ func _set_layer_recursive(node: Node, layer_mask: int) -> void:
 		_set_layer_recursive(c, layer_mask)
 
 static var _trail_pmat: ParticleProcessMaterial = null
-static var _trail_mesh: SphereMesh = null
+static var _trail_mesh: Mesh = null
 static var _blast_pmat: ParticleProcessMaterial = null
 static var _blast_mesh: SphereMesh = null
 
@@ -57,23 +57,26 @@ func _attach_rocket_trail() -> void:
 		_trail_pmat.initial_velocity_min = 2.5
 		_trail_pmat.initial_velocity_max = 5.5
 		_trail_pmat.gravity = Vector3(0.0, 0.8, 0.0)
-		_trail_pmat.scale_min = 0.14
-		_trail_pmat.scale_max = 0.42
-		_trail_pmat.color = Color(1.0, 0.58, 0.22, 0.85)
+		_trail_pmat.scale_min = 0.25
+		_trail_pmat.scale_max = 0.65
+		_trail_pmat.color_ramp = VfxLibrary._make_ramp(
+			PackedColorArray([Color(3.2, 2.2, 0.9, 0.95), Color(2.0, 0.65, 0.12, 0.70), Color(0.25, 0.22, 0.20, 0.0)]),
+			PackedFloat32Array([0.0, 0.35, 1.0])
+		)
 	if _trail_mesh == null:
 		var smat := StandardMaterial3D.new()
-		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		smat.albedo_color = Color(1.0, 0.65, 0.28, 0.78)
-		smat.emission_enabled = true
-		smat.emission = Color(1.0, 0.48, 0.12)
-		smat.emission_energy_multiplier = 2.2
 		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_trail_mesh = SphereMesh.new()
-		_trail_mesh.radius = 0.16
-		_trail_mesh.height = 0.32
-		_trail_mesh.radial_segments = 8
-		_trail_mesh.rings = 4
-		_trail_mesh.material = smat
+		smat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		smat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		smat.vertex_color_use_as_albedo = true
+		smat.albedo_texture = VfxLibrary.get_fire_tex()
+		smat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		smat.billboard_keep_scale = true
+		var tq := QuadMesh.new()
+		tq.size = Vector2(0.55, 0.55)
+		tq.material = smat
+		_trail_mesh = tq
 
 	var trail := GPUParticles3D.new()
 	trail.name = "RocketExhaustTrail"
@@ -242,19 +245,7 @@ func _spawn_blast_flash_and_sparks() -> void:
 		_blast_mesh.height = 0.16
 		_blast_mesh.material = smat
 
-	var sparks := GPUParticles3D.new()
-	sparks.one_shot = true
-	sparks.explosiveness = 0.95
-	sparks.amount = 36
-	sparks.lifetime = 0.65
-	sparks.visibility_aabb = AABB(Vector3(-10.0, -10.0, -10.0), Vector3(20.0, 20.0, 20.0))
-	sparks.global_position = global_position
-	sparks.process_material = _blast_pmat
-	sparks.draw_pass_1 = _blast_mesh
-	root.add_child(sparks)
-	sparks.emitting = true
-	var t := root.get_tree().create_timer(0.85)
-	t.timeout.connect(func(): if is_instance_valid(sparks): sparks.queue_free())
+	VfxLibrary.spawn_explosion(root, global_position, 1.45, true)
 
 func sound_management(sound : AudioStream) -> void:
 	if sound != null:

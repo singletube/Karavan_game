@@ -479,38 +479,7 @@ func cancel_repair(reason: String = "") -> void:
 func _spawn_repair_sparks(world_pos: Vector3) -> void:
 	if not is_inside_tree() or get_tree().current_scene == null:
 		return
-	var p := GPUParticles3D.new()
-	p.emitting = false
-	p.one_shot = true
-	p.explosiveness = 0.92
-	p.amount = 14
-	p.lifetime = 0.38
-	p.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
-	var pmat := ParticleProcessMaterial.new()
-	pmat.direction = Vector3(0.0, 0.5, 0.0)
-	pmat.spread = 110.0
-	pmat.initial_velocity_min = 2.0
-	pmat.initial_velocity_max = 4.6
-	pmat.gravity = Vector3(0.0, -9.8, 0.0)
-	p.process_material = pmat
-	var pm := SphereMesh.new()
-	pm.radius = 0.016
-	pm.height = 0.032
-	var s_mat := StandardMaterial3D.new()
-	s_mat.albedo_color = Color(1.0, 0.72, 0.22)
-	s_mat.emission_enabled = true
-	s_mat.emission = Color(1.0, 0.58, 0.14)
-	s_mat.emission_energy_multiplier = 4.2
-	pm.material = s_mat
-	p.draw_pass_1 = pm
-	get_tree().current_scene.add_child(p)
-	p.global_position = world_pos
-	p.restart()
-	p.emitting = true
-	get_tree().create_timer(0.55).timeout.connect(func() -> void:
-		if is_instance_valid(p):
-			p.queue_free()
-	)
+	VfxLibrary.spawn_sparks(get_tree().current_scene, world_pos, Vector3.UP, 16, "hot", 0.85)
 
 func _process_repair(delta: float) -> void:
 	if not _repair_active:

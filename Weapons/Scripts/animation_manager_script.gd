@@ -88,7 +88,6 @@ func play_grenade_throw(on_release: Callable = Callable()) -> void:
 		var pr := weapon_manager.get_grenade_pull_ring()
 		if pr and is_instance_valid(pr):
 			pr.visible = true
-			pr.position = Vector3(-0.042, 0.125, 0.0)
 
 static func _ease(t: float) -> float:
 	var c := clampf(t, 0.0, 1.0)

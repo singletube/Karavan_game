@@ -276,19 +276,16 @@ static func spawn_severed_limb(
 	trail.local_coords = false
 	trail.visibility_aabb = AABB(Vector3(-4.0, -4.0, -4.0), Vector3(8.0, 8.0, 8.0))
 	var pmat := ParticleProcessMaterial.new()
+	pmat.particle_flag_align_y = true
 	pmat.direction = Vector3(0.0, 1.0, 0.0)
 	pmat.spread = 40.0
 	pmat.initial_velocity_min = 0.8
 	pmat.initial_velocity_max = 2.4
 	pmat.gravity = Vector3(0.0, -12.0, 0.0)
-	pmat.scale_min = 0.6
-	pmat.scale_max = 1.4
+	pmat.scale_min = 0.65
+	pmat.scale_max = 1.25
 	trail.process_material = pmat
-	var drop := SphereMesh.new()
-	drop.radius = 0.025
-	drop.height = 0.05
-	drop.material = _mat_flesh
-	trail.draw_pass_1 = drop
+	trail.draw_pass_1 = VfxLibrary.get_blood_ribbon_mesh()
 	limb.add_child(trail)
 
 	var base_dir := impact_dir.normalized() if impact_dir.length_squared() > 0.01 else Vector3.UP

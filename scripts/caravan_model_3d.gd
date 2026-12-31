@@ -449,8 +449,7 @@ func _build_living_fx() -> void:
 	dust_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	dust_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	dust_mat.vertex_color_use_as_albedo = true
-	if puff_tex:
-		dust_mat.albedo_texture = puff_tex
+	dust_mat.albedo_texture = VfxLibrary.get_dust_tex()
 	dust_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	dust_mat.billboard_keep_scale = true
 	var dust_quad := QuadMesh.new()

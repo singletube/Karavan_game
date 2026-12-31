@@ -275,123 +275,11 @@ static func trigger_barrel_blast(tree: SceneTree, origin: Vector3, blast_radius:
 	# 1. Звук мощного взрыва бочек
 	SfxBank.play_3d(tree, "explosion", origin, 5.0, 0.85, 1.05, 85.0, 14.0)
 
-	# 2. Кратер и GPU-эффекты (огонь, дым, искры, вспышка без теней)
+	# 2. Кратер и GPU-эффекты (VfxLibrary: огонь, дым, искры, ударная волна, вспышка без теней)
 	var s_fx := host.get_node_or_null("/root/SandEffects")
 	if s_fx and s_fx.has_method("add_explosion_crater"):
 		s_fx.add_explosion_crater(origin)
-	var puff_tex: Texture2D = s_fx.get("tex_sand_puff") if s_fx else null
-
-	var fire := GPUParticles3D.new()
-	fire.emitting = false
-	fire.one_shot = true
-	fire.explosiveness = 0.96
-	fire.amount = 48
-	fire.lifetime = 0.85
-	fire.visibility_aabb = AABB(Vector3(-6.0, -3.0, -6.0), Vector3(12.0, 12.0, 12.0))
-	var f_pmat := ParticleProcessMaterial.new()
-	f_pmat.direction = Vector3.UP
-	f_pmat.spread = 88.0
-	f_pmat.initial_velocity_min = 7.0
-	f_pmat.initial_velocity_max = 16.5
-	f_pmat.gravity = Vector3(0.0, -10.0, 0.0)
-	fire.process_material = f_pmat
-	var f_mat := StandardMaterial3D.new()
-	f_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	f_mat.albedo_color = Color(1.0, 0.52, 0.14)
-	f_mat.emission_enabled = true
-	f_mat.emission = Color(1.0, 0.38, 0.06)
-	f_mat.emission_energy_multiplier = 4.5
-	var f_sph := SphereMesh.new()
-	f_sph.radius = 0.18
-	f_sph.height = 0.36
-	f_sph.material = f_mat
-	fire.draw_pass_1 = f_sph
-	host.add_child(fire)
-	fire.global_position = origin + Vector3(0.0, 0.8, 0.0)
-	fire.restart()
-	fire.emitting = true
-	tree.create_timer(1.1).timeout.connect(func(): if is_instance_valid(fire): fire.queue_free())
-
-	var sparks := GPUParticles3D.new()
-	sparks.emitting = false
-	sparks.one_shot = true
-	sparks.explosiveness = 0.98
-	sparks.amount = 34
-	sparks.lifetime = 0.70
-	sparks.visibility_aabb = AABB(Vector3(-7.0, -3.0, -7.0), Vector3(14.0, 14.0, 14.0))
-	var sp_pmat := ParticleProcessMaterial.new()
-	sp_pmat.direction = Vector3.UP
-	sp_pmat.spread = 110.0
-	sp_pmat.initial_velocity_min = 9.0
-	sp_pmat.initial_velocity_max = 20.0
-	sp_pmat.gravity = Vector3(0.0, -14.0, 0.0)
-	sparks.process_material = sp_pmat
-	var sp_mat := StandardMaterial3D.new()
-	sp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sp_mat.albedo_color = Color(1.0, 0.78, 0.28)
-	sp_mat.emission_enabled = true
-	sp_mat.emission = Color(1.0, 0.60, 0.15)
-	sp_mat.emission_energy_multiplier = 4.2
-	var sp_box := BoxMesh.new()
-	sp_box.size = Vector3(0.05, 0.05, 0.18)
-	sp_box.material = sp_mat
-	sparks.draw_pass_1 = sp_box
-	host.add_child(sparks)
-	sparks.global_position = origin + Vector3(0.0, 0.8, 0.0)
-	sparks.restart()
-	sparks.emitting = true
-	tree.create_timer(0.9).timeout.connect(func(): if is_instance_valid(sparks): sparks.queue_free())
-
-	if puff_tex:
-		var sm := GPUParticles3D.new()
-		sm.emitting = false
-		sm.one_shot = true
-		sm.explosiveness = 0.90
-		sm.amount = 20
-		sm.lifetime = 1.9
-		sm.visibility_aabb = AABB(Vector3(-7.0, -3.0, -7.0), Vector3(14.0, 14.0, 14.0))
-		var sm_pmat := ParticleProcessMaterial.new()
-		sm_pmat.direction = Vector3.UP
-		sm_pmat.spread = 52.0
-		sm_pmat.initial_velocity_min = 2.2
-		sm_pmat.initial_velocity_max = 5.8
-		sm_pmat.gravity = Vector3(0.0, 1.5, 0.0)
-		sm_pmat.scale_min = 1.5
-		sm_pmat.scale_max = 3.4
-		var grad := Gradient.new()
-		grad.colors = PackedColorArray([Color(0.09, 0.08, 0.07, 0.86), Color(0.14, 0.13, 0.12, 0.0)])
-		grad.offsets = PackedFloat32Array([0.0, 1.0])
-		var ramp := GradientTexture1D.new()
-		ramp.gradient = grad
-		sm_pmat.color_ramp = ramp
-		sm.process_material = sm_pmat
-		var sm_mat := StandardMaterial3D.new()
-		sm_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		sm_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		sm_mat.vertex_color_use_as_albedo = true
-		sm_mat.albedo_texture = puff_tex
-		sm_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		sm_mat.billboard_keep_scale = true
-		var qm := QuadMesh.new()
-		qm.size = Vector2(1.6, 1.6)
-		qm.material = sm_mat
-		sm.draw_pass_1 = qm
-		host.add_child(sm)
-		sm.global_position = origin + Vector3(0.0, 0.9, 0.0)
-		sm.restart()
-		sm.emitting = true
-		tree.create_timer(2.2).timeout.connect(func(): if is_instance_valid(sm): sm.queue_free())
-
-	var flash := OmniLight3D.new()
-	flash.light_color = Color(1.0, 0.56, 0.16)
-	flash.light_energy = 11.0
-	flash.omni_range = 18.0
-	flash.shadow_enabled = false
-	host.add_child(flash)
-	flash.global_position = origin + Vector3(0.0, 1.1, 0.0)
-	var tw := flash.create_tween()
-	tw.tween_property(flash, "light_energy", 0.0, 0.28)
-	tw.tween_callback(func(): if is_instance_valid(flash): flash.queue_free())
+	VfxLibrary.spawn_explosion(host, origin + Vector3(0.0, 0.45, 0.0), 1.35, true)
 
 	# 3. Урон и пробуждение врагов
 	var seen_enemies: Dictionary = {}
@@ -603,29 +491,8 @@ func clear_local(is_detonation: bool) -> void:
 	queue_free()
 
 func _spawn_debris_particles() -> void:
-	var p := CPUParticles3D.new()
-	p.emitting = false
-	p.one_shot = true
-	p.explosiveness = 0.95
-	p.amount = 25
-	p.lifetime = 0.8
-	p.direction = Vector3.UP
-	p.spread = 60.0
-	p.initial_velocity_min = 3.0
-	p.initial_velocity_max = 7.0
-	p.gravity = Vector3(0.0, -9.8, 0.0)
-
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.4, 0.3, 0.2)
-	var box := BoxMesh.new()
-	box.size = Vector3(0.15, 0.15, 0.25)
-	box.material = mat
-	p.mesh = box
-
-	get_parent().add_child(p)
-	p.global_position = global_position + Vector3(0.0, 0.8, 0.0)
-	p.emitting = true
-	p.finished.connect(p.queue_free)
+	if get_parent():
+		VfxLibrary.spawn_debris_burst(get_parent(), global_position + Vector3(0.0, 0.8, 0.0), Vector3.UP, Color(0.42, 0.30, 0.20, 1.0), 20, 1.1)
 """
 	var custom_script := GDScript.new()
 	custom_script.source_code = script_code
@@ -1175,29 +1042,8 @@ func clear_local(_is_detonation: bool) -> void:
 	queue_free()
 
 func _spawn_debris_particles() -> void:
-	var p := CPUParticles3D.new()
-	p.emitting = false
-	p.one_shot = true
-	p.explosiveness = 0.95
-	p.amount = 30
-	p.lifetime = 0.8
-	p.direction = Vector3.UP
-	p.spread = 70.0
-	p.initial_velocity_min = 4.0
-	p.initial_velocity_max = 8.0
-	p.gravity = Vector3(0.0, -12.0, 0.0)
-
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.35, 0.25, 0.18)
-	var box := BoxMesh.new()
-	box.size = Vector3(0.18, 0.18, 0.18)
-	box.material = mat
-	p.mesh = box
-
-	get_parent().add_child(p)
-	p.global_position = global_position + Vector3(0.0, 1.0, 0.0)
-	p.emitting = true
-	p.finished.connect(p.queue_free)
+	if get_parent():
+		VfxLibrary.spawn_debris_burst(get_parent(), global_position + Vector3(0.0, 1.0, 0.0), Vector3.UP, Color(0.35, 0.25, 0.18, 1.0), 22, 1.15)
 """
 	var c_script := GDScript.new()
 	c_script.source_code = script_code
@@ -1261,29 +1107,8 @@ func clear_local(_is_detonation: bool) -> void:
 	queue_free()
 
 func _spawn_debris_particles() -> void:
-	var p := CPUParticles3D.new()
-	p.emitting = false
-	p.one_shot = true
-	p.explosiveness = 0.95
-	p.amount = 35
-	p.lifetime = 0.85
-	p.direction = Vector3.UP
-	p.spread = 75.0
-	p.initial_velocity_min = 5.0
-	p.initial_velocity_max = 10.0
-	p.gravity = Vector3(0.0, -14.0, 0.0)
-
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.55, 0.42, 0.28)
-	var box := BoxMesh.new()
-	box.size = Vector3(0.24, 0.24, 0.24)
-	box.material = mat
-	p.mesh = box
-
-	get_parent().add_child(p)
-	p.global_position = global_position + Vector3(0.0, 1.0, 0.0)
-	p.emitting = true
-	p.finished.connect(p.queue_free)
+	if get_parent():
+		VfxLibrary.spawn_debris_burst(get_parent(), global_position + Vector3(0.0, 1.0, 0.0), Vector3.UP, Color(0.55, 0.42, 0.28, 1.0), 24, 1.3)
 """
 	var c_script := GDScript.new()
 	c_script.source_code = script_code
@@ -2070,74 +1895,7 @@ static func _add_dungeon_fog(parent: Node3D, sz: Vector3, pos: Vector3, albedo: 
 	return fv
 
 static func _add_fire_fx(parent: Node3D, pos: Vector3, radius: float = 0.35) -> void:
-	var embers := GPUParticles3D.new()
-	embers.name = "FireEmbers"
-	embers.amount = 14
-	embers.lifetime = 1.4
-	embers.visibility_aabb = AABB(Vector3(-2.5, -0.5, -2.5), Vector3(5.0, 5.5, 5.0))
-	var e_pmat := ParticleProcessMaterial.new()
-	e_pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	e_pmat.emission_sphere_radius = radius
-	e_pmat.direction = Vector3(0.0, 1.0, 0.0)
-	e_pmat.spread = 22.0
-	e_pmat.initial_velocity_min = 0.8
-	e_pmat.initial_velocity_max = 2.2
-	e_pmat.gravity = Vector3(0.0, 0.45, 0.0)
-	embers.process_material = e_pmat
-	var em := SphereMesh.new()
-	em.radius = 0.018
-	em.height = 0.036
-	var e_mat := StandardMaterial3D.new()
-	e_mat.albedo_color = Color(1.0, 0.62, 0.14)
-	e_mat.emission_enabled = true
-	e_mat.emission = Color(1.0, 0.45, 0.08)
-	e_mat.emission_energy_multiplier = 3.5
-	em.material = e_mat
-	embers.draw_pass_1 = em
-	embers.position = pos
-	parent.add_child(embers)
-
-	var puff_tex: Texture2D = null
-	if parent.is_inside_tree():
-		var s_fx := parent.get_node_or_null("/root/SandEffects")
-		if s_fx:
-			puff_tex = s_fx.get("tex_sand_puff")
-	var smoke := GPUParticles3D.new()
-	smoke.name = "FireSmoke"
-	smoke.amount = 10
-	smoke.lifetime = 2.0
-	smoke.visibility_aabb = AABB(Vector3(-3.0, -0.5, -3.0), Vector3(6.0, 6.5, 6.0))
-	var sm_pmat := ParticleProcessMaterial.new()
-	sm_pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	sm_pmat.emission_sphere_radius = radius * 0.8
-	sm_pmat.direction = Vector3(0.0, 1.0, 0.0)
-	sm_pmat.spread = 18.0
-	sm_pmat.initial_velocity_min = 0.6
-	sm_pmat.initial_velocity_max = 1.4
-	sm_pmat.gravity = Vector3(0.0, 0.35, 0.0)
-	sm_pmat.scale_min = 0.7
-	sm_pmat.scale_max = 1.8
-	var grad := Gradient.new()
-	grad.colors = PackedColorArray([Color(0.22, 0.20, 0.19, 0.38), Color(0.16, 0.15, 0.15, 0.0)])
-	grad.offsets = PackedFloat32Array([0.0, 1.0])
-	var ramp := GradientTexture1D.new()
-	ramp.gradient = grad
-	sm_pmat.color_ramp = ramp
-	smoke.process_material = sm_pmat
-	var sm_mat := StandardMaterial3D.new()
-	sm_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	sm_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sm_mat.vertex_color_use_as_albedo = true
-	if puff_tex:
-		sm_mat.albedo_texture = puff_tex
-	sm_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	sm_mat.billboard_keep_scale = true
-	var qm := QuadMesh.new()
-	qm.size = Vector2(0.85, 0.85)
-	qm.material = sm_mat
-	smoke.draw_pass_1 = qm
-	smoke.position = pos + Vector3(0.0, 0.25, 0.0)
-	parent.add_child(smoke)
+	VfxLibrary.attach_campfire_fx(parent, pos, radius)
 
 	if DisplayServer.get_name() != "headless":
 		var fire_strm := SfxBank.get_loop("campfire_loop")
@@ -2153,32 +1911,7 @@ static func _add_fire_fx(parent: Node3D, pos: Vector3, radius: float = 0.35) -> 
 			parent.add_child(fire_audio)
 
 static func _add_electrical_sparks_fx(parent: Node3D, pos: Vector3) -> void:
-	var sp := GPUParticles3D.new()
-	sp.name = "ElectricalSparks"
-	sp.amount = 10
-	sp.lifetime = 0.55
-	sp.explosiveness = 0.75
-	sp.randomness = 0.6
-	sp.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
-	var s_pmat := ParticleProcessMaterial.new()
-	s_pmat.direction = Vector3(0.0, 0.6, 0.8).normalized()
-	s_pmat.spread = 65.0
-	s_pmat.initial_velocity_min = 2.0
-	s_pmat.initial_velocity_max = 5.2
-	s_pmat.gravity = Vector3(0.0, -11.0, 0.0)
-	sp.process_material = s_pmat
-	var sm := SphereMesh.new()
-	sm.radius = 0.016
-	sm.height = 0.032
-	var s_mat := StandardMaterial3D.new()
-	s_mat.albedo_color = Color(0.75, 0.92, 1.0)
-	s_mat.emission_enabled = true
-	s_mat.emission = Color(0.65, 0.88, 1.0)
-	s_mat.emission_energy_multiplier = 4.5
-	sm.material = s_mat
-	sp.draw_pass_1 = sm
-	sp.position = pos
-	parent.add_child(sp)
+	VfxLibrary.attach_electrical_sparks(parent, pos, 0.9)
 
 static func _add_box(parent: Node3D, sz: Vector3, mat: Material, pos: Vector3 = Vector3.ZERO, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()

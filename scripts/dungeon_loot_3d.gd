@@ -753,36 +753,8 @@ func collect(player: Node) -> void:
 		ap.play()
 		ap.finished.connect(ap.queue_free)
 
-	# Спавн золотистых искр подбора (GPUParticles3D)
-	var p := GPUParticles3D.new()
-	p.emitting = false
-	p.one_shot = true
-	p.explosiveness = 0.95
-	p.amount = 18
-	p.lifetime = 0.45
-	p.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
-	var pmat := ParticleProcessMaterial.new()
-	pmat.direction = Vector3.UP
-	pmat.spread = 180.0
-	pmat.initial_velocity_min = 1.5
-	pmat.initial_velocity_max = 3.2
-	pmat.gravity = Vector3(0.0, -4.0, 0.0)
-	p.process_material = pmat
-	var pm := SphereMesh.new()
-	pm.radius = 0.024
-	pm.height = 0.048
-	var p_mat := StandardMaterial3D.new()
-	p_mat.albedo_color = Color(1.0, 0.85, 0.3)
-	p_mat.emission_enabled = true
-	p_mat.emission = Color(1.0, 0.78, 0.22)
-	p_mat.emission_energy_multiplier = 2.8
-	pm.material = p_mat
-	p.draw_pass_1 = pm
-	get_parent().add_child(p)
-	p.global_position = global_position + Vector3(0.0, 0.3, 0.0)
-	p.restart()
-	p.emitting = true
-	get_tree().create_timer(0.6).timeout.connect(func(): if is_instance_valid(p): p.queue_free())
+	# Спавн золотистых искр подбора (VfxLibrary GPU)
+	VfxLibrary.spawn_sparks(get_parent(), global_position + Vector3(0.0, 0.22, 0.0), Vector3.UP, 12, "gold", 0.55)
 
 	# Скрыть подсказку взаимодействия
 	var hud := get_tree().get_first_node_in_group("hud")

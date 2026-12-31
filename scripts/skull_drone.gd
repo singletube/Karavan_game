@@ -394,36 +394,9 @@ func _detonate_on_impact() -> void:
 				if p_dist <= 20.0 and p.has_method("add_camera_shake"):
 					p.add_camera_shake(clampf(1.0 - p_dist / 20.0, 0.15, 1.0) * 0.25, 0.24)
 
-		# 3. Огненный взрыв (GPUParticles3D) + разлёт обломков корпуса
-		var exp_p := GPUParticles3D.new()
-		exp_p.name = "DroneImpactExplosion"
-		exp_p.emitting = false
-		exp_p.one_shot = true
-		exp_p.explosiveness = 0.96
-		exp_p.amount = 42
-		exp_p.lifetime = 0.85
-		exp_p.visibility_aabb = AABB(Vector3(-4.0, -4.0, -4.0), Vector3(8.0, 8.0, 8.0))
-		var e_pmat := ParticleProcessMaterial.new()
-		e_pmat.direction = Vector3.UP
-		e_pmat.spread = 180.0
-		e_pmat.initial_velocity_min = 4.0
-		e_pmat.initial_velocity_max = 10.5
-		e_pmat.gravity = Vector3(0.0, -9.0, 0.0)
-		exp_p.process_material = e_pmat
-		var em := SphereMesh.new()
-		em.radius = 0.08
-		em.height = 0.16
-		var e_mat := StandardMaterial3D.new()
-		e_mat.albedo_color = Color(1.0, 0.50, 0.12)
-		e_mat.emission_enabled = true
-		e_mat.emission = Color(1.0, 0.35, 0.05)
-		e_mat.emission_energy_multiplier = 4.2
-		em.material = e_mat
-		exp_p.draw_pass_1 = em
-		world_root.add_child(exp_p)
-		exp_p.global_position = global_position
-		exp_p.emitting = true
-		get_tree().create_timer(1.2).timeout.connect(func(): if is_instance_valid(exp_p): exp_p.queue_free())
+		# 3. Огненный взрыв (VfxLibrary GPU) + разлёт обломков корпуса
+		VfxLibrary.spawn_explosion(world_root, global_position, 0.95, true)
+		VfxLibrary.spawn_sparks(world_root, global_position, Vector3.UP, 20, "electric", 1.2)
 
 		var gib_cls := load("res://scripts/gore_gib.gd")
 		if gib_cls:

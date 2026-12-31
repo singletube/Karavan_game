@@ -313,149 +313,23 @@ func _build_grenade_throw_rig() -> void:
 	_grenade_arm_pivot.name = "ThrowArmPivot"
 	_grenade_rig.add_child(_grenade_arm_pivot)
 
-	var tex_metal := PropModels3D._load_tex("blued_metal.png")
-	var tex_rust := PropModels3D._load_tex("corrugated_rust.png")
-
-	var sleeve_mat := StandardMaterial3D.new()
-	sleeve_mat.albedo_color = Color(0.42, 0.36, 0.27)
-	sleeve_mat.roughness = 0.88
-
-	var glove_mat := StandardMaterial3D.new()
-	glove_mat.albedo_color = Color(0.14, 0.14, 0.15)
-	glove_mat.roughness = 0.72
-	glove_mat.metallic = 0.15
-
-	# Предплечье в пустынном рукаве
-	var sleeve_mi := MeshInstance3D.new()
-	var sleeve_m := CylinderMesh.new()
-	sleeve_m.top_radius = 0.044
-	sleeve_m.bottom_radius = 0.052
-	sleeve_m.height = 0.36
-	sleeve_m.radial_segments = 12
-	sleeve_mi.mesh = sleeve_m
-	sleeve_mi.position = Vector3(-0.04, -0.16, 0.15)
-	sleeve_mi.rotation_degrees = Vector3(68.0, -14.0, -10.0)
-	sleeve_mi.material_override = sleeve_mat
-	_grenade_arm_pivot.add_child(sleeve_mi)
-
-	# Тактическая перчатка-ладонь
-	var palm_mi := MeshInstance3D.new()
-	var palm_m := BoxMesh.new()
-	palm_m.size = Vector3(0.072, 0.048, 0.088)
-	palm_mi.mesh = palm_m
-	palm_mi.position = Vector3(0.0, -0.015, 0.012)
-	palm_mi.material_override = glove_mat
-	_grenade_arm_pivot.add_child(palm_mi)
-
-	# Согнутые пальцы, охватывающие корпус гранаты
-	for fi in range(4):
-		var f_mi := MeshInstance3D.new()
-		var fm := BoxMesh.new()
-		fm.size = Vector3(0.015, 0.042, 0.046)
-		f_mi.mesh = fm
-		f_mi.position = Vector3(-0.026 + float(fi) * 0.017, 0.022, -0.018)
-		f_mi.rotation_degrees = Vector3(-38.0, 0.0, 0.0)
-		f_mi.material_override = glove_mat
-		_grenade_arm_pivot.add_child(f_mi)
-
-	var thumb_mi := MeshInstance3D.new()
-	var tm := BoxMesh.new()
-	tm.size = Vector3(0.020, 0.036, 0.044)
-	thumb_mi.mesh = tm
-	thumb_mi.position = Vector3(0.040, 0.018, -0.008)
-	thumb_mi.rotation_degrees = Vector3(-24.0, 0.0, 32.0)
-	thumb_mi.material_override = glove_mat
-	_grenade_arm_pivot.add_child(thumb_mi)
-
-	# 3D-граната в ладони (идентична FragGrenade)
-	_grenade_mesh = Node3D.new()
-	_grenade_mesh.name = "ThrowGrenade"
-	_grenade_mesh.position = Vector3(0.0, 0.032, -0.010)
-	_grenade_mesh.scale = Vector3(0.72, 0.72, 0.72)
-	_grenade_arm_pivot.add_child(_grenade_mesh)
-
-	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = Color(0.28, 0.34, 0.26)
-	body_mat.metallic = 0.78
-	body_mat.roughness = 0.42
-	if tex_metal:
-		body_mat.albedo_texture = tex_metal
-		body_mat.uv1_triplanar = true
-
-	var body_mi := MeshInstance3D.new()
-	var bm := SphereMesh.new()
-	bm.radius = 0.092
-	bm.height = 0.205
-	body_mi.mesh = bm
-	body_mi.material_override = body_mat
-	_grenade_mesh.add_child(body_mi)
-
-	var band_mat := StandardMaterial3D.new()
-	band_mat.albedo_color = Color(0.42, 0.34, 0.28)
-	band_mat.metallic = 0.72
-	band_mat.roughness = 0.52
-	if tex_rust:
-		band_mat.albedo_texture = tex_rust
-		band_mat.uv1_triplanar = true
-	for y_off in [-0.032, 0.032]:
-		var b_mi := MeshInstance3D.new()
-		var c_m := CylinderMesh.new()
-		c_m.top_radius = 0.100
-		c_m.bottom_radius = 0.100
-		c_m.height = 0.022
-		b_mi.mesh = c_m
-		b_mi.position = Vector3(0.0, y_off, 0.0)
-		b_mi.material_override = band_mat
-		_grenade_mesh.add_child(b_mi)
-
-	var brass_mat := StandardMaterial3D.new()
-	brass_mat.albedo_color = Color(0.76, 0.60, 0.22)
-	brass_mat.metallic = 0.90
-	brass_mat.roughness = 0.28
-
-	var head_mi := MeshInstance3D.new()
-	var hm := CylinderMesh.new()
-	hm.top_radius = 0.032
-	hm.bottom_radius = 0.038
-	hm.height = 0.055
-	head_mi.mesh = hm
-	head_mi.position = Vector3(0.0, 0.115, 0.0)
-	head_mi.material_override = brass_mat
-	_grenade_mesh.add_child(head_mi)
-
-	var lever_mi := MeshInstance3D.new()
-	var lm := BoxMesh.new()
-	lm.size = Vector3(0.022, 0.11, 0.026)
-	lever_mi.mesh = lm
-	lever_mi.position = Vector3(0.068, 0.075, 0.0)
-	lever_mi.rotation_degrees = Vector3(0.0, 0.0, -18.0)
-	lever_mi.material_override = brass_mat
-	_grenade_mesh.add_child(lever_mi)
-
-	_grenade_pull_ring = MeshInstance3D.new()
-	var rm := CylinderMesh.new()
-	rm.top_radius = 0.028
-	rm.bottom_radius = 0.028
-	rm.height = 0.008
-	(_grenade_pull_ring as MeshInstance3D).mesh = rm
-	_grenade_pull_ring.position = Vector3(-0.042, 0.125, 0.0)
-	_grenade_pull_ring.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	(_grenade_pull_ring as MeshInstance3D).material_override = brass_mat
-	_grenade_mesh.add_child(_grenade_pull_ring)
-
-	var led_mi := MeshInstance3D.new()
-	var led_m := SphereMesh.new()
-	led_m.radius = 0.022
-	led_m.height = 0.044
-	led_mi.mesh = led_m
-	led_mi.position = Vector3(0.0, 0.148, 0.0)
-	_grenade_led_mat = StandardMaterial3D.new()
-	_grenade_led_mat.albedo_color = Color(1.0, 0.12, 0.08)
-	_grenade_led_mat.emission_enabled = true
-	_grenade_led_mat.emission = Color(1.0, 0.15, 0.10)
-	_grenade_led_mat.emission_energy_multiplier = 1.2
-	led_mi.material_override = _grenade_led_mat
-	_grenade_mesh.add_child(led_mi)
+	if ResourceLoader.exists("res://models/weapons_v2/fp_grenade_arm.glb"):
+		var packed := load("res://models/weapons_v2/fp_grenade_arm.glb") as PackedScene
+		if packed:
+			var inst := packed.instantiate() as Node3D
+			if inst:
+				inst.name = "GrenadeArmGLB"
+				_grenade_arm_pivot.add_child(inst)
+				_grenade_mesh = inst.find_child("ThrowGrenade", true, false) as Node3D
+				_grenade_pull_ring = inst.find_child("PullRing", true, false) as Node3D
+				var led_node := inst.find_child("FuseLED", true, false) as MeshInstance3D
+				if led_node:
+					_grenade_led_mat = StandardMaterial3D.new()
+					_grenade_led_mat.albedo_color = Color(1.0, 0.12, 0.08)
+					_grenade_led_mat.emission_enabled = true
+					_grenade_led_mat.emission = Color(1.0, 0.15, 0.10)
+					_grenade_led_mat.emission_energy_multiplier = 2.0
+					led_node.material_override = _grenade_led_mat
 
 	_set_viewmodel_layers_recursive(_grenade_rig)
 
@@ -482,57 +356,17 @@ func _build_pickup_hand_rig() -> void:
 	_pickup_arm_pivot.name = "PickupArmPivot"
 	_pickup_rig.add_child(_pickup_arm_pivot)
 
-	var sleeve_mat := StandardMaterial3D.new()
-	sleeve_mat.albedo_color = Color(0.42, 0.36, 0.27)
-	sleeve_mat.roughness = 0.88
-
-	var glove_mat := StandardMaterial3D.new()
-	glove_mat.albedo_color = Color(0.14, 0.14, 0.15)
-	glove_mat.roughness = 0.72
-	glove_mat.metallic = 0.15
-
-	var sleeve_mi := MeshInstance3D.new()
-	var sleeve_m := CylinderMesh.new()
-	sleeve_m.top_radius = 0.042
-	sleeve_m.bottom_radius = 0.050
-	sleeve_m.height = 0.36
-	sleeve_m.radial_segments = 12
-	sleeve_mi.mesh = sleeve_m
-	sleeve_mi.position = Vector3(-0.04, -0.15, 0.16)
-	sleeve_mi.rotation_degrees = Vector3(68.0, -10.0, -8.0)
-	sleeve_mi.material_override = sleeve_mat
-	_pickup_arm_pivot.add_child(sleeve_mi)
-
-	var palm_mi := MeshInstance3D.new()
-	var palm_m := BoxMesh.new()
-	palm_m.size = Vector3(0.072, 0.036, 0.088)
-	palm_mi.mesh = palm_m
-	palm_mi.position = Vector3(0.0, -0.010, -0.012)
-	palm_mi.material_override = glove_mat
-	_pickup_arm_pivot.add_child(palm_mi)
-
 	_pickup_finger_pivot = Node3D.new()
 	_pickup_finger_pivot.name = "FingerCurlPivot"
-	_pickup_finger_pivot.position = Vector3(0.0, -0.008, -0.052)
 	_pickup_arm_pivot.add_child(_pickup_finger_pivot)
 
-	for fi in range(4):
-		var f_mi := MeshInstance3D.new()
-		var fm := BoxMesh.new()
-		fm.size = Vector3(0.015, 0.020, 0.062)
-		f_mi.mesh = fm
-		f_mi.position = Vector3(-0.026 + float(fi) * 0.017, 0.0, -0.028)
-		f_mi.material_override = glove_mat
-		_pickup_finger_pivot.add_child(f_mi)
-
-	var thumb_mi := MeshInstance3D.new()
-	var tm := BoxMesh.new()
-	tm.size = Vector3(0.018, 0.022, 0.048)
-	thumb_mi.mesh = tm
-	thumb_mi.position = Vector3(0.042, -0.006, -0.024)
-	thumb_mi.rotation_degrees = Vector3(12.0, -28.0, 0.0)
-	thumb_mi.material_override = glove_mat
-	_pickup_arm_pivot.add_child(thumb_mi)
+	if ResourceLoader.exists("res://models/weapons_v2/fp_pickup_arm.glb"):
+		var packed := load("res://models/weapons_v2/fp_pickup_arm.glb") as PackedScene
+		if packed:
+			var inst := packed.instantiate() as Node3D
+			if inst:
+				inst.name = "PickupArmGLB"
+				_pickup_finger_pivot.add_child(inst)
 
 	_set_viewmodel_layers_recursive(_pickup_rig)
 
@@ -551,73 +385,13 @@ func _build_repair_tool_rig() -> void:
 	_repair_arm_pivot.name = "RepairArmPivot"
 	_repair_rig.add_child(_repair_arm_pivot)
 
-	var sleeve_mat := StandardMaterial3D.new()
-	sleeve_mat.albedo_color = Color(0.42, 0.36, 0.27)
-	sleeve_mat.roughness = 0.88
-
-	var glove_mat := StandardMaterial3D.new()
-	glove_mat.albedo_color = Color(0.14, 0.14, 0.15)
-	glove_mat.roughness = 0.72
-	glove_mat.metallic = 0.15
-
-	# Правое предплечье и кисть, сжимающая ключ
-	var sleeve_mi := MeshInstance3D.new()
-	var sleeve_m := CylinderMesh.new()
-	sleeve_m.top_radius = 0.042
-	sleeve_m.bottom_radius = 0.052
-	sleeve_m.height = 0.38
-	sleeve_m.radial_segments = 12
-	sleeve_mi.mesh = sleeve_m
-	sleeve_mi.position = Vector3(0.05, -0.15, 0.16)
-	sleeve_mi.rotation_degrees = Vector3(68.0, 12.0, 10.0)
-	sleeve_mi.material_override = sleeve_mat
-	_repair_arm_pivot.add_child(sleeve_mi)
-
-	var palm_mi := MeshInstance3D.new()
-	var palm_m := BoxMesh.new()
-	palm_m.size = Vector3(0.068, 0.052, 0.086)
-	palm_mi.mesh = palm_m
-	palm_mi.position = Vector3(0.0, -0.014, 0.005)
-	palm_mi.material_override = glove_mat
-	_repair_arm_pivot.add_child(palm_mi)
-
-	for fi in range(4):
-		var f_mi := MeshInstance3D.new()
-		var fm := BoxMesh.new()
-		fm.size = Vector3(0.015, 0.038, 0.044)
-		f_mi.mesh = fm
-		f_mi.position = Vector3(-0.024 + float(fi) * 0.016, 0.016, -0.022)
-		f_mi.rotation_degrees = Vector3(-42.0, 0.0, 0.0)
-		f_mi.material_override = glove_mat
-		_repair_arm_pivot.add_child(f_mi)
-
-	# Загружаем детализированный ключ fp_wrench.glb
-	var wrench_holder := Node3D.new()
-	wrench_holder.name = "WrenchHolder"
-	wrench_holder.position = Vector3(-0.005, 0.018, -0.095)
-	wrench_holder.rotation_degrees = Vector3(12.0, 0.0, 90.0)
-	_repair_arm_pivot.add_child(wrench_holder)
-
-	var loaded_wrench: bool = false
-	if ResourceLoader.exists("res://models/loot/fp_wrench.glb"):
-		var packed := load("res://models/loot/fp_wrench.glb") as PackedScene
+	if ResourceLoader.exists("res://models/weapons_v2/fp_repair_arm.glb"):
+		var packed := load("res://models/weapons_v2/fp_repair_arm.glb") as PackedScene
 		if packed:
 			var inst := packed.instantiate() as Node3D
 			if inst:
-				inst.scale = Vector3.ONE * 1.15
-				wrench_holder.add_child(inst)
-				loaded_wrench = true
-	if not loaded_wrench:
-		var w_mi := MeshInstance3D.new()
-		var wm := BoxMesh.new()
-		wm.size = Vector3(0.028, 0.014, 0.28)
-		w_mi.mesh = wm
-		var w_mat := StandardMaterial3D.new()
-		w_mat.albedo_color = Color(0.55, 0.57, 0.60)
-		w_mat.metallic = 0.90
-		w_mat.roughness = 0.34
-		w_mi.material_override = w_mat
-		wrench_holder.add_child(w_mi)
+				inst.name = "RepairArmGLB"
+				_repair_arm_pivot.add_child(inst)
 
 	_set_viewmodel_layers_recursive(_repair_rig)
 

@@ -516,40 +516,12 @@ func projectile_hit(damage: float, hit_direction: Vector3 = Vector3.ZERO, hit_po
 	take_damage(int(damage), hit_direction, hit_position, weapon_name)
 
 func _spawn_wood_splinters(pos: Vector3, hit_direction: Vector3) -> void:
-	var p := CPUParticles3D.new()
-	p.name = "WoodSplinters"
-	p.emitting = false
-	p.one_shot = true
-	p.explosiveness = 0.9
-	p.amount = 16
-	p.lifetime = 0.6
-	p.visibility_aabb = AABB(Vector3(-2.0, -2.0, -2.0), Vector3(4.0, 4.0, 4.0))
-
+	if not is_inside_tree() or not get_parent():
+		return
 	var spray_dir := Vector3.UP
 	if hit_direction.length_squared() > 0.01:
 		spray_dir += -hit_direction.normalized() * 0.6
-	p.direction = spray_dir.normalized()
-	p.spread = 45.0
-	p.initial_velocity_min = 2.0
-	p.initial_velocity_max = 5.0
-	p.gravity = Vector3(0.0, -9.8, 0.0)
-
-	var splinter_mat := StandardMaterial3D.new()
-	splinter_mat.albedo_color = Color(0.55, 0.38, 0.22, 1.0)
-	splinter_mat.roughness = 0.9
-
-	var splinter_mesh := BoxMesh.new()
-	splinter_mesh.size = Vector3(0.05, 0.05, 0.12)
-	splinter_mesh.material = splinter_mat
-	p.mesh = splinter_mesh
-
-	get_parent().add_child(p)
-	p.global_position = pos
-	p.restart()
-	p.emitting = true
-
-	var timer := get_tree().create_timer(p.lifetime + 0.1)
-	timer.timeout.connect(func(): if is_instance_valid(p): p.queue_free())
+	VfxLibrary.spawn_debris_burst(get_parent(), pos, spray_dir, Color(0.52, 0.36, 0.20, 1.0), 14, 0.72)
 
 func _on_caravan_destroyed() -> void:
 	is_destroyed = true

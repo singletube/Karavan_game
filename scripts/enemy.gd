@@ -1311,42 +1311,10 @@ func _fire_laser_after_telegraph(aim_point: Vector3) -> void:
 		_spawn_laser_impact(end_pt)
 	_spawn_beam_vfx(origin, end_pt, 0.042, Color(0.20, 0.92, 1.0, 0.95), 7.5, 0.15)
 
-static var _laser_imp_pmat: ParticleProcessMaterial = null
-static var _laser_imp_mesh: SphereMesh = null
-
 func _spawn_laser_impact(pos: Vector3) -> void:
 	if not is_inside_tree() or not get_parent():
 		return
-	if _laser_imp_pmat == null:
-		_laser_imp_pmat = ParticleProcessMaterial.new()
-		_laser_imp_pmat.direction = Vector3.UP
-		_laser_imp_pmat.spread = 80.0
-		_laser_imp_pmat.initial_velocity_min = 3.0
-		_laser_imp_pmat.initial_velocity_max = 7.0
-		_laser_imp_pmat.gravity = Vector3(0.0, -9.8, 0.0)
-	if _laser_imp_mesh == null:
-		var lmat := StandardMaterial3D.new()
-		lmat.albedo_color = Color(0.35, 0.95, 1.0)
-		lmat.emission_enabled = true
-		lmat.emission = Color(0.15, 0.85, 1.0)
-		lmat.emission_energy_multiplier = 5.0
-		_laser_imp_mesh = SphereMesh.new()
-		_laser_imp_mesh.radius = 0.035
-		_laser_imp_mesh.height = 0.07
-		_laser_imp_mesh.material = lmat
-	var gp := GPUParticles3D.new()
-	gp.one_shot = true
-	gp.explosiveness = 0.95
-	gp.amount = 10
-	gp.lifetime = 0.30
-	gp.visibility_aabb = AABB(Vector3(-2.0, -2.0, -2.0), Vector3(4.0, 4.0, 4.0))
-	gp.process_material = _laser_imp_pmat
-	gp.draw_pass_1 = _laser_imp_mesh
-	get_parent().add_child(gp)
-	gp.global_position = pos
-	gp.restart()
-	gp.emitting = true
-	get_tree().create_timer(0.45).timeout.connect(func(): if is_instance_valid(gp): gp.queue_free())
+	VfxLibrary.spawn_sparks(get_parent(), pos, Vector3.UP, 14, "electric", 1.1)
 
 static var _jugg_slam_pmat: ParticleProcessMaterial = null
 static var _jugg_slam_mesh: SphereMesh = null
@@ -1373,38 +1341,8 @@ func _attack_juggernaut() -> void:
 			if global_position.distance_to((c as Node3D).global_position) <= slam_r + 2.8 and c.has_method("take_damage"):
 				c.take_damage(attack_dmg)
 	if is_inside_tree() and get_parent():
-		if _jugg_slam_pmat == null:
-			_jugg_slam_pmat = ParticleProcessMaterial.new()
-			_jugg_slam_pmat.direction = Vector3.UP
-			_jugg_slam_pmat.spread = 85.0
-			_jugg_slam_pmat.initial_velocity_min = 4.5
-			_jugg_slam_pmat.initial_velocity_max = 10.5
-			_jugg_slam_pmat.gravity = Vector3(0.0, -10.0, 0.0)
-			_jugg_slam_pmat.scale_min = 0.8
-			_jugg_slam_pmat.scale_max = 1.8
-		if _jugg_slam_mesh == null:
-			var smat := StandardMaterial3D.new()
-			smat.albedo_color = Color(1.0, 0.45, 0.12)
-			smat.emission_enabled = true
-			smat.emission = Color(1.0, 0.32, 0.06)
-			smat.emission_energy_multiplier = 2.8
-			_jugg_slam_mesh = SphereMesh.new()
-			_jugg_slam_mesh.radius = 0.06
-			_jugg_slam_mesh.height = 0.12
-			_jugg_slam_mesh.material = smat
-		var gp := GPUParticles3D.new()
-		gp.one_shot = true
-		gp.explosiveness = 0.96
-		gp.amount = 28
-		gp.lifetime = 0.55
-		gp.visibility_aabb = AABB(Vector3(-5.0, -2.0, -5.0), Vector3(10.0, 8.0, 10.0))
-		gp.process_material = _jugg_slam_pmat
-		gp.draw_pass_1 = _jugg_slam_mesh
-		get_parent().add_child(gp)
-		gp.global_position = global_position + Vector3(0.0, 0.25, 0.0)
-		gp.restart()
-		gp.emitting = true
-		get_tree().create_timer(0.7).timeout.connect(func(): if is_instance_valid(gp): gp.queue_free())
+		VfxLibrary.spawn_sand_burst(get_parent(), global_position + Vector3(0.0, 0.15, 0.0), Vector3.UP, 1.75)
+		VfxLibrary.spawn_sparks(get_parent(), global_position + Vector3(0.0, 0.25, 0.0), Vector3.UP, 24, "hot", 1.2)
 
 func _get_voice_pitch() -> float:
 	match zombie_type:
@@ -1487,38 +1425,7 @@ func _spawn_acid_glob(from_pos: Vector3, to_pos: Vector3) -> void:
 func _spawn_exploder_overheat_sparks() -> void:
 	if not is_inside_tree() or not get_parent():
 		return
-	var gp := GPUParticles3D.new()
-	gp.one_shot = true
-	gp.explosiveness = 0.9
-	gp.amount = 8
-	gp.lifetime = 0.35
-	gp.visibility_aabb = AABB(Vector3(-2.0, -1.0, -2.0), Vector3(4.0, 4.0, 4.0))
-	var pmat := ParticleProcessMaterial.new()
-	pmat.direction = Vector3.UP
-	pmat.spread = 120.0
-	pmat.initial_velocity_min = 2.0
-	pmat.initial_velocity_max = 5.0
-	pmat.gravity = Vector3(0.0, -8.0, 0.0)
-	gp.process_material = pmat
-	var sm := SphereMesh.new()
-	sm.radius = 0.04
-	sm.height = 0.08
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.45, 0.08)
-	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.38, 0.05)
-	mat.emission_energy_multiplier = 4.0
-	sm.material = mat
-	gp.draw_pass_1 = sm
-	get_parent().add_child(gp)
-	gp.global_position = global_position + Vector3(0.0, 1.1, 0.0)
-	gp.restart()
-	gp.emitting = true
-	get_tree().create_timer(0.5).timeout.connect(func() -> void:
-		if is_instance_valid(gp):
-			gp.queue_free()
-	)
+	VfxLibrary.spawn_sparks(get_parent(), global_position + Vector3(0.0, 1.1, 0.0), Vector3.UP, 10, "hot", 0.85)
 
 func _attack_screamer() -> void:
 	# АОЕ звуковая волна: урон, бафф скорости союзникам (22м) и пробуждение спящих (30м)
@@ -1691,82 +1598,7 @@ func _spawn_sand_eruption() -> void:
 	if not is_inside_tree() or not get_parent():
 		return
 	var biome_col: Color = _get_biome_sand_color()
-	if _sand_erupt_pmat == null:
-		_sand_erupt_pmat = ParticleProcessMaterial.new()
-		_sand_erupt_pmat.direction = Vector3.UP
-		_sand_erupt_pmat.spread = 58.0
-		_sand_erupt_pmat.initial_velocity_min = 2.6
-		_sand_erupt_pmat.initial_velocity_max = 6.2
-		_sand_erupt_pmat.gravity = Vector3(0.0, -9.8, 0.0)
-
-	# 1. Мелкие комки песка цвета текущего биома
-	var clod_mat := StandardMaterial3D.new()
-	clod_mat.albedo_color = biome_col.darkened(0.12)
-	clod_mat.roughness = 0.94
-	var clod_mesh := SphereMesh.new()
-	clod_mesh.radius = 0.045
-	clod_mesh.height = 0.075
-	clod_mesh.radial_segments = 6
-	clod_mesh.rings = 3
-	clod_mesh.material = clod_mat
-
-	var gp := GPUParticles3D.new()
-	gp.one_shot = true
-	gp.explosiveness = 0.92
-	gp.amount = 22
-	gp.lifetime = 0.60
-	gp.visibility_aabb = AABB(Vector3(-3.0, -1.0, -3.0), Vector3(6.0, 5.0, 6.0))
-	gp.process_material = _sand_erupt_pmat
-	gp.draw_pass_1 = clod_mesh
-	get_parent().add_child(gp)
-	gp.global_position = global_position + Vector3(0.0, 0.16, 0.0)
-	gp.restart()
-	gp.emitting = true
-	get_tree().create_timer(0.8).timeout.connect(func(): if is_instance_valid(gp): gp.queue_free())
-
-	# 2. Объёмное облако пустынной пыли из SandEffects.tex_sand_puff
-	var s_fx := _get_sand_fx()
-	var puff_tex: Texture2D = s_fx.get("tex_sand_puff") if s_fx else null
-	if puff_tex:
-		var dust_pmat := ParticleProcessMaterial.new()
-		dust_pmat.direction = Vector3.UP
-		dust_pmat.spread = 65.0
-		dust_pmat.initial_velocity_min = 1.4
-		dust_pmat.initial_velocity_max = 3.8
-		dust_pmat.gravity = Vector3(0.0, -1.2, 0.0)
-		dust_pmat.scale_min = 0.85
-		dust_pmat.scale_max = 1.75
-		var grad := Gradient.new()
-		grad.colors = PackedColorArray([Color(biome_col.r, biome_col.g, biome_col.b, 0.72), Color(biome_col.r, biome_col.g, biome_col.b, 0.0)])
-		grad.offsets = PackedFloat32Array([0.0, 1.0])
-		var ramp := GradientTexture1D.new()
-		ramp.gradient = grad
-		dust_pmat.color_ramp = ramp
-
-		var qmat := StandardMaterial3D.new()
-		qmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		qmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		qmat.vertex_color_use_as_albedo = true
-		qmat.albedo_texture = puff_tex
-		qmat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		qmat.billboard_keep_scale = true
-		var quad := QuadMesh.new()
-		quad.size = Vector2(0.95, 0.95)
-		quad.material = qmat
-
-		var dust := GPUParticles3D.new()
-		dust.one_shot = true
-		dust.explosiveness = 0.88
-		dust.amount = 14
-		dust.lifetime = 0.85
-		dust.visibility_aabb = AABB(Vector3(-3.5, -1.0, -3.5), Vector3(7.0, 6.0, 7.0))
-		dust.process_material = dust_pmat
-		dust.draw_pass_1 = quad
-		get_parent().add_child(dust)
-		dust.global_position = global_position + Vector3(0.0, 0.25, 0.0)
-		dust.restart()
-		dust.emitting = true
-		get_tree().create_timer(1.0).timeout.connect(func(): if is_instance_valid(dust): dust.queue_free())
+	VfxLibrary.spawn_debris_burst(get_parent(), global_position + Vector3(0.0, 0.16, 0.0), Vector3.UP, biome_col.darkened(0.10), 16, 1.25)
 
 func wake_up(alert_allies: bool = true) -> void:
 	if is_dead or (not is_dormant and not is_buried):
@@ -2039,156 +1871,23 @@ func hitscan_hit(damage: float, hit_direction: Vector3 = Vector3.ZERO, hit_posit
 func projectile_hit(damage: float, hit_direction: Vector3 = Vector3.ZERO, hit_position: Vector3 = Vector3.ZERO, weapon_name: String = "") -> bool:
 	return take_damage(int(damage), hit_direction, hit_position, weapon_name)
 
-static var _hs_spark_pmat: ParticleProcessMaterial = null
-static var _hs_spark_mesh: SphereMesh = null
-static var _hit_blood_pmat: ParticleProcessMaterial = null
-static var _hit_blood_mesh: SphereMesh = null
-static var _blood_mist_pmat: ParticleProcessMaterial = null
-static var _blood_mist_quad: QuadMesh = null
-
 static func _basis_from_dir(dir: Vector3) -> Basis:
-	var n := dir.normalized() if dir.length_squared() > 0.001 else Vector3.UP
-	var up_ref := Vector3.RIGHT if absf(n.dot(Vector3.UP)) > 0.96 else Vector3.UP
-	var x_ax := up_ref.cross(n).normalized()
-	var z_ax := x_ax.cross(n).normalized()
-	return Basis(x_ax, n, z_ax)
+	return VfxLibrary._basis_from_dir(dir)
 
 func _spawn_headshot_blood(pos: Vector3, hit_direction: Vector3) -> void:
 	if not is_inside_tree() or not get_tree() or not get_parent():
 		return
-	_spawn_hit_blood(pos, hit_direction, true)
-	if _hs_spark_pmat == null:
-		_hs_spark_pmat = ParticleProcessMaterial.new()
-		_hs_spark_pmat.direction = Vector3.UP
-		_hs_spark_pmat.spread = 58.0
-		_hs_spark_pmat.initial_velocity_min = 4.5
-		_hs_spark_pmat.initial_velocity_max = 9.2
-		_hs_spark_pmat.gravity = Vector3(0.0, -13.0, 0.0)
-		_hs_spark_pmat.scale_min = 1.2
-		_hs_spark_pmat.scale_max = 2.2
-	if _hs_spark_mesh == null:
-		var spark_material := StandardMaterial3D.new()
-		spark_material.albedo_color = Color(1.0, 0.78, 0.25, 1.0)
-		spark_material.emission_enabled = true
-		spark_material.emission = Color(1.0, 0.65, 0.15, 1.0)
-		spark_material.emission_energy_multiplier = 4.5
-		_hs_spark_mesh = SphereMesh.new()
-		_hs_spark_mesh.radius = 0.025
-		_hs_spark_mesh.height = 0.05
-		_hs_spark_mesh.material = spark_material
-
-	var spray_direction := Vector3.UP
+	VfxLibrary.spawn_blood_burst(get_parent(), pos, hit_direction, true)
+	var spray_direction: Vector3 = Vector3.UP
 	if hit_direction.length_squared() > 0.01:
 		spray_direction += -hit_direction.normalized() * 0.6
-	var p := GPUParticles3D.new()
-	p.name = "HeadshotSparks"
-	p.emitting = false
-	p.one_shot = true
-	p.explosiveness = 1.0
-	p.amount = 34
-	p.lifetime = 0.55
-	p.visibility_aabb = AABB(Vector3(-3.0, -3.0, -3.0), Vector3(6.0, 6.0, 6.0))
-	p.process_material = _hs_spark_pmat
-	p.draw_pass_1 = _hs_spark_mesh
-
-	get_parent().add_child(p)
-	p.global_transform = Transform3D(_basis_from_dir(spray_direction), pos)
-	p.restart()
-	p.emitting = true
-	var timer := get_tree().create_timer(p.lifetime + 0.15)
-	timer.timeout.connect(func(): if is_instance_valid(p): p.queue_free())
+	VfxLibrary.spawn_sparks(get_parent(), pos, spray_direction, 24, "hot", 1.15)
+	VfxLibrary.spawn_sparks(get_parent(), pos, spray_direction, 8, "electric", 1.0)
 
 func _spawn_hit_blood(pos: Vector3, hit_direction: Vector3, intense: bool = false) -> void:
 	if not is_inside_tree() or not get_tree() or not get_parent():
 		return
-	if _hit_blood_pmat == null:
-		_hit_blood_pmat = ParticleProcessMaterial.new()
-		_hit_blood_pmat.direction = Vector3.UP
-		_hit_blood_pmat.spread = 42.0
-		_hit_blood_pmat.initial_velocity_min = 3.2
-		_hit_blood_pmat.initial_velocity_max = 7.8
-		_hit_blood_pmat.gravity = Vector3(0.0, -11.5, 0.0)
-		_hit_blood_pmat.scale_min = 1.2
-		_hit_blood_pmat.scale_max = 2.2
-	if _hit_blood_mesh == null:
-		var droplet_material := StandardMaterial3D.new()
-		droplet_material.albedo_color = Color(0.42, 0.01, 0.015, 1.0)
-		droplet_material.roughness = 0.12
-		droplet_material.metallic = 0.08
-		_hit_blood_mesh = SphereMesh.new()
-		_hit_blood_mesh.radius = 0.032
-		_hit_blood_mesh.height = 0.064
-		_hit_blood_mesh.material = droplet_material
-
-	var spray_direction := Vector3.UP * 0.45
-	if hit_direction.length_squared() > 0.01:
-		spray_direction += hit_direction.normalized() * 0.85
-	var b_xf := Transform3D(_basis_from_dir(spray_direction), pos)
-
-	var p := GPUParticles3D.new()
-	p.name = "HitBlood"
-	p.emitting = false
-	p.one_shot = true
-	p.explosiveness = 1.0
-	p.amount = 38 if intense else 26
-	p.lifetime = 0.78 if intense else 0.65
-	p.visibility_aabb = AABB(Vector3(-3.0, -3.0, -3.0), Vector3(6.0, 6.0, 6.0))
-	p.process_material = _hit_blood_pmat
-	p.draw_pass_1 = _hit_blood_mesh
-
-	get_parent().add_child(p)
-	p.global_transform = b_xf
-	p.restart()
-	p.emitting = true
-	var timer := get_tree().create_timer(p.lifetime + 0.15)
-	timer.timeout.connect(func(): if is_instance_valid(p): p.queue_free())
-
-	# Облачко тёмно-багрового кровавого аэрозоля
-	var s_fx := _get_sand_fx()
-	if s_fx and s_fx.get("tex_sand_puff"):
-		if _blood_mist_pmat == null:
-			_blood_mist_pmat = ParticleProcessMaterial.new()
-			_blood_mist_pmat.direction = Vector3.UP
-			_blood_mist_pmat.spread = 55.0
-			_blood_mist_pmat.initial_velocity_min = 1.2
-			_blood_mist_pmat.initial_velocity_max = 3.0
-			_blood_mist_pmat.gravity = Vector3(0.0, -1.5, 0.0)
-			_blood_mist_pmat.scale_min = 0.7
-			_blood_mist_pmat.scale_max = 1.4
-			var grad := Gradient.new()
-			grad.colors = PackedColorArray([Color(0.45, 0.02, 0.03, 0.65), Color(0.28, 0.01, 0.015, 0.0)])
-			grad.offsets = PackedFloat32Array([0.0, 1.0])
-			var grad_tex := GradientTexture1D.new()
-			grad_tex.gradient = grad
-			_blood_mist_pmat.color_ramp = grad_tex
-		if _blood_mist_quad == null:
-			var m_mat := StandardMaterial3D.new()
-			m_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			m_mat.vertex_color_use_as_albedo = true
-			m_mat.albedo_texture = s_fx.tex_sand_puff
-			m_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-			m_mat.billboard_keep_scale = true
-			_blood_mist_quad = QuadMesh.new()
-			_blood_mist_quad.size = Vector2(0.75, 0.75)
-			_blood_mist_quad.material = m_mat
-
-		var mist := GPUParticles3D.new()
-		mist.name = "BloodMist"
-		mist.emitting = false
-		mist.one_shot = true
-		mist.explosiveness = 0.95
-		mist.amount = 8 if intense else 5
-		mist.lifetime = 0.45
-		mist.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
-		mist.process_material = _blood_mist_pmat
-		mist.draw_pass_1 = _blood_mist_quad
-		get_parent().add_child(mist)
-		mist.global_transform = b_xf
-		mist.restart()
-		mist.emitting = true
-		var t_mist := get_tree().create_timer(mist.lifetime + 0.15)
-		t_mist.timeout.connect(func(): if is_instance_valid(mist): mist.queue_free())
+	VfxLibrary.spawn_blood_burst(get_parent(), pos, hit_direction, intense)
 
 func _trigger_kill_hitstop() -> void:
 	if _hitstop_active or not is_inside_tree() or get_tree().paused:

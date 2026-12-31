@@ -60,7 +60,7 @@ func _init_resources() -> void:
 	tex_footprint_hoof = TextureGen.make_footprint_hoof()
 	tex_blood_splatter = TextureGen.make_blood_splatter()
 	tex_blood_pool     = TextureGen.make_blood_pool()
-	tex_sand_puff      = TextureGen.make_sand_puff()
+	tex_sand_puff      = VfxLibrary.get_dust_tex()
 
 	if ResourceLoader.exists("res://assets/audio/step_sand.wav"):
 		snd_step = load("res://assets/audio/step_sand.wav") as AudioStream
@@ -207,6 +207,38 @@ func _setup_sand_clouds() -> void:
 	storm_sand_particles.process_material = s_pmat
 	storm_sand_particles.draw_pass_1 = quad
 	add_child(storm_sand_particles)
+
+	# Слой резких летящих песчинок во время бури
+	var g_mat := StandardMaterial3D.new()
+	g_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	g_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	g_mat.vertex_color_use_as_albedo = true
+	g_mat.albedo_texture = VfxLibrary.get_sand_grain_tex()
+	g_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	g_mat.billboard_keep_scale = true
+	var g_quad := QuadMesh.new()
+	g_quad.size = Vector2(0.85, 0.85)
+	g_quad.material = g_mat
+	var grains := GPUParticles3D.new()
+	grains.name = "SandstormGrains"
+	grains.amount = 65
+	grains.lifetime = 1.4
+	grains.randomness = 0.5
+	grains.visibility_aabb = AABB(Vector3(-35.0, -6.0, -35.0), Vector3(70.0, 12.0, 70.0))
+	var gp_mat := ParticleProcessMaterial.new()
+	gp_mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	gp_mat.emission_box_extents = Vector3(24.0, 2.2, 24.0)
+	gp_mat.direction = Vector3(-1.0, -0.02, -0.45).normalized()
+	gp_mat.spread = 12.0
+	gp_mat.initial_velocity_min = 16.0
+	gp_mat.initial_velocity_max = 26.0
+	gp_mat.gravity = Vector3(0.0, -0.8, 0.0)
+	gp_mat.scale_min = 0.7
+	gp_mat.scale_max = 1.6
+	gp_mat.color_ramp = grad_tex
+	grains.process_material = gp_mat
+	grains.draw_pass_1 = g_quad
+	storm_sand_particles.add_child(grains)
 
 func _ground_y(pos: Vector3) -> float:
 	if DesertGenerator.instance and is_instance_valid(DesertGenerator.instance):
@@ -466,54 +498,8 @@ func add_explosion_crater(pos: Vector3) -> void:
 # 4. ОБЛАЧКО ПЫЛИ / ПЕСКА
 # =========================================================================
 func spawn_dust_puff(pos: Vector3, scale_mult: float = 1.0) -> void:
-	var p := GPUParticles3D.new()
-	p.name = "SandDustPuff"
-	p.emitting = false
-	p.one_shot = true
-	p.explosiveness = 0.95
-	p.amount = 8
-	p.lifetime = 0.55
-	p.visibility_aabb = AABB(Vector3(-3.0, -3.0, -3.0), Vector3(6.0, 6.0, 6.0))
-
-	var pmat := ParticleProcessMaterial.new()
-	pmat.direction = Vector3(randf_range(-0.4, 0.4), 0.8, randf_range(-0.4, 0.4)).normalized()
-	pmat.spread = 40.0
-	pmat.initial_velocity_min = 1.0 * scale_mult
-	pmat.initial_velocity_max = 2.4 * scale_mult
-	pmat.gravity = Vector3(-1.8, 0.2, -0.9)
-	pmat.scale_min = 0.8 * scale_mult
-	pmat.scale_max = 1.6 * scale_mult
-	var grad := Gradient.new()
-	grad.colors = PackedColorArray([
-		Color(0.90, 0.76, 0.52, 0.55),
-		Color(0.85, 0.70, 0.46, 0.0)
-	])
-	grad.offsets = PackedFloat32Array([0.0, 1.0])
-	var grad_tex := GradientTexture1D.new()
-	grad_tex.gradient = grad
-	pmat.color_ramp = grad_tex
-	p.process_material = pmat
-
-	var p_mat := StandardMaterial3D.new()
-	p_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	p_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	p_mat.vertex_color_use_as_albedo = true
-	p_mat.albedo_texture = tex_sand_puff
-	p_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	p_mat.billboard_keep_scale = true
-
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.6, 0.6)
-	quad.material = p_mat
-	p.draw_pass_1 = quad
-
-	marks_root.add_child(p)
-	p.global_position = pos
-	p.restart()
-	p.emitting = true
-
-	var timer := get_tree().create_timer(p.lifetime + 0.15)
-	timer.timeout.connect(func(): if is_instance_valid(p): p.queue_free())
+	if marks_root and is_instance_valid(marks_root):
+		VfxLibrary.spawn_sand_burst(marks_root, pos, Vector3.UP, scale_mult)
 
 # =========================================================================
 # 5. ТРАССЕРЫ ПУЛЬ И ИСКРЫ ПОПАДАНИЙ
@@ -552,79 +538,13 @@ func spawn_bullet_tracer(from_pos: Vector3, to_pos: Vector3, is_heavy: bool = fa
 	tw.tween_property(mi, "scale", Vector3(0.2, 0.2, 1.0), dur)
 	tw.chain().tween_callback(mi.queue_free)
 
-var _impact_dust_pmat: ParticleProcessMaterial = null
-var _impact_spark_pmat: ParticleProcessMaterial = null
-
 func spawn_bullet_impact(pos: Vector3, normal: Vector3, is_metal: bool = false) -> void:
 	if not marks_root or not is_instance_valid(marks_root):
 		return
 	var n := normal.normalized() if normal.length_squared() > 0.001 else Vector3.UP
-	var up_ref := Vector3.RIGHT if absf(n.dot(Vector3.UP)) > 0.96 else Vector3.UP
-	var x_ax := up_ref.cross(n).normalized()
-	var z_ax := x_ax.cross(n).normalized()
-	var basis_n := Basis(x_ax, n, z_ax)
-
-	# Фонтанчик песка / пыли (переиспользуем один кэшированный ParticleProcessMaterial)
-	if _impact_sand_mesh:
-		if _impact_dust_pmat == null:
-			_impact_dust_pmat = ParticleProcessMaterial.new()
-			_impact_dust_pmat.direction = Vector3.UP
-			_impact_dust_pmat.spread = 38.0
-			_impact_dust_pmat.initial_velocity_min = 1.6
-			_impact_dust_pmat.initial_velocity_max = 3.8
-			_impact_dust_pmat.gravity = Vector3(0.0, -7.5, 0.0)
-			_impact_dust_pmat.scale_min = 0.65
-			_impact_dust_pmat.scale_max = 1.25
-			var grad := Gradient.new()
-			grad.colors = PackedColorArray([Color(0.92, 0.78, 0.54, 0.75), Color(0.85, 0.70, 0.46, 0.0)])
-			grad.offsets = PackedFloat32Array([0.0, 1.0])
-			var grad_tex := GradientTexture1D.new()
-			grad_tex.gradient = grad
-			_impact_dust_pmat.color_ramp = grad_tex
-		var p_dust := GPUParticles3D.new()
-		p_dust.name = "BulletDustImpact"
-		p_dust.emitting = false
-		p_dust.one_shot = true
-		p_dust.explosiveness = 0.95
-		p_dust.amount = 7
-		p_dust.lifetime = 0.42
-		p_dust.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
-		p_dust.process_material = _impact_dust_pmat
-		p_dust.draw_pass_1 = _impact_sand_mesh
-		marks_root.add_child(p_dust)
-		p_dust.global_transform = Transform3D(basis_n, pos + n * 0.04)
-		p_dust.restart()
-		p_dust.emitting = true
-		var t1 := get_tree().create_timer(p_dust.lifetime + 0.15)
-		t1.timeout.connect(func(): if is_instance_valid(p_dust): p_dust.queue_free())
-
-	# Яркие искры от рикошета (переиспользуем один кэшированный ParticleProcessMaterial)
-	if _impact_spark_mesh:
-		if _impact_spark_pmat == null:
-			_impact_spark_pmat = ParticleProcessMaterial.new()
-			_impact_spark_pmat.direction = Vector3.UP
-			_impact_spark_pmat.spread = 55.0
-			_impact_spark_pmat.initial_velocity_min = 3.5
-			_impact_spark_pmat.initial_velocity_max = 7.5
-			_impact_spark_pmat.gravity = Vector3(0.0, -12.0, 0.0)
-			_impact_spark_pmat.scale_min = 0.5
-			_impact_spark_pmat.scale_max = 1.0
-		var p_sp := GPUParticles3D.new()
-		p_sp.name = "BulletSparkImpact"
-		p_sp.emitting = false
-		p_sp.one_shot = true
-		p_sp.explosiveness = 1.0
-		p_sp.amount = 10 if is_metal else 5
-		p_sp.lifetime = 0.24
-		p_sp.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
-		p_sp.process_material = _impact_spark_pmat
-		p_sp.draw_pass_1 = _impact_spark_mesh
-		marks_root.add_child(p_sp)
-		p_sp.global_transform = Transform3D(basis_n, pos + n * 0.04)
-		p_sp.restart()
-		p_sp.emitting = true
-		var t2 := get_tree().create_timer(p_sp.lifetime + 0.15)
-		t2.timeout.connect(func(): if is_instance_valid(p_sp): p_sp.queue_free())
+	if not is_metal:
+		VfxLibrary.spawn_sand_burst(marks_root, pos + n * 0.04, n, 0.85)
+	VfxLibrary.spawn_sparks(marks_root, pos + n * 0.04, n, 14 if is_metal else 6, "hot", 1.0)
 
 # Вспомогательный метод выравнивания декали по направлению движения
 func _align_decal_forward(dec: Decal, forward_dir: Vector3) -> void:

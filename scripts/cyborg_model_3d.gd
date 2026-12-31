@@ -140,37 +140,7 @@ func _spawn_eye_spark() -> void:
 		parent_world = parent_world.get_parent()
 	if not parent_world or not is_instance_valid(parent_world):
 		return
-
-	if _eye_spark_pmat == null:
-		_eye_spark_pmat = ParticleProcessMaterial.new()
-		_eye_spark_pmat.direction = Vector3(0.0, 0.4, -1.0)
-		_eye_spark_pmat.spread = 65.0
-		_eye_spark_pmat.initial_velocity_min = 1.6
-		_eye_spark_pmat.initial_velocity_max = 4.2
-		_eye_spark_pmat.gravity = Vector3(0.0, -9.8, 0.0)
-	if _eye_spark_mesh == null:
-		var smat := StandardMaterial3D.new()
-		smat.albedo_color = Color(0.75, 0.92, 1.0)
-		smat.emission_enabled = true
-		smat.emission = Color(0.55, 0.85, 1.0)
-		smat.emission_energy_multiplier = 4.2
-		_eye_spark_mesh = BoxMesh.new()
-		_eye_spark_mesh.size = Vector3(0.022, 0.022, 0.045)
-		_eye_spark_mesh.material = smat
-
-	var gp := GPUParticles3D.new()
-	gp.one_shot = true
-	gp.explosiveness = 0.95
-	gp.amount = 5
-	gp.lifetime = 0.25
-	gp.visibility_aabb = AABB(Vector3(-1.5, -1.5, -1.5), Vector3(3.0, 3.0, 3.0))
-	gp.process_material = _eye_spark_pmat
-	gp.draw_pass_1 = _eye_spark_mesh
-	parent_world.add_child(gp)
-	gp.global_position = l.global_position
-	gp.restart()
-	gp.emitting = true
-	get_tree().create_timer(0.35).timeout.connect(func(): if is_instance_valid(gp): gp.queue_free())
+	VfxLibrary.spawn_sparks(parent_world, l.global_position, -global_transform.basis.z, 7, "electric", 0.75)
 
 func setup_type(type_name: String) -> void:
 	current_type = type_name
@@ -836,39 +806,11 @@ func _attach_bloody_stump(parent_bone: String, is_cyber: bool) -> void:
 	core_stub.position = Vector3(0.0, 0.035, 0.0)
 	stump.add_child(core_stub)
 
-	# Артериальный фонтан крови / искр (GPUParticles3D one_shot)
-	var spurt := GPUParticles3D.new()
-	spurt.name = "StumpSpurt"
-	spurt.amount = 22
-	spurt.lifetime = 0.65
-	spurt.one_shot = true
-	spurt.explosiveness = 0.35
-	spurt.local_coords = false
-	spurt.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
-	var pmat := ParticleProcessMaterial.new()
-	pmat.direction = Vector3(0.0, 1.0, 0.0)
-	pmat.spread = 38.0
-	pmat.initial_velocity_min = 2.8
-	pmat.initial_velocity_max = 6.0
-	pmat.gravity = Vector3(0.0, -13.0, 0.0)
-	spurt.process_material = pmat
-	var drop := SphereMesh.new()
-	drop.radius = 0.022
-	drop.height = 0.044
-	var dmat := StandardMaterial3D.new()
-	if is_cyber:
-		dmat.albedo_color = Color(1.0, 0.75, 0.2)
-		dmat.emission_enabled = true
-		dmat.emission = Color(1.0, 0.65, 0.15)
-		dmat.emission_energy_multiplier = 4.0
-	else:
-		dmat.albedo_color = Color(0.45, 0.01, 0.015)
-		dmat.roughness = 0.15
-	drop.material = dmat
-	spurt.draw_pass_1 = drop
-	stump.add_child(spurt)
 	att.add_child(stump)
-	spurt.emitting = true
+	if is_cyber:
+		VfxLibrary.spawn_sparks(stump, Vector3.ZERO, Vector3.UP, 18, "hot", 1.0)
+	else:
+		VfxLibrary.spawn_blood_burst(stump, Vector3.ZERO, Vector3.UP, true)
 
 
 func sever_limb(zone: String, hit_dir: Vector3, parent_world: Node) -> bool:
