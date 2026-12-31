@@ -2294,10 +2294,12 @@ func _die() -> void:
 			if radio and radio.has_method("trigger_event_transmission"):
 				radio.trigger_event_transmission("АВАНПОСТ // СВОДКА", "Джаггернаут повержен! Забирай трофеи и двигай караван дальше.", Color(0.45, 1.0, 0.55))
 			if get_parent():
-				var drop_m := DungeonLoot3D.create_medkit_pickup(global_position + Vector3(-0.7, 0.0, 0.0))
-				var drop_a := DungeonLoot3D.create_ammo_pickup(global_position + Vector3(0.7, 0.0, 0.0))
+				var drop_m := DungeonLoot3D.create_medkit_pickup(global_position + Vector3(-1.0, 0.0, 0.0))
+				var drop_a := DungeonLoot3D.create_ammo_pickup(global_position + Vector3(1.0, 0.0, 0.0))
+				var drop_s := DungeonLoot3D.create_scrap_parts_pickup(global_position + Vector3(0.0, 0.0, 1.0))
 				get_parent().add_child(drop_m)
 				get_parent().add_child(drop_a)
+				get_parent().add_child(drop_s)
 
 	# Растекающаяся лужа крови под телом поверженного киборга
 	var pool_scale: float = 2.8 if zombie_type == "Brute" else 2.1

@@ -67,7 +67,7 @@ func get_current_weapon(current_weapon_ref : WeaponSlot) -> void:
 	current_weapon = current_weapon_ref
 	
 func shoot() -> void:
-	if weapon_manager and weapon_manager.has_method("is_throwing_grenade") and weapon_manager.is_throwing_grenade():
+	if weapon_manager and weapon_manager.has_method("is_action_busy") and weapon_manager.is_action_busy():
 		return
 	if !current_weapon.resources.is_shooting and !current_weapon.resources.is_reloading:
 		var res: WeaponResource = current_weapon.resources

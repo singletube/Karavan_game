@@ -105,4 +105,35 @@ func add_scavenged_ammo(tier: String = "small", preferred_ammo_type: int = -1) -
 		return "ПАТРОНЫ (КАРМАНЫ ПОЛНЫ)"
 	return " · ".join(parts)
 
-	
+
+func add_single_ammo_type(ammo_type: int, count: int) -> Dictionary:
+	var label: String = "ПАТРОНЫ"
+	match ammo_type:
+		AMMO_TYPES.LIGHTAMMO:
+			label = ".44 РЕВ."
+		AMMO_TYPES.MEDIUMAMMO:
+			label = "7.62 АК"
+		AMMO_TYPES.HEAVYAMMO:
+			label = "7.62×54 ВИНТ."
+		AMMO_TYPES.SHELLAMMO:
+			label = "12К ДРОБ."
+		AMMO_TYPES.BOLTAMMO:
+			label = "БОЛТЫ"
+		AMMO_TYPES.EXPLOSIVEAMMO:
+			label = "РПГ"
+
+	if not ammo_dict.has(ammo_type):
+		return {"added": 0, "raw_added": 0, "label": label, "full": true}
+
+	var max_val: int = int(max_nb_per_ammo_dict.get(ammo_type, 100))
+	var cur_val: int = int(ammo_dict.get(ammo_type, 0))
+	var raw_gain: int = count * 8 if ammo_type == AMMO_TYPES.SHELLAMMO else count
+	var next_val: int = mini(max_val, cur_val + raw_gain)
+	var actual_raw: int = next_val - cur_val
+	ammo_dict[ammo_type] = next_val
+
+	if actual_raw <= 0:
+		return {"added": 0, "raw_added": 0, "label": label, "full": true}
+
+	var display_added: int = maxi(1, int(round(float(actual_raw) / 8.0))) if ammo_type == AMMO_TYPES.SHELLAMMO else actual_raw
+	return {"added": display_added, "raw_added": actual_raw, "label": label, "full": false}

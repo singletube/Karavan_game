@@ -53,6 +53,15 @@ var _kick_hit_audio_player: AudioStreamPlayer = null
 
 var current_interactable: Node = null
 var interact_hold_time: float = 0.0
+var _e_was_pressed: bool = false
+var _pickup_cooldown: float = 0.0
+
+var _repair_active: bool = false
+var _repair_kind: String = ""
+var _repair_elapsed: float = 0.0
+var _repair_duration: float = 3.0
+var _repair_tick_timer: float = 0.0
+var _repair_caravan_ref: WeakRef = null
 
 var footstep_dist: float = 0.0
 var footstep_left: bool = false
@@ -174,6 +183,8 @@ func _physics_process(delta: float) -> void:
 		var h_vel := Vector2(velocity.x, velocity.z)
 		var spd := h_vel.length()
 		third_person_model.update_animation(delta, spd > 0.15, spd, is_crouching)
+		if cam and not is_third_person and third_person_model.has_method("set_fp_look_pitch"):
+			third_person_model.set_fp_look_pitch(cam.rotation.x)
 
 	if multiplayer.multiplayer_peer != null and multiplayer.get_peers().size() > 0:
 		var fwd := -cam.global_transform.basis.z if cam else -global_transform.basis.z
@@ -213,26 +224,50 @@ func _process_player_footsteps(delta: float) -> void:
 func _process(delta: float) -> void:
 	if is_local() and not is_dead:
 		_publish_weapon_status(false)
+		_process_repair(delta)
 		_process_interaction(delta)
 
 func _process_interaction(delta: float) -> void:
+	if _pickup_cooldown > 0.0:
+		_pickup_cooldown = maxf(0.0, _pickup_cooldown - delta)
+
+	var is_e_pressed: bool = Input.is_key_pressed(KEY_E)
+	if _repair_active:
+		_e_was_pressed = is_e_pressed
+		return
+
 	var hud_node: HUD = get_node_or_null("HUD") as HUD
 	var interactive_nodes := get_tree().get_nodes_in_group("interactive")
 
-	var closest_node: Node3D = null
-	var closest_dist: float = 4.2
+	var best_node: Node3D = null
+	var best_score: float = 9999.0
+	var cam_pos: Vector3 = cam.global_position if cam else global_position
+	var cam_fwd: Vector3 = -cam.global_transform.basis.z.normalized() if cam else -global_transform.basis.z.normalized()
 
 	for node in interactive_nodes:
 		if is_instance_valid(node) and node is Node3D:
-			var d: float = global_position.distance_to((node as Node3D).global_position)
-			if d < closest_dist:
-				closest_dist = d
-				closest_node = node as Node3D
+			var n3 := node as Node3D
+			var to_node: Vector3 = n3.global_position - cam_pos
+			var dist: float = to_node.length()
+			var is_pickup: bool = n3.is_in_group("pickup_item")
+			var max_r: float = 3.6 if is_pickup else 4.2
+			if dist > max_r:
+				continue
+			var dot: float = 1.0
+			if dist > 0.05:
+				dot = cam_fwd.dot(to_node / dist)
+			if is_pickup and dist > 0.85 and dot < 0.25:
+				continue
+			var score: float = dist - dot * (2.2 if is_pickup else 0.8)
+			if score < best_score:
+				best_score = score
+				best_node = n3
 
-	current_interactable = closest_node
+	current_interactable = best_node
 
 	if current_interactable == null:
 		interact_hold_time = 0.0
+		_e_was_pressed = is_e_pressed
 		if hud_node:
 			hud_node.hide_interaction_prompt()
 		return
@@ -240,8 +275,6 @@ func _process_interaction(delta: float) -> void:
 	var prompt: String = str(current_interactable.get_meta("prompt_text", "[E] ВЗАИМОДЕЙСТВИЕ"))
 	var requires_hold: bool = bool(current_interactable.get_meta("requires_hold", false))
 	var hold_dur: float = float(current_interactable.get_meta("hold_duration", 2.2))
-
-	var is_e_pressed: bool = Input.is_key_pressed(KEY_E)
 
 	if requires_hold:
 		if is_e_pressed:
@@ -263,15 +296,15 @@ func _process_interaction(delta: float) -> void:
 	else:
 		if hud_node:
 			hud_node.show_interaction_prompt(prompt, 0.0, false)
-		if is_e_pressed and interact_hold_time == 0.0:
-			interact_hold_time = 1.0
+		if is_e_pressed and not _e_was_pressed and _pickup_cooldown <= 0.0:
+			_pickup_cooldown = 0.28
 			if current_interactable.has_method("on_interact"):
 				current_interactable.on_interact(self)
 			current_interactable = null
 			if hud_node:
 				hud_node.hide_interaction_prompt()
-		elif not is_e_pressed:
-			interact_hold_time = 0.0
+
+	_e_was_pressed = is_e_pressed
 
 func notify_hud(msg: String, col: Color = Color.WHITE) -> void:
 	var hud_node: HUD = get_node_or_null("HUD") as HUD
@@ -378,6 +411,9 @@ func grant_combat_loot(dinar_amt: int, parts_amt: int) -> void:
 		notify_hud("⚙️ +%d ЗАПЧАСТЬ, +%d ДИН." % [parts_amt, dinar_amt], Color(0.95, 0.80, 0.35))
 
 func try_repair_current_weapon() -> void:
+	if _repair_active:
+		cancel_repair("🔧 РЕМОНТ ОТМЕНЁН")
+		return
 	var manager := get_node_or_null("WeaponManager") as WeaponManager
 	if not manager or not manager.current_weapon or not manager.current_weapon.resources:
 		return
@@ -388,18 +424,20 @@ func try_repair_current_weapon() -> void:
 	if scrap_parts < 1:
 		notify_hud("Нет запчастей! Ищите их в данжах", Color(1.0, 0.40, 0.30))
 		return
-	if manager.repair_current_weapon(55.0):
-		spend_parts(1)
-		SfxBank.play_2d(get_tree(), "repair_wrench", -3.0, 0.92, 1.08)
-		var pct := int(round(res.get_durability_ratio() * 100.0))
-		notify_hud("🔧 ОРУЖИЕ ПОЧИНЕНО (%d%%)" % pct, Color(0.45, 0.95, 0.55))
+	_start_repair("weapon", 2.2, null)
 
 func try_repair_caravan_field() -> void:
+	if _repair_active:
+		cancel_repair("🔧 РЕМОНТ ОТМЕНЁН")
+		return
 	var caravan := get_tree().get_first_node_in_group("caravan") as Node3D
 	if not caravan or not is_instance_valid(caravan) or caravan.get("is_destroyed") == true:
 		return
-	if global_position.distance_to(caravan.global_position) > 6.5:
+	if global_position.distance_to(caravan.global_position) > 6.2:
 		notify_hud("Подойдите ближе к повозке для ремонта", Color(1.0, 0.78, 0.35))
+		return
+	if not bool(caravan.get("is_blocked")):
+		notify_hud("⚠️ ОСТАНОВИТЕ КАРАВАН [X] ДЛЯ РЕМОНТА!", Color(1.0, 0.55, 0.20))
 		return
 	var cur_hp: int = int(caravan.get("health"))
 	var max_hp: int = int(caravan.get_max_health()) if caravan.has_method("get_max_health") else int(caravan.get("MAX_HEALTH"))
@@ -409,17 +447,160 @@ func try_repair_caravan_field() -> void:
 	if scrap_parts < 2:
 		notify_hud("Нужно 2 запчасти для ремонта каравана", Color(1.0, 0.40, 0.30))
 		return
-	spend_parts(2)
-	SfxBank.play_2d(get_tree(), "repair_wrench", -3.0, 0.88, 1.04)
-	if caravan.has_method("heal_caravan"):
-		caravan.heal_caravan(150)
-	else:
-		caravan.health = mini(max_hp, cur_hp + 150)
-		if caravan.has_signal("health_changed"):
-			caravan.health_changed.emit(caravan.health, max_hp)
-		if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
-			caravan.sync_caravan_state.rpc(caravan.global_position, caravan.health, caravan.is_blocked, caravan.is_destroyed, caravan.walk_phase)
-	notify_hud("🛠️ КАРАВАН ПОЧИНЕН В ПОЛЕ (+150 HP)", Color(0.45, 0.95, 0.55))
+	_start_repair("caravan", 3.2, caravan)
+
+func _start_repair(kind: String, duration: float, caravan_node: Node3D) -> void:
+	_repair_active = true
+	_repair_kind = kind
+	_repair_duration = duration
+	_repair_elapsed = 0.0
+	_repair_tick_timer = 0.16
+	_repair_caravan_ref = weakref(caravan_node) if caravan_node != null else null
+	var wm := get_node_or_null("WeaponManager") as WeaponManager
+	if wm and wm.has_method("start_repair_anim"):
+		wm.start_repair_anim(kind)
+
+func cancel_repair(reason: String = "") -> void:
+	if not _repair_active:
+		return
+	_repair_active = false
+	_repair_kind = ""
+	_repair_elapsed = 0.0
+	_repair_caravan_ref = null
+	var wm := get_node_or_null("WeaponManager") as WeaponManager
+	if wm and wm.has_method("stop_repair_anim"):
+		wm.stop_repair_anim()
+	var hud_node: HUD = get_node_or_null("HUD") as HUD
+	if hud_node:
+		hud_node.hide_interaction_prompt()
+	if not reason.is_empty():
+		notify_hud(reason, Color(1.0, 0.65, 0.30))
+
+func _spawn_repair_sparks(world_pos: Vector3) -> void:
+	if not is_inside_tree() or get_tree().current_scene == null:
+		return
+	var p := GPUParticles3D.new()
+	p.emitting = false
+	p.one_shot = true
+	p.explosiveness = 0.92
+	p.amount = 14
+	p.lifetime = 0.38
+	p.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
+	var pmat := ParticleProcessMaterial.new()
+	pmat.direction = Vector3(0.0, 0.5, 0.0)
+	pmat.spread = 110.0
+	pmat.initial_velocity_min = 2.0
+	pmat.initial_velocity_max = 4.6
+	pmat.gravity = Vector3(0.0, -9.8, 0.0)
+	p.process_material = pmat
+	var pm := SphereMesh.new()
+	pm.radius = 0.016
+	pm.height = 0.032
+	var s_mat := StandardMaterial3D.new()
+	s_mat.albedo_color = Color(1.0, 0.72, 0.22)
+	s_mat.emission_enabled = true
+	s_mat.emission = Color(1.0, 0.58, 0.14)
+	s_mat.emission_energy_multiplier = 4.2
+	pm.material = s_mat
+	p.draw_pass_1 = pm
+	get_tree().current_scene.add_child(p)
+	p.global_position = world_pos
+	p.restart()
+	p.emitting = true
+	get_tree().create_timer(0.55).timeout.connect(func() -> void:
+		if is_instance_valid(p):
+			p.queue_free()
+	)
+
+func _process_repair(delta: float) -> void:
+	if not _repair_active:
+		return
+	if is_dead:
+		cancel_repair("")
+		return
+
+	var caravan_node: Node3D = null
+	if _repair_kind == "caravan":
+		caravan_node = _repair_caravan_ref.get_ref() as Node3D if _repair_caravan_ref != null else null
+		if caravan_node == null or not is_instance_valid(caravan_node) or caravan_node.get("is_destroyed") == true:
+			cancel_repair("⚠️ КАРАВАН НЕДОСТУПЕН ДЛЯ РЕМОНТА")
+			return
+		if not bool(caravan_node.get("is_blocked")):
+			cancel_repair("⚠️ КАРАВАН ТРОНУЛСЯ — РЕМОНТ ПРЕРВАН!")
+			return
+		if global_position.distance_to(caravan_node.global_position) > 6.8:
+			cancel_repair("⚠️ ВЫ ОТОШЛИ ОТ КАРАВАНА — РЕМОНТ ПРЕРВАН!")
+			return
+
+	_repair_elapsed += delta
+	_repair_tick_timer -= delta
+	var progress: float = clampf(_repair_elapsed / maxf(_repair_duration, 0.1), 0.0, 1.0)
+
+	var hud_node: HUD = get_node_or_null("HUD") as HUD
+	if hud_node:
+		var lbl: String = "🔧 РЕМОНТ КАРАВАНА... %d%% [ПКМ отмена]" if _repair_kind == "caravan" else "🔧 РЕМОНТ ОРУЖИЯ... %d%% [ПКМ отмена]"
+		hud_node.show_interaction_prompt(lbl % int(progress * 100.0), progress, true)
+
+	if _repair_tick_timer <= 0.0:
+		_repair_tick_timer = 0.62
+		SfxBank.play_2d(get_tree(), "repair_wrench", -4.0, 0.86, 1.12)
+		add_camera_shake(0.14, 0.10)
+		var spark_pos: Vector3 = (global_position + (-cam.global_transform.basis.z * 0.9 if cam else Vector3.FORWARD * 0.9) + Vector3(0.0, -0.15, 0.0))
+		if caravan_node != null:
+			spark_pos = spark_pos.lerp(caravan_node.global_position + Vector3(0.0, 0.8, 0.0), 0.45)
+		_spawn_repair_sparks(spark_pos)
+
+	if progress >= 1.0:
+		_finish_repair(caravan_node)
+
+func _finish_repair(caravan_node: Node3D) -> void:
+	var kind: String = _repair_kind
+	_repair_active = false
+	_repair_kind = ""
+	_repair_elapsed = 0.0
+	_repair_caravan_ref = null
+
+	var wm := get_node_or_null("WeaponManager") as WeaponManager
+	if wm and wm.has_method("stop_repair_anim"):
+		wm.stop_repair_anim()
+	var hud_node: HUD = get_node_or_null("HUD") as HUD
+	if hud_node:
+		hud_node.hide_interaction_prompt()
+
+	if kind == "caravan":
+		if caravan_node == null or not is_instance_valid(caravan_node) or caravan_node.get("is_destroyed") == true:
+			return
+		if not bool(caravan_node.get("is_blocked")):
+			notify_hud("⚠️ ОСТАНОВИТЕ КАРАВАН [X] ДЛЯ РЕМОНТА!", Color(1.0, 0.55, 0.20))
+			return
+		if scrap_parts < 2:
+			notify_hud("Нужно 2 запчасти для ремонта каравана", Color(1.0, 0.40, 0.30))
+			return
+		spend_parts(2)
+		SfxBank.play_2d(get_tree(), "repair_wrench", -2.5, 0.95, 1.05)
+		if caravan_node.has_method("heal_caravan"):
+			caravan_node.heal_caravan(150)
+		else:
+			var cur_hp: int = int(caravan_node.get("health"))
+			var max_hp: int = int(caravan_node.get_max_health()) if caravan_node.has_method("get_max_health") else int(caravan_node.get("MAX_HEALTH"))
+			caravan_node.health = mini(max_hp, cur_hp + 150)
+			if caravan_node.has_signal("health_changed"):
+				caravan_node.health_changed.emit(caravan_node.health, max_hp)
+			if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
+				caravan_node.sync_caravan_state.rpc(caravan_node.global_position, caravan_node.health, caravan_node.is_blocked, caravan_node.is_destroyed, caravan_node.walk_phase)
+		notify_hud("🛠️ КАРАВАН ПОЧИНЕН В ПОЛЕ (+150 HP)", Color(0.45, 0.95, 0.55))
+	elif kind == "weapon":
+		if not wm or not wm.current_weapon or not wm.current_weapon.resources:
+			return
+		if scrap_parts < 1:
+			notify_hud("Нет запчастей! Ищите их в данжах", Color(1.0, 0.40, 0.30))
+			return
+		var res := wm.current_weapon.resources
+		if wm.repair_current_weapon(55.0):
+			spend_parts(1)
+			SfxBank.play_2d(get_tree(), "repair_wrench", -2.5, 0.95, 1.05)
+			var pct := int(round(res.get_durability_ratio() * 100.0))
+			notify_hud("🔧 ОРУЖИЕ ПОЧИНЕНО (%d%%)" % pct, Color(0.45, 0.95, 0.55))
 
 func open_camp_dialogue(npc_type: int, npc_name: String) -> void:
 	var hud_node: HUD = get_node_or_null("HUD") as HUD
@@ -444,7 +625,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_local() or is_dead:
 		return
 
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		if _repair_active:
+			cancel_repair("🔧 РЕМОНТ ОТМЕНЁН")
+			get_viewport().set_input_as_handled()
+			return
+
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_MIDDLE:
+		if _repair_active:
+			cancel_repair("🔧 РЕМОНТ ОТМЕНЁН")
 		try_kick()
 		get_viewport().set_input_as_handled()
 		return
@@ -453,6 +642,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event.keycode == KEY_V:
+		if _repair_active:
+			cancel_repair("🔧 РЕМОНТ ОТМЕНЁН")
 		try_kick()
 		get_viewport().set_input_as_handled()
 		return
@@ -498,11 +689,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event.keycode == KEY_G:
+		if _repair_active:
+			cancel_repair("🔧 РЕМОНТ ОТМЕНЁН")
 		try_throw_grenade()
 		get_viewport().set_input_as_handled()
 		return
 
 	if event.keycode in weapon_key_to_index:
+		if _repair_active:
+			cancel_repair("🔧 РЕМОНТ ОТМЕНЁН")
 		var manager := get_node_or_null("WeaponManager") as WeaponManager
 		var index: int = weapon_key_to_index[event.keycode]
 		if manager and manager.can_change_weapons and index < manager.weapon_stack.size():
@@ -725,6 +920,17 @@ func add_scavenged_ammo(tier: String = "small") -> String:
 	if wm and wm.has_method("add_scavenged_ammo"):
 		return str(wm.add_scavenged_ammo(tier))
 	return ""
+
+func add_single_ammo(ammo_type: int, count: int) -> Dictionary:
+	var wm: WeaponManager = get_node_or_null("%WeaponManager") as WeaponManager
+	if wm and wm.has_method("add_single_ammo"):
+		return wm.add_single_ammo(ammo_type, count)
+	return {"added": 0, "raw_added": 0, "label": "ПАТРОНЫ", "full": true}
+
+func play_pickup_anim() -> void:
+	var wm: WeaponManager = get_node_or_null("%WeaponManager") as WeaponManager
+	if wm and wm.has_method("start_pickup_grab"):
+		wm.start_pickup_grab()
 
 func take_damage(amount: int, _hit_direction: Vector3 = Vector3.ZERO, _hit_position: Vector3 = Vector3.ZERO, _weapon_name: String = "") -> void:
 	if is_dead:

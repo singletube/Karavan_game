@@ -147,6 +147,13 @@ var _grenade_mesh: Node3D = null
 var _grenade_pull_ring: Node3D = null
 var _grenade_led_mat: StandardMaterial3D = null
 
+var _pickup_rig: Node3D = null
+var _pickup_arm_pivot: Node3D = null
+var _pickup_finger_pivot: Node3D = null
+
+var _repair_rig: Node3D = null
+var _repair_arm_pivot: Node3D = null
+
 @export_group("Keybind variables")
 var shoot_action : StringName
 var reload_action : StringName
@@ -232,6 +239,52 @@ func get_grenade_led_mat() -> StandardMaterial3D:
 
 func is_throwing_grenade() -> bool:
 	return anim_manager != null and anim_manager.has_method("is_throwing_grenade") and anim_manager.is_throwing_grenade()
+
+func is_repairing() -> bool:
+	return anim_manager != null and anim_manager.has_method("is_repairing") and anim_manager.is_repairing()
+
+func is_action_busy() -> bool:
+	return is_throwing_grenade() or is_repairing()
+
+func get_pickup_hand_rig() -> Node3D:
+	return _pickup_rig
+
+func get_pickup_arm_pivot() -> Node3D:
+	return _pickup_arm_pivot
+
+func get_pickup_finger_pivot() -> Node3D:
+	return _pickup_finger_pivot
+
+func get_repair_tool_rig() -> Node3D:
+	return _repair_rig
+
+func get_repair_arm_pivot() -> Node3D:
+	return _repair_arm_pivot
+
+func start_pickup_grab() -> void:
+	if is_action_busy():
+		return
+	if _pickup_rig == null or not is_instance_valid(_pickup_rig):
+		_build_pickup_hand_rig()
+	if anim_manager and anim_manager.has_method("play_pickup_grab"):
+		anim_manager.play_pickup_grab()
+
+func start_repair_anim(kind: String) -> void:
+	is_aiming = false
+	stop_chainsaw_sound()
+	if _chainsaw_idle_audio and is_instance_valid(_chainsaw_idle_audio) and _chainsaw_idle_audio.playing:
+		_chainsaw_idle_audio.stop()
+	if current_weapon and current_weapon.resources:
+		current_weapon.resources.is_shooting = false
+		current_weapon.resources.is_reloading = false
+	if _repair_rig == null or not is_instance_valid(_repair_rig):
+		_build_repair_tool_rig()
+	if anim_manager and anim_manager.has_method("start_repair"):
+		anim_manager.start_repair(kind)
+
+func stop_repair_anim() -> void:
+	if anim_manager and anim_manager.has_method("stop_repair"):
+		anim_manager.stop_repair()
 
 func start_grenade_throw(on_release: Callable) -> bool:
 	if is_throwing_grenade():
@@ -413,6 +466,160 @@ func _set_viewmodel_layers_recursive(node: Node) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for c: Node in node.get_children():
 		_set_viewmodel_layers_recursive(c)
+
+func _build_pickup_hand_rig() -> void:
+	if weapon_container == null or not is_instance_valid(weapon_container):
+		return
+	if _pickup_rig != null and is_instance_valid(_pickup_rig):
+		return
+
+	_pickup_rig = Node3D.new()
+	_pickup_rig.name = "FP_PickupHandRig"
+	_pickup_rig.visible = false
+	weapon_container.add_child(_pickup_rig)
+
+	_pickup_arm_pivot = Node3D.new()
+	_pickup_arm_pivot.name = "PickupArmPivot"
+	_pickup_rig.add_child(_pickup_arm_pivot)
+
+	var sleeve_mat := StandardMaterial3D.new()
+	sleeve_mat.albedo_color = Color(0.42, 0.36, 0.27)
+	sleeve_mat.roughness = 0.88
+
+	var glove_mat := StandardMaterial3D.new()
+	glove_mat.albedo_color = Color(0.14, 0.14, 0.15)
+	glove_mat.roughness = 0.72
+	glove_mat.metallic = 0.15
+
+	var sleeve_mi := MeshInstance3D.new()
+	var sleeve_m := CylinderMesh.new()
+	sleeve_m.top_radius = 0.042
+	sleeve_m.bottom_radius = 0.050
+	sleeve_m.height = 0.36
+	sleeve_m.radial_segments = 12
+	sleeve_mi.mesh = sleeve_m
+	sleeve_mi.position = Vector3(-0.04, -0.15, 0.16)
+	sleeve_mi.rotation_degrees = Vector3(68.0, -10.0, -8.0)
+	sleeve_mi.material_override = sleeve_mat
+	_pickup_arm_pivot.add_child(sleeve_mi)
+
+	var palm_mi := MeshInstance3D.new()
+	var palm_m := BoxMesh.new()
+	palm_m.size = Vector3(0.072, 0.036, 0.088)
+	palm_mi.mesh = palm_m
+	palm_mi.position = Vector3(0.0, -0.010, -0.012)
+	palm_mi.material_override = glove_mat
+	_pickup_arm_pivot.add_child(palm_mi)
+
+	_pickup_finger_pivot = Node3D.new()
+	_pickup_finger_pivot.name = "FingerCurlPivot"
+	_pickup_finger_pivot.position = Vector3(0.0, -0.008, -0.052)
+	_pickup_arm_pivot.add_child(_pickup_finger_pivot)
+
+	for fi in range(4):
+		var f_mi := MeshInstance3D.new()
+		var fm := BoxMesh.new()
+		fm.size = Vector3(0.015, 0.020, 0.062)
+		f_mi.mesh = fm
+		f_mi.position = Vector3(-0.026 + float(fi) * 0.017, 0.0, -0.028)
+		f_mi.material_override = glove_mat
+		_pickup_finger_pivot.add_child(f_mi)
+
+	var thumb_mi := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(0.018, 0.022, 0.048)
+	thumb_mi.mesh = tm
+	thumb_mi.position = Vector3(0.042, -0.006, -0.024)
+	thumb_mi.rotation_degrees = Vector3(12.0, -28.0, 0.0)
+	thumb_mi.material_override = glove_mat
+	_pickup_arm_pivot.add_child(thumb_mi)
+
+	_set_viewmodel_layers_recursive(_pickup_rig)
+
+func _build_repair_tool_rig() -> void:
+	if weapon_container == null or not is_instance_valid(weapon_container):
+		return
+	if _repair_rig != null and is_instance_valid(_repair_rig):
+		return
+
+	_repair_rig = Node3D.new()
+	_repair_rig.name = "FP_RepairToolRig"
+	_repair_rig.visible = false
+	weapon_container.add_child(_repair_rig)
+
+	_repair_arm_pivot = Node3D.new()
+	_repair_arm_pivot.name = "RepairArmPivot"
+	_repair_rig.add_child(_repair_arm_pivot)
+
+	var sleeve_mat := StandardMaterial3D.new()
+	sleeve_mat.albedo_color = Color(0.42, 0.36, 0.27)
+	sleeve_mat.roughness = 0.88
+
+	var glove_mat := StandardMaterial3D.new()
+	glove_mat.albedo_color = Color(0.14, 0.14, 0.15)
+	glove_mat.roughness = 0.72
+	glove_mat.metallic = 0.15
+
+	# Правое предплечье и кисть, сжимающая ключ
+	var sleeve_mi := MeshInstance3D.new()
+	var sleeve_m := CylinderMesh.new()
+	sleeve_m.top_radius = 0.042
+	sleeve_m.bottom_radius = 0.052
+	sleeve_m.height = 0.38
+	sleeve_m.radial_segments = 12
+	sleeve_mi.mesh = sleeve_m
+	sleeve_mi.position = Vector3(0.05, -0.15, 0.16)
+	sleeve_mi.rotation_degrees = Vector3(68.0, 12.0, 10.0)
+	sleeve_mi.material_override = sleeve_mat
+	_repair_arm_pivot.add_child(sleeve_mi)
+
+	var palm_mi := MeshInstance3D.new()
+	var palm_m := BoxMesh.new()
+	palm_m.size = Vector3(0.068, 0.052, 0.086)
+	palm_mi.mesh = palm_m
+	palm_mi.position = Vector3(0.0, -0.014, 0.005)
+	palm_mi.material_override = glove_mat
+	_repair_arm_pivot.add_child(palm_mi)
+
+	for fi in range(4):
+		var f_mi := MeshInstance3D.new()
+		var fm := BoxMesh.new()
+		fm.size = Vector3(0.015, 0.038, 0.044)
+		f_mi.mesh = fm
+		f_mi.position = Vector3(-0.024 + float(fi) * 0.016, 0.016, -0.022)
+		f_mi.rotation_degrees = Vector3(-42.0, 0.0, 0.0)
+		f_mi.material_override = glove_mat
+		_repair_arm_pivot.add_child(f_mi)
+
+	# Загружаем детализированный ключ fp_wrench.glb
+	var wrench_holder := Node3D.new()
+	wrench_holder.name = "WrenchHolder"
+	wrench_holder.position = Vector3(-0.005, 0.018, -0.095)
+	wrench_holder.rotation_degrees = Vector3(12.0, 0.0, 90.0)
+	_repair_arm_pivot.add_child(wrench_holder)
+
+	var loaded_wrench: bool = false
+	if ResourceLoader.exists("res://models/loot/fp_wrench.glb"):
+		var packed := load("res://models/loot/fp_wrench.glb") as PackedScene
+		if packed:
+			var inst := packed.instantiate() as Node3D
+			if inst:
+				inst.scale = Vector3.ONE * 1.15
+				wrench_holder.add_child(inst)
+				loaded_wrench = true
+	if not loaded_wrench:
+		var w_mi := MeshInstance3D.new()
+		var wm := BoxMesh.new()
+		wm.size = Vector3(0.028, 0.014, 0.28)
+		w_mi.mesh = wm
+		var w_mat := StandardMaterial3D.new()
+		w_mat.albedo_color = Color(0.55, 0.57, 0.60)
+		w_mat.metallic = 0.90
+		w_mat.roughness = 0.34
+		w_mi.material_override = w_mat
+		wrench_holder.add_child(w_mi)
+
+	_set_viewmodel_layers_recursive(_repair_rig)
 
 func set_viewmodel_shadows(cast_shadows: bool) -> void:
 	var mode := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -815,6 +1022,14 @@ func add_scavenged_ammo(tier: String = "small") -> String:
 		hud.display_weapon_properties()
 	return summary
 
+func add_single_ammo(ammo_type: int, count: int) -> Dictionary:
+	var res: Dictionary = {"added": 0, "raw_added": 0, "label": "ПАТРОНЫ", "full": true}
+	if ammo_manager and ammo_manager.has_method("add_single_ammo_type"):
+		res = ammo_manager.call("add_single_ammo_type", ammo_type, count) as Dictionary
+	if hud and hud.has_method("display_weapon_properties"):
+		hud.display_weapon_properties()
+	return res
+
 func repair_current_weapon(amount: float = 55.0) -> bool:
 	if current_weapon == null or current_weapon.resources == null:
 		return false
@@ -938,20 +1153,20 @@ func weapon_inputs() -> void:
 	if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
 		return
 	if Input.is_action_pressed(shoot_action): shoot_manager.shoot()
-	if Input.is_action_just_pressed(reload_action) and not is_throwing_grenade(): reload_manager.reload()
+	if Input.is_action_just_pressed(reload_action) and not is_action_busy(): reload_manager.reload()
 
 	if Input.is_action_just_pressed(weapon_wheel_up_action):
-		if can_change_weapons and not is_throwing_grenade() and !current_weapon.resources.is_shooting and !current_weapon.resources.is_reloading:
+		if can_change_weapons and not is_action_busy() and !current_weapon.resources.is_shooting and !current_weapon.resources.is_reloading:
 			weapon_index = min(weapon_index + 1, weapon_stack.size() - 1)
 			await change_weapon(weapon_stack[weapon_index])
 
 	if Input.is_action_just_pressed(weapon_wheel_down_action):
-		if can_change_weapons and not is_throwing_grenade() and !current_weapon.resources.is_shooting and !current_weapon.resources.is_reloading:
+		if can_change_weapons and not is_action_busy() and !current_weapon.resources.is_shooting and !current_weapon.resources.is_reloading:
 			weapon_index = max(weapon_index - 1, 0)
 			await change_weapon(weapon_stack[weapon_index])
 
 func change_weapon(next_weapon : int) -> void:
-	if can_change_weapons and not is_throwing_grenade() and !current_weapon.resources.is_shooting and !current_weapon.resources.is_reloading:
+	if can_change_weapons and not is_action_busy() and !current_weapon.resources.is_shooting and !current_weapon.resources.is_reloading:
 		await exit_weapon(next_weapon)
 
 func rotate_relative_to_viewport_camera() -> void:

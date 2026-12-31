@@ -27,6 +27,15 @@ var _grenade_pin_pulled : bool = false
 var _grenade_released : bool = false
 var _grenade_release_cb : Callable = Callable()
 
+var _pickup_grab_t : float = 1.0
+const PICKUP_GRAB_DUR : float = 0.38
+
+var _is_repairing : bool = false
+var _repair_anim_kind : String = "caravan"
+var _repair_blend : float = 0.0
+var _repair_cycle_t : float = 0.0
+const REPAIR_CYCLE_DUR : float = 0.62
+
 @onready var camera_holder : CameraHolder = %CameraHolder
 @onready var play_char : PlayerCharacter = $"../.."
 @onready var weapon_manager : WeaponManager = %WeaponManager
@@ -41,6 +50,28 @@ func get_current_weapon(current_weapon_ref : WeaponSlot) -> void:
 
 func is_throwing_grenade() -> bool:
 	return _grenade_throw_t < 1.0
+
+func is_repairing() -> bool:
+	return _is_repairing
+
+func play_pickup_grab() -> void:
+	_pickup_grab_t = 0.0
+	if weapon_manager and weapon_manager.has_method("get_pickup_hand_rig"):
+		var rig := weapon_manager.get_pickup_hand_rig() as Node3D
+		if rig and is_instance_valid(rig):
+			rig.visible = true
+
+func start_repair(kind: String = "caravan") -> void:
+	_is_repairing = true
+	_repair_anim_kind = kind
+	_repair_cycle_t = 0.0
+	if weapon_manager and weapon_manager.has_method("get_repair_tool_rig"):
+		var rig := weapon_manager.get_repair_tool_rig() as Node3D
+		if rig and is_instance_valid(rig):
+			rig.visible = true
+
+func stop_repair() -> void:
+	_is_repairing = false
 
 func play_grenade_throw(on_release: Callable = Callable()) -> void:
 	_grenade_throw_t = 0.0
@@ -433,6 +464,97 @@ func _process(delta : float) -> void:
 		if rig and is_instance_valid(rig) and rig.visible:
 			rig.visible = false
 
+	# Анимация взятия предмета левой рукой
+	var pickup_wpn_pos := Vector3.ZERO
+	var pickup_wpn_rot := Vector3.ZERO
+	if _pickup_grab_t < 1.0:
+		_pickup_grab_t = minf(1.0, _pickup_grab_t + delta / PICKUP_GRAB_DUR)
+		var pt: float = _pickup_grab_t
+		var dip_p: float = _bell(pt)
+		pickup_wpn_pos = Vector3(0.04, -0.055, 0.03) * dip_p
+		pickup_wpn_rot = Vector3(-0.14, -0.10, -0.06) * dip_p
+		if weapon_manager and weapon_manager.has_method("get_pickup_hand_rig"):
+			var p_rig := weapon_manager.get_pickup_hand_rig() as Node3D
+			var p_arm := weapon_manager.get_pickup_arm_pivot() as Node3D
+			var p_fng := weapon_manager.get_pickup_finger_pivot() as Node3D
+			if p_rig and is_instance_valid(p_rig) and p_arm and is_instance_valid(p_arm):
+				if pt >= 0.96:
+					p_rig.visible = false
+				else:
+					p_rig.visible = true
+					var p_start := Vector3(-0.22, -0.34, -0.14)
+					var p_reach := Vector3(-0.04, -0.14, -0.46)
+					var p_pull  := Vector3(-0.16, -0.26, -0.20)
+					var r_start := Vector3(0.18, 0.08, 0.06)
+					var r_reach := Vector3(-0.28, 0.14, -0.10)
+					var r_pull  := Vector3(0.24, -0.05, 0.14)
+					var curl: float = 0.0
+					if pt < 0.36:
+						var k: float = _ease(pt / 0.36)
+						p_arm.position = p_start.lerp(p_reach, k)
+						p_arm.rotation = r_start.lerp(r_reach, k)
+						curl = lerpf(0.05, -0.15, k)
+					elif pt < 0.58:
+						var k: float = _ease((pt - 0.36) / 0.22)
+						p_arm.position = p_reach.lerp(p_reach + Vector3(0.01, 0.02, 0.03), k)
+						p_arm.rotation = r_reach
+						curl = lerpf(-0.15, -0.95, k)
+					else:
+						var k: float = _ease((pt - 0.58) / 0.42)
+						p_arm.position = p_reach.lerp(p_pull, k)
+						p_arm.rotation = r_reach.lerp(r_pull, k)
+						curl = lerpf(-0.95, -0.55, k)
+					if p_fng and is_instance_valid(p_fng):
+						p_fng.rotation.x = curl
+	elif weapon_manager and weapon_manager.has_method("get_pickup_hand_rig"):
+		var p_rig := weapon_manager.get_pickup_hand_rig() as Node3D
+		if p_rig and is_instance_valid(p_rig) and p_rig.visible:
+			p_rig.visible = false
+
+	# Анимация ремонта гаечным ключом (караван или текущее оружие)
+	_repair_blend = lerpf(_repair_blend, 1.0 if _is_repairing else 0.0, minf(1.0, delta * 12.0))
+	var repair_wpn_pos := Vector3.ZERO
+	var repair_wpn_rot := Vector3.ZERO
+	if _repair_blend > 0.01:
+		if _is_repairing:
+			_repair_cycle_t = fmod(_repair_cycle_t + delta / REPAIR_CYCLE_DUR, 1.0)
+		var ct: float = _repair_cycle_t
+		if _repair_anim_kind == "weapon":
+			repair_wpn_pos = Vector3(-0.09, -0.04, 0.05) * _repair_blend
+			repair_wpn_rot = Vector3(0.16, 0.62, 0.52) * _repair_blend
+		else:
+			repair_wpn_pos = Vector3(0.06, -0.44, 0.14) * _repair_blend
+			repair_wpn_rot = Vector3(-0.62, -0.18, -0.12) * _repair_blend
+
+		if weapon_manager and weapon_manager.has_method("get_repair_tool_rig"):
+			var r_rig := weapon_manager.get_repair_tool_rig() as Node3D
+			var r_arm := weapon_manager.get_repair_arm_pivot() as Node3D
+			if r_rig and is_instance_valid(r_rig) and r_arm and is_instance_valid(r_arm):
+				r_rig.visible = true
+				var base_p := Vector3(0.18, -0.42, -0.10)
+				var work_p := Vector3(0.02, -0.09, -0.34) if _repair_anim_kind == "weapon" else Vector3(0.10, -0.07, -0.38)
+				var crank_ang: float = 0.0
+				var thrust_z: float = 0.0
+				if ct < 0.25:
+					var k: float = _ease(ct / 0.25)
+					crank_ang = lerpf(-0.15, 0.34, k)
+					thrust_z = lerpf(0.02, -0.02, k)
+				elif ct < 0.72:
+					var k: float = _ease((ct - 0.25) / 0.47)
+					crank_ang = lerpf(0.34, -0.78, k)
+					thrust_z = -0.03 * sin(k * PI)
+				else:
+					var k: float = _ease((ct - 0.72) / 0.28)
+					crank_ang = lerpf(-0.78, -0.15, k)
+					thrust_z = lerpf(0.0, 0.02, k)
+				var cur_p: Vector3 = base_p.lerp(work_p + Vector3(0.0, 0.0, thrust_z), _repair_blend)
+				r_arm.position = cur_p
+				r_arm.rotation = Vector3(-0.18 * _repair_blend, 0.14 * _repair_blend, crank_ang * _repair_blend)
+	elif weapon_manager and weapon_manager.has_method("get_repair_tool_rig"):
+		var r_rig := weapon_manager.get_repair_tool_rig() as Node3D
+		if r_rig and is_instance_valid(r_rig) and r_rig.visible:
+			r_rig.visible = false
+
 	var base_pos: Vector3 = hip_pos.lerp(ads_pos, _ads_blend)
 	current_weapon.model.position = (
 		base_pos
@@ -444,6 +566,8 @@ func _process(delta : float) -> void:
 		+ sprint_pos
 		+ machete_pos
 		+ grenade_wpn_pos
+		+ pickup_wpn_pos
+		+ repair_wpn_pos
 	)
 	current_weapon.model.rotation = (
 		sway_values[1] * ads_scale
@@ -454,6 +578,8 @@ func _process(delta : float) -> void:
 		+ sprint_rot
 		+ machete_rot
 		+ grenade_wpn_rot
+		+ pickup_wpn_rot
+		+ repair_wpn_rot
 	)
 
 	# Animate MovingPart, FP_Arm_L, MagPart, ReloadShell strictly relative to cached base transforms!

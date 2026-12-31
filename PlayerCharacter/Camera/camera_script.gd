@@ -7,7 +7,7 @@ class_name CameraHolder
 @export_group("Camera variables")
 @export_range(0.0, 0.5, 0.001) var x_axis_sensibility : float = 0.05
 @export_range(0.0, 0.5, 0.001) var y_axis_sensibility : float = 0.05
-@export_range(-88.0, 0.0, 0.01) var max_up_angle_view : float = -88.0 #in degrees
+@export_range(-88.0, 0.0, 0.01) var max_up_angle_view : float = -72.0 #in degrees
 @export_range(0.0, 88.0, 0.01) var max_down_angle_view : float = 88.0 #in degrees
 @export_range(5.0, 175.0, 0.01) var fov : float = 90.0
 
@@ -96,7 +96,7 @@ func _unhandled_input(event : InputEvent) -> void:
 		
 		# Плавный и строго ограниченный угол наклона (Pitch) без переворота через 360 градусов и gimbal lock
 		var delta_pitch : float = -event.relative.y * (y_axis_sensibility / 10.0) / window_scale_factor
-		var min_pitch : float = deg_to_rad(clampf(max_up_angle_view, -88.0, -10.0))
+		var min_pitch : float = deg_to_rad(clampf(max_up_angle_view, -72.0, -10.0))
 		var max_pitch : float = deg_to_rad(clampf(max_down_angle_view, 10.0, 88.0))
 		_cam_pitch = clampf(_cam_pitch + delta_pitch, min_pitch, max_pitch)
 		camera.rotation.x = _cam_pitch

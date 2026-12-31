@@ -339,7 +339,8 @@ func set_first_person_mode(enabled: bool) -> void:
 	is_first_person = enabled
 	if char_instance:
 		char_instance.visible = true
-		char_instance.position.z = 0.18 if enabled else 0.0
+		char_instance.position.z = 0.28 if enabled else 0.0
+		char_instance.position.y = 0.0
 		for node_name in FP_SHADOW_ONLY_NODES:
 			var n: Node = char_instance.find_child(node_name, true, false)
 			if n and n is GeometryInstance3D:
@@ -357,6 +358,14 @@ func set_first_person_mode(enabled: bool) -> void:
 		active_gun.visible = not enabled
 	if chest_light and enabled:
 		chest_light.visible = false
+
+
+func set_fp_look_pitch(pitch_rad: float) -> void:
+	if not is_first_person or not char_instance:
+		return
+	var down_t: float = clampf((-pitch_rad - 0.25) / 0.95, 0.0, 1.0)
+	char_instance.position.z = lerpf(0.28, 0.44, down_t)
+	char_instance.position.y = lerpf(0.0, -0.05, down_t)
 
 
 static func _find_anim_name(ap: AnimationPlayer, wanted: String) -> StringName:

@@ -43,7 +43,7 @@ const LORE_ENTRIES: Array[Dictionary] = [
 static func spawn_dungeon_loot_set(parent: Node3D, dungeon_type: String) -> Array[Node3D]:
 	var items: Array[Node3D] = []
 	var roll := randf()
-	var count: int = 1 if roll < 0.30 else (2 if roll < 0.80 else 3)
+	var count: int = 2 if roll < 0.35 else (3 if roll < 0.80 else 4)
 
 	# Список доступных точек спавна в зависимости от архитектуры данжа
 	var spawn_points: Array[Vector3] = _get_dungeon_spawn_points(dungeon_type)
@@ -180,89 +180,126 @@ static func _get_dungeon_spawn_points(dungeon_type: String) -> Array[Vector3]:
 			]
 
 # =========================================================================
-# 1. ПАТРОНЫ (AMMO BOX PICKUP)
+# ХЕЛПЕР ЗАГРУЗКИ PBR-МОДЕЛИ ЛУТА И ПОДСВЕТКИ
 # =========================================================================
-static func create_ammo_pickup(pos: Vector3) -> Node3D:
-	var root := _create_pickup_base("AmmoPickup", pos, LootType.AMMO, "[E] Взять патроны (немного)")
+static func _apply_vis_range_recursive(node: Node, max_dist: float) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).visibility_range_end = max_dist
+		(node as GeometryInstance3D).visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	for child in node.get_children():
+		_apply_vis_range_recursive(child, max_dist)
 
-	# 3D Модель: металлический армейский ящик защитного цвета с желтой маркировкой
-	var box_mesh := BoxMesh.new()
-	box_mesh.size = Vector3(0.52, 0.32, 0.32)
-	var mi := MeshInstance3D.new()
-	mi.mesh = box_mesh
-	mi.position = Vector3(0.0, 0.16, 0.0)
+static func _attach_loot_glb(root: Node3D, glb_path: String, scale_factor: float = 1.15, yaw: float = -999.0) -> bool:
+	if not ResourceLoader.exists(glb_path):
+		return false
+	var packed := load(glb_path) as PackedScene
+	if packed == null:
+		return false
+	var inst := packed.instantiate() as Node3D
+	if inst == null:
+		return false
+	inst.name = "ModelGLB"
+	inst.scale = Vector3.ONE * scale_factor
+	inst.rotation.y = randf() * TAU if yaw < -100.0 else yaw
+	root.add_child(inst)
+	_apply_vis_range_recursive(inst, 45.0)
+	return true
 
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.34, 0.44, 0.26)
-	mat.metallic = 0.85
-	mat.roughness = 0.35
-	var tex_metal := PropModels3D._load_tex("blued_metal.png")
-	if tex_metal:
-		mat.albedo_texture = tex_metal
-		mat.uv1_triplanar = true
-	mi.material_override = mat
-	root.add_child(mi)
-
-	# Желтая маркировочная полоса боеприпасов и ручка-защёлка
-	var stripe_mesh := BoxMesh.new()
-	stripe_mesh.size = Vector3(0.53, 0.06, 0.33)
-	var mi_str := MeshInstance3D.new()
-	mi_str.mesh = stripe_mesh
-	mi_str.position = Vector3(0.0, 0.18, 0.0)
-	var mat_str := StandardMaterial3D.new()
-	mat_str.albedo_color = Color(0.95, 0.82, 0.22)
-	var tex_hazard := PropModels3D._load_tex("barrel_hazard.png")
-	if tex_hazard:
-		mat_str.albedo_texture = tex_hazard
-		mat_str.uv1_triplanar = true
-	mat_str.emission_enabled = true
-	mat_str.emission = Color(0.95, 0.82, 0.22) * 0.35
-	mi_str.material_override = mat_str
-	root.add_child(mi_str)
-
-	# Крышка ящика, ручка и ряд латунных патронов сверху
-	var lid := MeshInstance3D.new()
-	var lid_m := BoxMesh.new()
-	lid_m.size = Vector3(0.55, 0.04, 0.35)
-	lid.mesh = lid_m
-	lid.position = Vector3(0.0, 0.32, 0.0)
-	lid.material_override = mat
-	root.add_child(lid)
-
-	var handle := MeshInstance3D.new()
-	var h_m := BoxMesh.new()
-	h_m.size = Vector3(0.18, 0.03, 0.04)
-	handle.mesh = h_m
-	handle.position = Vector3(0.0, 0.36, 0.0)
-	handle.material_override = mat
-	root.add_child(handle)
-
-	var mat_brass := StandardMaterial3D.new()
-	mat_brass.albedo_color = Color(0.82, 0.65, 0.24)
-	mat_brass.metallic = 0.92
-	mat_brass.roughness = 0.28
-	for bi in range(4):
-		var shell := MeshInstance3D.new()
-		var sm := CylinderMesh.new()
-		sm.top_radius = 0.014
-		sm.bottom_radius = 0.014
-		sm.height = 0.08
-		shell.mesh = sm
-		shell.position = Vector3(-0.09 + float(bi) * 0.06, 0.35, 0.10)
-		shell.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-		shell.material_override = mat_brass
-		root.add_child(shell)
-
-	# Мягкий янтарный свет
+static func _add_subtle_loot_light(root: Node3D, col: Color, y_off: float = 0.24) -> void:
 	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.85, 0.3)
-	light.light_energy = 1.4
-	light.omni_range = 2.8
+	light.light_color = col
+	light.light_energy = 0.55
+	light.omni_range = 1.6
 	light.shadow_enabled = false
 	light.distance_fade_enabled = true
-	light.position = Vector3(0.0, 0.35, 0.0)
+	light.position = Vector3(0.0, y_off, 0.0)
 	root.add_child(light)
 
+# =========================================================================
+# 1. ПАТРОНЫ (КАЖДЫЙ КАЛИБР СО СВОЕЙ 3D-МОДЕЛЬЮ И КОЛИЧЕСТВОМ)
+# =========================================================================
+static func _pick_weighted_ammo_type() -> int:
+	var r := randf()
+	if r < 0.26:
+		return 0 # LIGHTAMMO (.44)
+	if r < 0.54:
+		return 1 # MEDIUMAMMO (AK 7.62)
+	if r < 0.74:
+		return 3 # SHELLAMMO (12G)
+	if r < 0.87:
+		return 5 # BOLTAMMO
+	if r < 0.94:
+		return 2 # HEAVYAMMO (Sniper)
+	return 4 # EXPLOSIVEAMMO (RPG)
+
+static func create_ammo_pickup(pos: Vector3, ammo_type: int = -1, amount: int = -1) -> Node3D:
+	var a_type: int = ammo_type if ammo_type >= 0 else _pick_weighted_ammo_type()
+	var amt: int = amount
+	var glb_path: String = "res://models/loot/ammo_ak.glb"
+	var label_prompt: String = "патроны"
+	var light_col := Color(0.95, 0.78, 0.35)
+	var scale_f: float = 1.25
+
+	match a_type:
+		0: # LIGHTAMMO
+			if amt <= 0:
+				amt = randi_range(4, 6)
+			glb_path = "res://models/loot/ammo_revolver.glb"
+			label_prompt = "патроны .44 (Револьвер) ×%d" % amt
+			light_col = Color(1.0, 0.82, 0.38)
+			scale_f = 1.35
+		1: # MEDIUMAMMO
+			if amt <= 0:
+				amt = randi_range(8, 14)
+			glb_path = "res://models/loot/ammo_ak.glb"
+			label_prompt = "патроны 7.62 (АК) ×%d" % amt
+			light_col = Color(0.95, 0.68, 0.28)
+			scale_f = 1.30
+		2: # HEAVYAMMO
+			if amt <= 0:
+				amt = randi_range(2, 3)
+			glb_path = "res://models/loot/ammo_sniper.glb"
+			label_prompt = "патроны 7.62×54 (Винтовка) ×%d" % amt
+			light_col = Color(0.85, 0.92, 0.45)
+			scale_f = 1.30
+		3: # SHELLAMMO
+			if amt <= 0:
+				amt = randi_range(2, 3)
+			glb_path = "res://models/loot/ammo_shotgun.glb"
+			label_prompt = "патроны 12к (Дробовик) ×%d" % amt
+			light_col = Color(1.0, 0.38, 0.26)
+			scale_f = 1.35
+		4: # EXPLOSIVEAMMO
+			if amt <= 0:
+				amt = 1
+			glb_path = "res://models/loot/ammo_rpg.glb"
+			label_prompt = "выстрел РПГ ×%d" % amt
+			light_col = Color(0.85, 0.95, 0.32)
+			scale_f = 1.15
+		5: # BOLTAMMO
+			if amt <= 0:
+				amt = randi_range(3, 4)
+			glb_path = "res://models/loot/ammo_bolts.glb"
+			label_prompt = "болты арбалета ×%d" % amt
+			light_col = Color(0.75, 0.88, 0.95)
+			scale_f = 1.20
+		_:
+			if amt <= 0:
+				amt = 10
+
+	var root := _create_pickup_base("AmmoPickup_%d" % a_type, pos, LootType.AMMO, "[E] Взять %s" % label_prompt)
+	root.set_meta("ammo_type", a_type)
+	root.set_meta("ammo_amount", amt)
+
+	if not _attach_loot_glb(root, glb_path, scale_f):
+		var box_mesh := BoxMesh.new()
+		box_mesh.size = Vector3(0.28, 0.14, 0.18)
+		var mi := MeshInstance3D.new()
+		mi.mesh = box_mesh
+		mi.position = Vector3(0.0, 0.07, 0.0)
+		root.add_child(mi)
+
+	_add_subtle_loot_light(root, light_col, 0.22)
 	return root
 
 # =========================================================================
@@ -270,66 +307,14 @@ static func create_ammo_pickup(pos: Vector3) -> Node3D:
 # =========================================================================
 static func create_medkit_pickup(pos: Vector3) -> Node3D:
 	var root := _create_pickup_base("MedkitPickup", pos, LootType.MEDKIT, "[E] Взять аптечку (+25 HP)")
-
-	# Белый полевой медицинский кейс
-	var case_mesh := BoxMesh.new()
-	case_mesh.size = Vector3(0.46, 0.34, 0.20)
-	var mi := MeshInstance3D.new()
-	mi.mesh = case_mesh
-	mi.position = Vector3(0.0, 0.17, 0.0)
-
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.85, 0.85, 0.88)
-	mat.roughness = 0.35
-	mat.metallic = 0.25
-	var tex_riv := PropModels3D._load_tex("plane_rivets.png")
-	if tex_riv:
-		mat.albedo_texture = tex_riv
-		mat.uv1_triplanar = true
-	mi.material_override = mat
-	root.add_child(mi)
-
-	# Красный медицинский крест на крышке
-	var cross_h := BoxMesh.new()
-	cross_h.size = Vector3(0.22, 0.08, 0.21)
-	var mi_ch := MeshInstance3D.new()
-	mi_ch.mesh = cross_h
-	mi_ch.position = Vector3(0.0, 0.17, 0.0)
-
-	var cross_v := BoxMesh.new()
-	cross_v.size = Vector3(0.08, 0.22, 0.21)
-	var mi_cv := MeshInstance3D.new()
-	mi_cv.mesh = cross_v
-	mi_cv.position = Vector3(0.0, 0.17, 0.0)
-
-	var mat_cross := StandardMaterial3D.new()
-	mat_cross.albedo_color = Color(0.95, 0.08, 0.08)
-	mat_cross.emission_enabled = true
-	mat_cross.emission = Color(0.95, 0.08, 0.08) * 0.8
-	mi_ch.material_override = mat_cross
-	mi_cv.material_override = mat_cross
-	root.add_child(mi_ch)
-	root.add_child(mi_cv)
-
-	# Ручка медицинского кейса
-	var handle := MeshInstance3D.new()
-	var hm := BoxMesh.new()
-	hm.size = Vector3(0.18, 0.05, 0.06)
-	handle.mesh = hm
-	handle.position = Vector3(0.0, 0.36, 0.0)
-	handle.material_override = mat
-	root.add_child(handle)
-
-	# Зелено-изумрудный луч медицинской помощи
-	var light := OmniLight3D.new()
-	light.light_color = Color(0.2, 1.0, 0.4)
-	light.light_energy = 1.6
-	light.omni_range = 2.8
-	light.shadow_enabled = false
-	light.distance_fade_enabled = true
-	light.position = Vector3(0.0, 0.35, 0.0)
-	root.add_child(light)
-
+	if not _attach_loot_glb(root, "res://models/loot/medkit_field.glb", 1.20):
+		var case_mesh := BoxMesh.new()
+		case_mesh.size = Vector3(0.32, 0.12, 0.22)
+		var mi := MeshInstance3D.new()
+		mi.mesh = case_mesh
+		mi.position = Vector3(0.0, 0.06, 0.0)
+		root.add_child(mi)
+	_add_subtle_loot_light(root, Color(0.25, 0.95, 0.45), 0.24)
 	return root
 
 # =========================================================================
@@ -408,58 +393,16 @@ static func create_donkey_care_pickup(pos: Vector3) -> Node3D:
 # 4. ЗАПЧАСТИ (SCRAP PARTS PICKUP)
 # =========================================================================
 static func create_scrap_parts_pickup(pos: Vector3) -> Node3D:
-	var root := _create_pickup_base("ScrapPartsPickup", pos, LootType.SCRAP_PARTS, "[E] Взять запчасти (+1–2)")
-
-	var box_mesh := BoxMesh.new()
-	box_mesh.size = Vector3(0.46, 0.28, 0.34)
-	var mi := MeshInstance3D.new()
-	mi.mesh = box_mesh
-	mi.position = Vector3(0.0, 0.14, 0.0)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.54, 0.46, 0.40)
-	mat.metallic = 0.88
-	mat.roughness = 0.42
-	var tex_rust := PropModels3D._load_tex("corrugated_rust.png")
-	if tex_rust:
-		mat.albedo_texture = tex_rust
-		mat.uv1_triplanar = true
-	mi.material_override = mat
-	root.add_child(mi)
-
-	var gear_mesh := CylinderMesh.new()
-	gear_mesh.top_radius = 0.14
-	gear_mesh.bottom_radius = 0.14
-	gear_mesh.height = 0.06
-	var mi_g := MeshInstance3D.new()
-	mi_g.mesh = gear_mesh
-	mi_g.position = Vector3(0.0, 0.30, 0.0)
-	var mat_g := StandardMaterial3D.new()
-	mat_g.albedo_color = Color(1.0, 0.58, 0.18)
-	mat_g.metallic = 0.75
-	mat_g.emission_enabled = true
-	mat_g.emission = Color(1.0, 0.52, 0.12) * 0.65
-	mi_g.material_override = mat_g
-	root.add_child(mi_g)
-
-	# Гаечный ключ поверх ящика запчастей
-	var wrench := MeshInstance3D.new()
-	var wm := BoxMesh.new()
-	wm.size = Vector3(0.30, 0.03, 0.05)
-	wrench.mesh = wm
-	wrench.position = Vector3(0.04, 0.30, 0.08)
-	wrench.rotation_degrees = Vector3(0.0, 28.0, 0.0)
-	wrench.material_override = mat
-	root.add_child(wrench)
-
-	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.58, 0.18)
-	light.light_energy = 1.6
-	light.omni_range = 2.8
-	light.shadow_enabled = false
-	light.distance_fade_enabled = true
-	light.position = Vector3(0.0, 0.38, 0.0)
-	root.add_child(light)
-
+	var root := _create_pickup_base("ScrapPartsPickup", pos, LootType.SCRAP_PARTS, "[E] Взять запчасти (×1)")
+	root.set_meta("parts_amount", 1)
+	if not _attach_loot_glb(root, "res://models/loot/scrap_parts.glb", 1.25):
+		var box_mesh := BoxMesh.new()
+		box_mesh.size = Vector3(0.32, 0.14, 0.24)
+		var mi := MeshInstance3D.new()
+		mi.mesh = box_mesh
+		mi.position = Vector3(0.0, 0.07, 0.0)
+		root.add_child(mi)
+	_add_subtle_loot_light(root, Color(1.0, 0.58, 0.20), 0.22)
 	return root
 
 # =========================================================================
@@ -651,7 +594,7 @@ static func create_lore_datapad_pickup(pos: Vector3) -> Node3D:
 	return root
 
 # -------------------------------------------------------------------------
-# ОБЩАЯ ЛОГИКА ПРЕДМЕТА (ПАРЯЩАЯ АНИМАЦИЯ, КОЛЛИЗИЯ И ПОДБОР)
+# ОБЩАЯ ЛОГИКА ПРЕДМЕТА (ТОЛЬКО РУЧНОЙ ПОДБОР ПО 1 ШТ. ЧЕРЕЗ [E])
 # -------------------------------------------------------------------------
 static func _create_pickup_base(p_name: String, pos: Vector3, l_type: LootType, prompt: String) -> Node3D:
 	var root := Node3D.new()
@@ -662,56 +605,20 @@ static func _create_pickup_base(p_name: String, pos: Vector3, l_type: LootType, 
 	root.set_meta("prompt_text", prompt)
 	root.set_meta("loot_type", int(l_type))
 
-	# Зона автоподбора при наступании
-	var area := Area3D.new()
-	area.name = "PickupArea"
-	area.collision_layer = 0
-	area.collision_mask = 2 # Слой игрока
-	root.add_child(area)
-
-	var col := CollisionShape3D.new()
-	var sphere := SphereShape3D.new()
-	sphere.radius = 1.4
-	col.shape = sphere
-	col.position = Vector3(0.0, 0.35, 0.0)
-	area.add_child(col)
-
-	# Скрипт поведения предмета
+	# Скрипт поведения предмета (без автоподбора — только по нажатию [E])
 	var script_text := """
 extends Node3D
 
 var loot_type: int = 0
-var base_y: float = 0.0
-var anim_time: float = 0.0
 var is_collected: bool = false
 var snd_pickup: AudioStream = null
 
 func _ready() -> void:
-	base_y = position.y
 	loot_type = int(get_meta("loot_type", 0))
-	anim_time = randf() * TAU
 	if ResourceLoader.exists("res://assets/audio/item_pickup.wav"):
 		snd_pickup = load("res://assets/audio/item_pickup.wav")
 	elif ResourceLoader.exists("res://assets/audio/wave_win.wav"):
 		snd_pickup = load("res://assets/audio/wave_win.wav")
-
-	var area = get_node_or_null("PickupArea") as Area3D
-	if area:
-		area.body_entered.connect(_on_body_entered)
-
-func _process(delta: float) -> void:
-	if is_collected:
-		return
-	anim_time += delta * 2.8
-	# Плавное парение вверх-вниз и неторопливое вращение
-	position.y = base_y + sin(anim_time) * 0.06
-	rotate_y(delta * 1.2)
-
-func _on_body_entered(body: Node3D) -> void:
-	if is_collected:
-		return
-	if body.is_in_group("player"):
-		collect(body)
 
 func on_interact(player: Node) -> void:
 	collect(player)
@@ -719,36 +626,33 @@ func on_interact(player: Node) -> void:
 func collect(player: Node) -> void:
 	if is_collected:
 		return
-	is_collected = true
-	remove_from_group("interactive")
-	remove_from_group("pickup_item")
 
-	# Звук подбора
-	if snd_pickup:
-		var ap := AudioStreamPlayer.new()
-		ap.stream = snd_pickup
-		ap.volume_db = 0.5
-		get_tree().root.add_child(ap)
-		ap.play()
-		ap.finished.connect(ap.queue_free)
-
-	# Применение эффекта предмета
+	# Применение эффекта предмета (проверяем переполнение до забора)
 	match loot_type:
-		0: # AMMO
-			var ammo_summary: String = "+ПАТРОНЫ"
-			if player and player.has_method("add_scavenged_ammo"):
-				ammo_summary = str(player.add_scavenged_ammo("small"))
+		0: # AMMO (конкретный калибр)
+			var a_type: int = int(get_meta("ammo_type", -1))
+			var a_amt: int = int(get_meta("ammo_amount", 8))
+			if a_type >= 0 and player and player.has_method("add_single_ammo"):
+				var res: Dictionary = player.add_single_ammo(a_type, a_amt)
+				if bool(res.get("full", false)):
+					if player.has_method("notify_hud"):
+						player.notify_hud("Карманы для %s полны!" % str(res.get("label", "этих патронов")), Color(1.0, 0.65, 0.30))
+					return
+				if player.has_method("notify_hud"):
+					player.notify_hud("📦 +%d %s" % [int(res.get("added", a_amt)), str(res.get("label", "ПАТРОНОВ"))], Color(1.0, 0.88, 0.25))
+			elif player and player.has_method("add_scavenged_ammo"):
+				var ammo_summary := str(player.add_scavenged_ammo("small"))
+				if player.has_method("notify_hud"):
+					player.notify_hud("📦 НАЙДЕНЫ ПАТРОНЫ: %s" % ammo_summary, Color(1.0, 0.88, 0.25))
 			elif player and player.has_method("add_ammo"):
 				player.add_ammo(18)
-			var got_gren: bool = false
-			if randf() < 0.15 and player and player.has_method("add_grenades"):
-				player.add_grenades(1)
-				got_gren = true
-			if player and player.has_method("notify_hud"):
-				var msg := "📦 %s · +1 💣 ГРАНАТА" % ammo_summary if got_gren else "📦 НАЙДЕНЫ ПАТРОНЫ: %s" % ammo_summary
-				player.notify_hud(msg, Color(1.0, 0.88, 0.25))
 
 		1: # MEDKIT
+			if player and player.get("health") != null and player.get("max_health") != null:
+				if float(player.get("health")) >= float(player.get("max_health")) - 0.5:
+					if player.has_method("notify_hud"):
+						player.notify_hud("Здоровье уже полное", Color(0.75, 0.85, 0.95))
+					return
 			if player and player.has_method("heal"):
 				player.heal(25)
 			if player and player.has_method("notify_hud"):
@@ -773,8 +677,8 @@ func collect(player: Node) -> void:
 			if player and player.has_method("notify_hud"):
 				player.notify_hud("🐴 ОСЁЛ НАКОРМЛЕН (+70 HP КАРАВАНА)", Color(1.0, 0.85, 0.35))
 
-		3: # SCRAP_PARTS
-			var pts := randi_range(1, 2)
+		3: # SCRAP_PARTS (строго по 1 шт. за предмет)
+			var pts: int = int(get_meta("parts_amount", 1))
 			if player and player.has_method("add_parts"):
 				player.add_parts(pts)
 			if player and player.has_method("notify_hud"):
@@ -831,6 +735,23 @@ func collect(player: Node) -> void:
 				var sd := get_tree().get_first_node_in_group("story_director")
 				if sd and sd.has_method("on_datapad_collected"):
 					sd.on_datapad_collected(dp_count)
+
+	is_collected = true
+	remove_from_group("interactive")
+	remove_from_group("pickup_item")
+
+	# Анимация взятия от 1-го лица
+	if player and player.has_method("play_pickup_anim"):
+		player.play_pickup_anim()
+
+	# Звук подбора
+	if snd_pickup:
+		var ap := AudioStreamPlayer.new()
+		ap.stream = snd_pickup
+		ap.volume_db = 0.5
+		get_tree().root.add_child(ap)
+		ap.play()
+		ap.finished.connect(ap.queue_free)
 
 	# Спавн золотистых искр подбора (GPUParticles3D)
 	var p := GPUParticles3D.new()
