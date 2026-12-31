@@ -60,6 +60,7 @@ var _active_config: Dictionary = {}
 # Короткое замыкание глазных имплантов (~42% зомби с глазами)
 var _eye_short_circuit: bool = false
 var _short_circuit_timer: float = 0.0
+var _last_ai_visual_mode: String = ""
 var _short_circuit_spark_cd: float = 1.5
 static var _eye_spark_pmat: ParticleProcessMaterial = null
 static var _eye_spark_mesh: BoxMesh = null
@@ -662,6 +663,33 @@ func play_emerge_from_sand() -> void:
 		_play_anim(emerge_clip, 0.08, 1.05)
 		if anim_player.current_animation == emerge_clip:
 			anim_player.seek(0.0, true)
+
+func set_ai_alert_visual(mode: String) -> void:
+	if _last_ai_visual_mode == mode or eye_lights.is_empty():
+		return
+	_last_ai_visual_mode = mode
+	var col: Color = Color(1.0, 0.20, 0.12)
+	var eng: float = 0.40
+	match mode:
+		"dormant", "patrol":
+			col = Color(0.95, 0.72, 0.20)
+			eng = 0.35
+		"investigate":
+			col = Color(1.0, 0.78, 0.18)
+			eng = 0.85
+		"combat":
+			col = Color(1.0, 0.18, 0.10)
+			eng = 1.15
+		"frenzy", "charge":
+			col = Color(1.0, 0.32, 0.05)
+			eng = 2.0
+		"aiming":
+			col = Color(0.25, 0.95, 1.0)
+			eng = 1.6
+	for l in eye_lights:
+		if l and is_instance_valid(l):
+			l.light_color = col
+			l.light_energy = eng
 
 func set_dormant(val: bool) -> void:
 	is_dormant = val

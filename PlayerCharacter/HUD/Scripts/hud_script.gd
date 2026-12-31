@@ -139,6 +139,11 @@ var cutscene_bottom_bar: ColorRect = null
 var cutscene_title_lbl: Label = null
 var cutscene_sub_lbl: Label = null
 var cutscene_skip_lbl: Label = null
+var cutscene_fade_rect: ColorRect = null
+var cutscene_speaker_lbl: Label = null
+var cutscene_progress_bar: ColorRect = null
+var cutscene_shot_lbl: Label = null
+var _cutscene_fade_tween: Tween = null
 var _cutscene_hidden_controls: Array[Control] = []
 var story_obj_panel: PanelContainer = null
 var story_act_label: Label = null
@@ -2026,6 +2031,13 @@ func _build_stage5_ui() -> void:
 	cutscene_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cutscene_layer.hide()
 
+	cutscene_fade_rect = ColorRect.new()
+	cutscene_fade_rect.name = "CutsceneFade"
+	cutscene_fade_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cutscene_fade_rect.color = Color(0.0, 0.0, 0.0, 0.0)
+	cutscene_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cutscene_layer.add_child(cutscene_fade_rect)
+
 	cutscene_top_bar = ColorRect.new()
 	cutscene_top_bar.anchor_left = 0.0
 	cutscene_top_bar.anchor_top = 0.0
@@ -2047,7 +2059,7 @@ func _build_stage5_ui() -> void:
 
 	cutscene_bottom_bar = ColorRect.new()
 	cutscene_bottom_bar.anchor_left = 0.0
-	cutscene_bottom_bar.anchor_top = 0.85
+	cutscene_bottom_bar.anchor_top = 0.80
 	cutscene_bottom_bar.anchor_right = 1.0
 	cutscene_bottom_bar.anchor_bottom = 1.0
 	cutscene_bottom_bar.color = Color(0.02, 0.02, 0.02, 0.96)
@@ -2059,17 +2071,27 @@ func _build_stage5_ui() -> void:
 	bot_line.anchor_top = 0.0
 	bot_line.anchor_right = 1.0
 	bot_line.anchor_bottom = 0.0
-	bot_line.offset_bottom = 1.5
-	bot_line.color = Color(0.88, 0.68, 0.30, 0.50)
+	bot_line.offset_bottom = 2.0
+	bot_line.color = Color(0.88, 0.68, 0.30, 0.35)
 	bot_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cutscene_bottom_bar.add_child(bot_line)
 
+	cutscene_progress_bar = ColorRect.new()
+	cutscene_progress_bar.anchor_left = 0.0
+	cutscene_progress_bar.anchor_top = 0.0
+	cutscene_progress_bar.anchor_right = 0.0
+	cutscene_progress_bar.anchor_bottom = 0.0
+	cutscene_progress_bar.offset_bottom = 2.5
+	cutscene_progress_bar.color = Color(0.98, 0.78, 0.28, 0.95)
+	cutscene_progress_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cutscene_bottom_bar.add_child(cutscene_progress_bar)
+
 	var c_vbox := VBoxContainer.new()
 	c_vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	c_vbox.offset_left = 80.0
-	c_vbox.offset_right = -80.0
+	c_vbox.offset_left = 90.0
+	c_vbox.offset_right = -90.0
 	c_vbox.offset_top = 10.0
-	c_vbox.offset_bottom = -10.0
+	c_vbox.offset_bottom = -28.0
 	c_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	c_vbox.add_theme_constant_override("separation", 4)
 	c_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2077,29 +2099,48 @@ func _build_stage5_ui() -> void:
 
 	cutscene_title_lbl = Label.new()
 	cutscene_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cutscene_title_lbl.add_theme_font_size_override("font_size", 14)
+	cutscene_title_lbl.add_theme_font_size_override("font_size", 15)
 	cutscene_title_lbl.add_theme_color_override("font_color", Color(0.98, 0.78, 0.32))
 	_apply_text_shadow(cutscene_title_lbl, 1, 0.95)
 	c_vbox.add_child(cutscene_title_lbl)
 
+	cutscene_speaker_lbl = Label.new()
+	cutscene_speaker_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cutscene_speaker_lbl.add_theme_font_size_override("font_size", 13)
+	cutscene_speaker_lbl.add_theme_color_override("font_color", Color(0.40, 0.92, 1.0))
+	_apply_text_shadow(cutscene_speaker_lbl, 1, 0.95)
+	c_vbox.add_child(cutscene_speaker_lbl)
+
 	cutscene_sub_lbl = Label.new()
 	cutscene_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cutscene_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	cutscene_sub_lbl.add_theme_font_size_override("font_size", 15)
-	cutscene_sub_lbl.add_theme_color_override("font_color", Color(0.95, 0.92, 0.86))
+	cutscene_sub_lbl.add_theme_font_size_override("font_size", 16)
+	cutscene_sub_lbl.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88))
 	_apply_text_shadow(cutscene_sub_lbl, 1, 0.95)
 	c_vbox.add_child(cutscene_sub_lbl)
 
+	cutscene_shot_lbl = Label.new()
+	cutscene_shot_lbl.text = ""
+	cutscene_shot_lbl.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	cutscene_shot_lbl.offset_left = 22.0
+	cutscene_shot_lbl.offset_top = -28.0
+	cutscene_shot_lbl.offset_right = 200.0
+	cutscene_shot_lbl.offset_bottom = -8.0
+	cutscene_shot_lbl.add_theme_font_size_override("font_size", 11)
+	cutscene_shot_lbl.add_theme_color_override("font_color", Color(0.85, 0.76, 0.55, 0.85))
+	cutscene_shot_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cutscene_bottom_bar.add_child(cutscene_shot_lbl)
+
 	cutscene_skip_lbl = Label.new()
-	cutscene_skip_lbl.text = "[ПРОБЕЛ / ESC] ПРОПУСТИТЬ"
+	cutscene_skip_lbl.text = "[ПРОБЕЛ] СЛЕД. КАДР  ·  [ESC] ПРОПУСТИТЬ ВСЁ"
 	cutscene_skip_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	cutscene_skip_lbl.offset_left = -260.0
+	cutscene_skip_lbl.offset_left = -380.0
 	cutscene_skip_lbl.offset_top = -28.0
 	cutscene_skip_lbl.offset_right = -20.0
 	cutscene_skip_lbl.offset_bottom = -8.0
 	cutscene_skip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cutscene_skip_lbl.add_theme_font_size_override("font_size", 11)
-	cutscene_skip_lbl.add_theme_color_override("font_color", Color(0.75, 0.72, 0.65, 0.80))
+	cutscene_skip_lbl.add_theme_color_override("font_color", Color(0.75, 0.72, 0.65, 0.85))
 	cutscene_skip_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cutscene_bottom_bar.add_child(cutscene_skip_lbl)
 	add_child(cutscene_layer)
@@ -2240,7 +2281,7 @@ func hide_boss_bar() -> void:
 	if boss_bar_panel:
 		boss_bar_panel.hide()
 
-func show_cutscene_overlay(title: String, subtitle: String) -> void:
+func show_cutscene_overlay(title: String, subtitle: String, speaker: String = "", speaker_color: Color = Color(0.98, 0.78, 0.32)) -> void:
 	if not cutscene_layer:
 		return
 	_cutscene_hidden_controls.clear()
@@ -2248,16 +2289,35 @@ func show_cutscene_overlay(title: String, subtitle: String) -> void:
 		if node_ref and is_instance_valid(node_ref) and node_ref is Control and (node_ref as Control).visible:
 			(node_ref as Control).hide()
 			_cutscene_hidden_controls.append(node_ref as Control)
-	update_cutscene_text(title, subtitle)
+	update_cutscene_text(title, subtitle, speaker, speaker_color, 0.0, "")
 	cutscene_layer.show()
+	pulse_cutscene_fade(0.90, 0.02, 0.32)
 
-func update_cutscene_text(title: String, subtitle: String) -> void:
+func update_cutscene_text(title: String, subtitle: String, speaker: String = "", speaker_color: Color = Color(0.98, 0.78, 0.32), progress: float = 0.0, shot_label: String = "") -> void:
 	if cutscene_title_lbl:
 		cutscene_title_lbl.text = title
 		cutscene_title_lbl.visible = not title.is_empty()
+	if cutscene_speaker_lbl:
+		cutscene_speaker_lbl.text = speaker
+		cutscene_speaker_lbl.visible = not speaker.is_empty()
+		cutscene_speaker_lbl.add_theme_color_override("font_color", speaker_color)
 	if cutscene_sub_lbl:
 		cutscene_sub_lbl.text = subtitle
 		cutscene_sub_lbl.visible = not subtitle.is_empty()
+	if cutscene_progress_bar:
+		cutscene_progress_bar.anchor_right = clampf(progress, 0.0, 1.0)
+	if cutscene_shot_lbl:
+		cutscene_shot_lbl.text = shot_label
+		cutscene_shot_lbl.visible = not shot_label.is_empty()
+
+func pulse_cutscene_fade(peak_alpha: float = 0.82, fade_in: float = 0.12, fade_out: float = 0.24) -> void:
+	if not cutscene_fade_rect:
+		return
+	if _cutscene_fade_tween and _cutscene_fade_tween.is_valid():
+		_cutscene_fade_tween.kill()
+	_cutscene_fade_tween = create_tween()
+	_cutscene_fade_tween.tween_property(cutscene_fade_rect, "color:a", peak_alpha, fade_in)
+	_cutscene_fade_tween.tween_property(cutscene_fade_rect, "color:a", 0.0, fade_out)
 
 func hide_cutscene_overlay() -> void:
 	if cutscene_layer:

@@ -62,6 +62,17 @@ var _rally_timer     : float = 0.0
 var _overheat_active : bool = false
 var _overheat_fx_cd  : float = 0.0
 var _juke_timer      : float = 0.0
+var _dodge_cd        : float = 1.5
+var _steer_dir       : Vector3 = Vector3.ZERO
+var _cover_pos       : Vector3 = Vector3.ZERO
+var _has_cover       : bool = false
+var _cover_timer     : float = 0.0
+var _cover_search_cd : float = 0.0
+var _peek_timer      : float = 0.0
+var _leap_windup     : float = 0.0
+var _leap_dir        : Vector3 = Vector3.ZERO
+var _walker_lunge_cd : float = 2.0
+var _walker_lunge_t  : float = 0.0
 
 # --- Кадры спрайт-листа (10 кадров) ---
 const FRAME_IDLE       := 0
@@ -103,7 +114,7 @@ var remote_is_atk   : bool = false
 var remote_is_hurt  : bool = false
 var remote_windup   : bool = false
 
-enum EnemyState { IDLE, PATROL, INVESTIGATE, CHASE, FLANK, RETREAT, ATTACK, DEAD, DORMANT }
+enum EnemyState { IDLE, PATROL, INVESTIGATE, CHASE, FLANK, TAKE_COVER, PEEK_FIRE, RETREAT, ATTACK, DEAD, DORMANT }
 var state : EnemyState = EnemyState.IDLE
 
 func net_sync(pos: Vector3, rot_y: float, spd: float, is_atk: bool, is_hurt: bool, windup: bool = false) -> void:
@@ -292,10 +303,18 @@ func _physics_process(delta: float) -> void:
 		_rally_timer = maxf(0.0, _rally_timer - delta)
 	if _juke_timer > 0.0:
 		_juke_timer = maxf(0.0, _juke_timer - delta)
+	if _dodge_cd > 0.0:
+		_dodge_cd = maxf(0.0, _dodge_cd - delta)
+	if _cover_search_cd > 0.0:
+		_cover_search_cd = maxf(0.0, _cover_search_cd - delta)
+	if _walker_lunge_cd > 0.0:
+		_walker_lunge_cd = maxf(0.0, _walker_lunge_cd - delta)
+	if _walker_lunge_t > 0.0:
+		_walker_lunge_t = maxf(0.0, _walker_lunge_t - delta)
 
 	_ai_tick_timer -= delta
 	if _ai_tick_timer <= 0.0:
-		_ai_tick_timer = 0.18
+		_ai_tick_timer = 0.15
 		_ai_tick()
 
 	if zombie_type == "Exploder" and _overheat_active:
@@ -333,21 +352,32 @@ func _physics_process(delta: float) -> void:
 	_update_target_and_state()
 	_process_movement_and_animation(delta)
 
-	# Поворот 3D модели по направлению движения / цели
+	# Поворот 3D модели: в бою/отступлении/выглядывании — лицом к цели, на марше — по движению
 	if cyborg_model_3d and cyborg_model_3d.visible:
 		var horizontal_speed: float = Vector2(velocity.x, velocity.z).length()
 		var is_moving: bool = (horizontal_speed > 0.15)
-		var is_atk: bool = (state == EnemyState.ATTACK and is_winding_up) or (_charge_windup > 0.0)
+		var is_atk: bool = (state == EnemyState.ATTACK and is_winding_up) or (_charge_windup > 0.0) or (_leap_windup > 0.0)
 		var is_hurting: bool = (hurt_timer > 0.0)
-		cyborg_model_3d.update_animation(delta, is_moving, horizontal_speed, is_atk, is_hurting, false, is_winding_up or _charge_windup > 0.0)
+		cyborg_model_3d.update_animation(delta, is_moving, horizontal_speed, is_atk, is_hurting, false, is_winding_up or _charge_windup > 0.0 or _leap_windup > 0.0)
 
+		var face_target: bool = (
+			state == EnemyState.ATTACK
+			or state == EnemyState.RETREAT
+			or state == EnemyState.PEEK_FIRE
+			or ((zombie_type in ["Rifleman", "Lasergunner", "Spitter"]) and player != null and is_instance_valid(player) and _has_los)
+		)
 		var move_dir := velocity
 		move_dir.y = 0.0
-		if move_dir.length_squared() > 0.15:
+		if face_target and player and is_instance_valid(player):
+			var look_pos: Vector3 = Vector3(player.global_position.x, global_position.y, player.global_position.z)
+			if global_position.distance_squared_to(look_pos) > 0.05:
+				cyborg_model_3d.look_at(look_pos, Vector3.UP)
+				cyborg_model_3d.rotate_y(PI)
+		elif move_dir.length_squared() > 0.15:
 			var look_pos: Vector3 = global_position + move_dir.normalized()
 			cyborg_model_3d.look_at(look_pos, Vector3.UP)
 			cyborg_model_3d.rotate_y(PI) # Разворот лицом вперед
-		elif player:
+		elif player and is_instance_valid(player):
 			var look_pos: Vector3 = Vector3(player.global_position.x, global_position.y, player.global_position.z)
 			if global_position.distance_squared_to(look_pos) > 0.05:
 				cyborg_model_3d.look_at(look_pos, Vector3.UP)
@@ -412,7 +442,7 @@ func _ai_tick() -> void:
 	if not is_inside_tree() or is_dead or is_dormant:
 		return
 
-	# 1. Мягкое разделение толпы (Boids separation, до 12 проверок для стабильного FPS)
+	# 1. Мягкое разделение толпы (Boids separation, до 12 проверок)
 	var sep := Vector3.ZERO
 	var checked: int = 0
 	for e in get_tree().get_nodes_in_group("enemy"):
@@ -444,6 +474,139 @@ func _ai_tick() -> void:
 				if col != player and not (col is Node and ((col as Node).is_in_group("player") or (col as Node).is_in_group("caravan"))):
 					_has_los = false
 
+	# 3. Уклонение от прицела игрока (Aim-Dodge) для подвижных врагов и стрелков
+	if _dodge_cd <= 0.0 and _juke_timer <= 0.0 and hurt_timer <= 0.0 and _charge_windup <= 0.0 and _leap_windup <= 0.0:
+		if zombie_type in ["Runner", "Rifleman", "Lasergunner", "Spitter", "Screamer"]:
+			if EnemySquadBrain.is_player_aiming_at(get_tree(), global_position, 34.0):
+				_strafe_sign = -_strafe_sign
+				_juke_timer = 0.42
+				_dodge_cd = randf_range(2.6, 4.4)
+
+	# 4. Поиск укрытия для стрелков и плевунов (раз в 1.2с)
+	if (zombie_type in ["Rifleman", "Lasergunner", "Spitter"]) and player and is_instance_valid(player) and not player.is_in_group("caravan"):
+		if _cover_search_cd <= 0.0:
+			_cover_search_cd = 1.2
+			var c_pt: Vector3 = _find_nearby_cover(player.global_position)
+			if c_pt != Vector3.ZERO:
+				_cover_pos = c_pt
+				_has_cover = true
+			else:
+				_has_cover = false
+
+	# 5. Кешированный 8-лучевой Context Steering по текущей цели
+	var steer_goal: Vector3 = Vector3.ZERO
+	if state == EnemyState.INVESTIGATE:
+		steer_goal = _investigate_pos - global_position
+	elif state == EnemyState.TAKE_COVER and _has_cover:
+		steer_goal = _cover_pos - global_position
+	elif player and is_instance_valid(player):
+		steer_goal = player.global_position - global_position
+	steer_goal.y = 0.0
+	if steer_goal.length_squared() > 0.05:
+		_steer_dir = _compute_context_steering(steer_goal.normalized())
+	else:
+		_steer_dir = Vector3.ZERO
+
+	_update_ai_eye_visual()
+
+func _update_ai_eye_visual() -> void:
+	if not cyborg_model_3d or not cyborg_model_3d.visible or not cyborg_model_3d.has_method("set_ai_alert_visual"):
+		return
+	if is_dormant or state == EnemyState.PATROL or state == EnemyState.IDLE:
+		cyborg_model_3d.set_ai_alert_visual("patrol")
+	elif state == EnemyState.INVESTIGATE:
+		cyborg_model_3d.set_ai_alert_visual("investigate")
+	elif _charge_windup > 0.0 or _charge_time > 0.0 or _leap_windup > 0.0 or _rally_timer > 0.0 or _overheat_active:
+		cyborg_model_3d.set_ai_alert_visual("frenzy")
+	elif state == EnemyState.PEEK_FIRE or ((zombie_type in ["Rifleman", "Lasergunner"]) and state == EnemyState.ATTACK):
+		cyborg_model_3d.set_ai_alert_visual("aiming")
+	else:
+		cyborg_model_3d.set_ai_alert_visual("combat")
+
+func _compute_context_steering(desired_dir: Vector3) -> Vector3:
+	var space := get_world_3d().direct_space_state if is_inside_tree() else null
+	if not space:
+		return desired_dir
+
+	var origin: Vector3 = global_position + Vector3(0.0, 0.75, 0.0)
+	var barrels: Array = [] if zombie_type == "Exploder" else get_tree().get_nodes_in_group("explosive_barrel")
+	var best_dir: Vector3 = desired_dir
+	var best_score: float = -999.0
+
+	for i in range(8):
+		var ang: float = float(i) * (TAU / 8.0)
+		var dir_i: Vector3 = Vector3(cos(ang), 0.0, sin(ang))
+		var interest: float = maxf(0.0, dir_i.dot(desired_dir))
+		var danger: float = 0.0
+
+		var q := PhysicsRayQueryParameters3D.create(origin, origin + dir_i * 2.6)
+		q.exclude = [get_rid()]
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			var col: Object = hit.get("collider")
+			var is_tgt: bool = (col == player) or (col is Node and ((col as Node).is_in_group("player") or (col as Node).is_in_group("caravan")))
+			if not is_tgt:
+				var hd: float = origin.distance_to(hit.get("position", origin))
+				danger += clampf(1.0 - hd / 2.6, 0.25, 1.0) * 1.35
+
+		for b in barrels:
+			if b is Node3D and is_instance_valid(b):
+				var to_b: Vector3 = (b as Node3D).global_position - global_position
+				to_b.y = 0.0
+				var bd: float = to_b.length()
+				if bd < 4.5 and bd > 0.1:
+					var align: float = maxf(0.0, dir_i.dot(to_b / bd))
+					danger += align * clampf(1.0 - bd / 4.5, 0.15, 1.0) * 0.95
+
+		var sep_bonus: float = dir_i.dot(_sep_vec) * 0.42
+		var score: float = interest - danger + sep_bonus
+		if score > best_score:
+			best_score = score
+			best_dir = dir_i
+
+	return best_dir
+
+func _find_nearby_cover(target_pos: Vector3) -> Vector3:
+	var space := get_world_3d().direct_space_state if is_inside_tree() else null
+	if not space:
+		return Vector3.ZERO
+	var origin: Vector3 = global_position + Vector3(0.0, 0.9, 0.0)
+	var best_pt: Vector3 = Vector3.ZERO
+	var best_dist: float = 999.0
+	for i in range(6):
+		var ang: float = float(i) * (TAU / 6.0)
+		var ray_dir: Vector3 = Vector3(cos(ang), 0.0, sin(ang))
+		var q := PhysicsRayQueryParameters3D.create(origin, origin + ray_dir * 12.0)
+		q.exclude = [get_rid()]
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			var col: Object = hit.get("collider")
+			if col is StaticBody3D:
+				var hit_pos: Vector3 = hit.get("position", origin)
+				var away_from_target: Vector3 = hit_pos - target_pos
+				away_from_target.y = 0.0
+				if away_from_target.length_squared() < 0.05:
+					continue
+				away_from_target = away_from_target.normalized()
+				var cand: Vector3 = hit_pos + away_from_target * 1.4
+				cand.y = global_position.y
+				var cd: float = global_position.distance_to(cand)
+				if cd < best_dist and cand.distance_to(target_pos) >= 7.5:
+					best_dist = cd
+					best_pt = cand
+	return best_pt
+
+func react_to_ally_death(threat_pos: Vector3) -> void:
+	if is_dead or is_dormant:
+		return
+	_strafe_sign = -_strafe_sign
+	_juke_timer = 0.45
+	if _cover_search_cd > 0.2:
+		_cover_search_cd = 0.1
+	if threat_pos != Vector3.ZERO:
+		_investigate_pos = threat_pos
+		_investigate_timer = 7.0
+
 func alert_to_sound(sound_pos: Vector3, loudness: float = 28.0) -> void:
 	if is_dead:
 		return
@@ -469,25 +632,34 @@ func apply_rally_buff(duration: float = 6.0) -> void:
 func _update_target_and_state() -> void:
 	var players: Array = get_tree().get_nodes_in_group("player")
 	var closest: Node3D = null
+	var min_score: float = INF
 	var min_dist: float = INF
+
+	var prefer_player_bonus: float = -6.0 if (zombie_type in ["Runner", "Rifleman", "Lasergunner", "Spitter", "Screamer"]) else 0.0
+	var prefer_caravan_bonus: float = -7.0 if (zombie_type in ["Brute", "Juggernaut", "Exploder"]) else 0.0
 
 	for p in players:
 		if p is Node3D and is_instance_valid(p) and not (p.get("is_dead") == true):
 			var d: float = global_position.distance_to((p as Node3D).global_position)
-			if d < min_dist:
+			var sticky: float = -4.5 if p == player else 0.0
+			var sc: float = d + prefer_player_bonus + sticky
+			if sc < min_score:
+				min_score = sc
 				min_dist = d
 				closest = p as Node3D
 
-	# Если враги ближе к каравану, чем к игроку — они атакуют караван
 	var caravans: Array = get_tree().get_nodes_in_group("caravan")
 	for c in caravans:
 		if c is Node3D and is_instance_valid(c) and not (c.get("is_destroyed") == true):
 			var d: float = global_position.distance_to((c as Node3D).global_position)
-			if d < min_dist:
+			var sticky: float = -4.5 if c == player else 0.0
+			var sc: float = d + prefer_caravan_bonus + sticky
+			if sc < min_score:
+				min_score = sc
 				min_dist = d
 				closest = c as Node3D
 
-	# Память аггро: если игрок недавно выстрелил по зомби, фокус держится на нём
+	# Память аггро: если игрок выстрелил по зомби, фокус держится на нём 6.5с
 	if _aggro_timer > 0.0 and _aggro_target and is_instance_valid(_aggro_target) and not (_aggro_target.get("is_dead") == true):
 		var aggro_d: float = global_position.distance_to(_aggro_target.global_position)
 		if aggro_d <= 55.0:
@@ -510,18 +682,28 @@ func _update_target_and_state() -> void:
 	if zombie_type == "Exploder" and (min_dist <= 9.0 or health <= int(max_hp * 0.45)):
 		_overheat_active = true
 
-	# Стрелки и плевуны держат дистанцию, если игрок подошёл слишком близко
+	# Стрелки и плевуны: отступление вблизи, укрытия, выглядывание и огонь
 	if is_ranged and not is_caravan:
 		var retreat_dist: float = 10.0 if zombie_type == "Lasergunner" else (7.5 if zombie_type == "Rifleman" else 6.5)
 		if min_dist < retreat_dist and not is_winding_up and not _burst_active:
 			state = EnemyState.RETREAT
 			return
+		if state == EnemyState.TAKE_COVER:
+			if _has_los:
+				_has_cover = false
+				state = EnemyState.ATTACK if min_dist <= reach_threshold else EnemyState.FLANK
+			return
+		if state == EnemyState.PEEK_FIRE:
+			return
+		if _has_cover and min_dist <= reach_threshold and attack_timer > 0.4 and not _burst_active and not is_winding_up:
+			_cover_timer = randf_range(0.9, 1.4)
+			state = EnemyState.TAKE_COVER
+			return
 
 	if state == EnemyState.ATTACK:
-		# Гистерезис: не выходим из атаки при малейшем удалении (особенно если уже идет замах)
 		var exit_threshold: float = reach_threshold + (2.2 if is_caravan else 0.9)
 		if min_dist > exit_threshold and not is_winding_up:
-			state = EnemyState.FLANK if (_flank_enabled and min_dist > 7.0 and min_dist <= 28.0) else EnemyState.CHASE
+			state = EnemyState.FLANK if (_flank_enabled and min_dist > 8.5 and min_dist <= 28.0) else EnemyState.CHASE
 	else:
 		if min_dist <= reach_threshold:
 			if is_ranged and not _has_los and not is_caravan:
@@ -530,7 +712,7 @@ func _update_target_and_state() -> void:
 				state = EnemyState.ATTACK
 		elif min_dist <= CHASE_RANGE:
 			is_winding_up = false
-			if _flank_enabled and min_dist >= 7.0 and min_dist <= 28.0:
+			if _flank_enabled and min_dist >= 8.5 and min_dist <= 28.0:
 				state = EnemyState.FLANK
 			else:
 				state = EnemyState.CHASE
@@ -577,6 +759,24 @@ func _process_movement_and_animation(delta: float) -> void:
 		eff_speed *= 1.28
 	if _overheat_active:
 		eff_speed *= 1.35
+	if _walker_lunge_t > 0.0:
+		eff_speed *= 1.35
+
+	# Короткий телеграф приседа перед прыжком Runner (строго по _leap_dir)
+	if _leap_windup > 0.0:
+		_leap_windup = maxf(0.0, _leap_windup - delta)
+		velocity.x = move_toward(velocity.x, 0.0, eff_speed * 8.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, eff_speed * 8.0 * delta)
+		if _leap_windup <= 0.0:
+			velocity = _leap_dir * 9.8 + Vector3.UP * 3.8
+			if hit_sound and not hit_sound.playing:
+				var leap_snd := SfxBank.pick("zombie_scream")
+				if leap_snd:
+					hit_sound.stream = leap_snd
+					hit_sound.pitch_scale = _get_voice_pitch()
+					hit_sound.volume_db = -6.0
+					hit_sound.play()
+		return
 
 	# Таранный рывок Brute / Juggernaut
 	if _charge_windup > 0.0:
@@ -652,9 +852,43 @@ func _process_movement_and_animation(delta: float) -> void:
 				velocity.x = final_inv.x * (eff_speed * 0.80)
 				velocity.z = final_inv.z * (eff_speed * 0.80)
 
+		EnemyState.TAKE_COVER:
+			_cover_timer -= delta
+			var to_cov: Vector3 = _cover_pos - global_position
+			to_cov.y = 0.0
+			if to_cov.length() > 1.0:
+				var cov_dir := to_cov.normalized()
+				if _steer_dir.length_squared() > 0.05:
+					cov_dir = _steer_dir
+				velocity.x = cov_dir.x * (eff_speed * 1.10)
+				velocity.z = cov_dir.z * (eff_speed * 1.10)
+			else:
+				velocity.x = move_toward(velocity.x, 0.0, eff_speed * 6.0 * delta)
+				velocity.z = move_toward(velocity.z, 0.0, eff_speed * 6.0 * delta)
+			if _cover_timer <= 0.0:
+				_peek_timer = 1.15
+				state = EnemyState.PEEK_FIRE
+
+		EnemyState.PEEK_FIRE:
+			_peek_timer -= delta
+			if player and is_instance_valid(player):
+				var to_t := player.global_position - global_position
+				to_t.y = 0.0
+				if to_t.length_squared() > 0.05:
+					var lat := Vector3(-to_t.z, 0.0, to_t.x).normalized() * _strafe_sign
+					velocity.x = lat.x * (eff_speed * 0.75)
+					velocity.z = lat.z * (eff_speed * 0.75)
+			if attack_timer <= 0.0 and _has_los and not _burst_active:
+				_do_attack()
+				attack_timer = _get_attack_cooldown(false)
+			if _peek_timer <= 0.0:
+				_strafe_sign = -_strafe_sign
+				state = EnemyState.ATTACK if _has_los else EnemyState.FLANK
+
 		EnemyState.CHASE, EnemyState.FLANK:
 			var dir := Vector3.ZERO
 			var dist_to_target: float = 999.0
+			var lead_dir := Vector3.ZERO
 			if player and is_instance_valid(player):
 				var target_pt: Vector3 = player.global_position
 				# Упреждение движущейся цели для быстрых охотников
@@ -663,27 +897,36 @@ func _process_movement_and_animation(delta: float) -> void:
 					t_vel.y = 0.0
 					var d_now: float = global_position.distance_to(target_pt)
 					target_pt += t_vel * clampf(d_now / 12.0, 0.1, 0.70)
+
 				var direct: Vector3 = (target_pt - global_position)
 				direct.y = 0.0
 				dist_to_target = direct.length()
-				if direct.length_squared() > 0.05:
-					dir = direct / dist_to_target
-					if state == EnemyState.FLANK:
-						var flank_ang := deg_to_rad(50.0 * _flank_sign)
-						dir = dir.rotated(Vector3.UP, flank_ang)
+				if dist_to_target > 0.05:
+					lead_dir = direct / dist_to_target
 
-			# Прыжок Runner на сближении
-			if zombie_type == "Runner" and is_on_floor() and _has_los and _leap_cd <= 0.0 and dist_to_target >= 4.0 and dist_to_target <= 7.5:
+				var goal_pt: Vector3 = target_pt
+				if state == EnemyState.FLANK and dist_to_target >= 8.5:
+					var right_v := Vector3(-lead_dir.z, 0.0, lead_dir.x)
+					goal_pt = target_pt + right_v * (_flank_sign * 7.5) + lead_dir * 2.5
+				elif not (zombie_type in ["Rifleman", "Lasergunner", "Spitter"]) and dist_to_target <= 8.5:
+					var slot_rad: float = 3.2 if player.is_in_group("caravan") else 1.85
+					goal_pt = EnemySquadBrain.get_assigned_slot_pos(self, player, slot_rad)
+
+				var to_goal: Vector3 = goal_pt - global_position
+				to_goal.y = 0.0
+				dir = to_goal.normalized() if to_goal.length_squared() > 0.05 else lead_dir
+
+			# Прыжок Runner с коротким телеграфом СТРОГО на упреждённую цель
+			if zombie_type == "Runner" and is_on_floor() and _has_los and _leap_cd <= 0.0 and dist_to_target >= 4.0 and dist_to_target <= 7.5 and lead_dir.length_squared() > 0.05:
 				_leap_cd = randf_range(3.2, 5.2)
-				velocity = dir * 9.5 + Vector3.UP * 3.8
-				if hit_sound and not hit_sound.playing:
-					var leap_snd := SfxBank.pick("zombie_scream")
-					if leap_snd:
-						hit_sound.stream = leap_snd
-						hit_sound.pitch_scale = _get_voice_pitch()
-						hit_sound.volume_db = -6.0
-						hit_sound.play()
+				_leap_windup = 0.24
+				_leap_dir = lead_dir
 				return
+
+			# Выпад Walker на ближней дистанции
+			if zombie_type == "Walker" and _walker_lunge_cd <= 0.0 and dist_to_target >= 2.6 and dist_to_target <= 4.4:
+				_walker_lunge_cd = 3.5
+				_walker_lunge_t = 0.60
 
 			# Разбег и таранный рывок Brute / Juggernaut
 			if (zombie_type == "Brute" or zombie_type == "Juggernaut") and is_on_floor() and _has_los and _charge_cd <= 0.0 and dist_to_target >= 7.0 and dist_to_target <= 17.0:
@@ -698,10 +941,13 @@ func _process_movement_and_animation(delta: float) -> void:
 						hit_sound.play()
 				return
 
-			# Проактивный обход препятствий щупами-лучами + мягкое разделение толпы
-			dir = _compute_avoidance_steering(dir, delta)
+			# 8-лучевой Context Steering + мягкое разделение толпы
+			if _steer_dir.length_squared() > 0.05 and dir.dot(_steer_dir) > 0.2:
+				dir = _steer_dir
+			else:
+				dir = _compute_avoidance_steering(dir, delta)
 			if _sep_vec.length_squared() > 0.001:
-				dir = (dir + _sep_vec * 0.60).normalized()
+				dir = (dir + _sep_vec * 0.55).normalized()
 
 			velocity.x = dir.x * eff_speed
 			velocity.z = dir.z * eff_speed
@@ -1931,6 +2177,8 @@ func _die() -> void:
 			cyborg_model_3d.update_animation(0.0, false, 0.0, false, false, true)
 
 	enemy_died.emit()
+	if is_inside_tree():
+		EnemySquadBrain.notify_ally_died(get_tree(), global_position, _last_hit_pos)
 
 	if is_inside_tree() and get_parent():
 		if _last_hit_was_headshot:
